@@ -1,0 +1,68 @@
+# OpenMeet Assistant - full self-hosted stack.
+#   docker compose up -d            # then open http://localhost:8000
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d   # NVIDIA GPU
+name: openmeet
+
+services:
+  app:
+    build: .
+    image: openmeet-assistant:latest
+    ports:
+      - "${MA_PORT:-8000}:8000"
+    environment:
+      MA_OLLAMA_URL: http://ollama:11434
+      MA_OLLAMA_MODEL: ${MA_OLLAMA_MODEL:-qwen3:4b}
+      MA_SEARXNG_URL: http://searxng:8080
+      MA_WHISPER_MODEL: ${MA_WHISPER_MODEL:-small}
+      MA_WHISPER_DEVICE: ${MA_WHISPER_DEVICE:-auto}
+      MA_PIPER_VOICE: ${MA_PIPER_VOICE:-/models/piper/en_US-ljspeech-medium.onnx}
+      MA_DEFAULT_BOT_NAME: ${MA_DEFAULT_BOT_NAME:-Nova}
+      MA_API_TOKEN: ${MA_API_TOKEN:-}
+      MA_MAX_CONCURRENT_BOTS: ${MA_MAX_CONCURRENT_BOTS:-4}
+      MA_BROWSER_HEADLESS: "false"   # headed Chromium on a virtual display (Xvfb) works best with Meet
+      MA_PUBLIC_BASE_URL: http://localhost:8000
+      MA_LOG_LEVEL: ${MA_LOG_LEVEL:-INFO}
+    volumes:
+      - app-data:/data
+      - models:/models
+    shm_size: 1gb
+    depends_on:
+      ollama:
+        condition: service_started
+      searxng:
+        condition: service_started
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+    restart: unless-stopped
+
+  # one-shot job that downloads the language model into the ollama volume
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${MA_OLLAMA_MODEL:-qwen3:4b}"]
+    restart: "no"
+
+  searxng:
+    image: searxng/searxng:latest
+    volumes:
+      - ./deploy/searxng:/etc/searxng:rw
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-change-me-to-a-long-random-string}
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "SETGID", "SETUID"]
+    restart: unless-stopped
+
+volumes:
+  app-data:
+  models:
+  ollama:

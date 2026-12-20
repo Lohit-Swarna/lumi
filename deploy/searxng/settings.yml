@@ -1,0 +1,23 @@
+# SearXNG configuration for OpenMeet Assistant (private instance, reached only by the app).
+use_default_settings: true
+
+general:
+  instance_name: "OpenMeet search"
+  enable_metrics: false
+
+server:
+  # overridden by the SEARXNG_SECRET environment variable
+  secret_key: "change-me-to-a-long-random-string"
+  limiter: false          # private instance behind the app; no public traffic
+  image_proxy: false
+  public_instance: false
+
+search:
+  safe_search: 1
+  autocomplete: ""
+  formats:
+    - html
+    - json                # required: the assistant uses the JSON API
+
+ui:
+  static_use_hash: true

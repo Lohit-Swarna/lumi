@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/components/ui.tsx","./src/lib/api.ts","./src/lib/format.ts","./src/lib/useEvents.ts","./src/pages/Meeting.tsx","./src/pages/Meetings.tsx","./src/pages/Playground.tsx","./src/pages/System.tsx"],"version":"5.7.3"}

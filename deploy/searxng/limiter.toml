@@ -1,0 +1,3 @@
+# The limiter is disabled in settings.yml; this file only silences the startup warning.
+[botdetection.ip_limit]
+link_token = false

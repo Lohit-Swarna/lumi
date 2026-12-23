@@ -43,7 +43,7 @@ describe("settings storage", () => {
     expect(s.responsePolicy).toBe("suggest");
     expect(s.theme).toBe("system");
     expect(s.voiceReplies).toBe(false);
-    expect(s.botName).toBe("Nova");
+    expect(s.botName).toBe("Lumi");
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
   });
 });

@@ -1,10 +1,18 @@
-"""Runtime configuration, read from environment variables (prefix ``MA_``)."""
+"""Runtime configuration, read from environment variables (prefix ``MA_``).
+
+``MA_DESKTOP=1`` (set by the Lumi desktop app, which runs this backend as a sidecar) switches the
+defaults to a self-contained install: SQLite and models in the user's data folder, the bundled
+llama.cpp runtime instead of Ollama, the built-in web search instead of SearXNG, Silero VAD and no
+Redis. Every default can still be overridden with its own variable.
+"""
 from __future__ import annotations
 
+import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,7 +20,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MA_", env_file=".env", extra="ignore")
 
     # --- general -------------------------------------------------------
-    app_name: str = "MeetMind AI"
+    app_name: str = "Lumi"
+    desktop: bool = False  # MA_DESKTOP=1: running as the desktop app's sidecar (see the module docstring)
     data_dir: Path = Path("./data")
     database_url: str = ""  # defaults to sqlite in data_dir
     api_token: str = ""  # when set, every API call needs "Authorization: Bearer <token>"
@@ -33,26 +42,50 @@ class Settings(BaseSettings):
     max_concurrent_bots: int = 4
     public_base_url: str = "http://localhost:8000"
 
-    # --- LLM (Ollama) --------------------------------------------------
-    llm_backend: str = "ollama"  # "ollama" or "fake" (tests / demos without a model)
+    # --- LLM ------------------------------------------------------------
+    # "llamacpp" (bundled llama-server, desktop default), "ollama" (server default), "openai" (any
+    # OpenAI-compatible server at openai_base_url) or "fake" (tests / demos without a model)
+    llm_backend: str = ""
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3:4b"
     ollama_timeout: float = 120.0
     llm_temperature: float = 0.3
     llm_context_chars: int = 12000
-    embedding_backend: str = ""  # "ollama", "fake" or "none"; empty = follow llm_backend
+    embedding_backend: str = ""  # "ollama", "llamacpp", "openai", "fake" or "none"; empty = follow llm_backend
     embedding_model: str = "nomic-embed-text"
     memory_chunk_chars: int = 400
     memory_chunk_overlap: int = 100
     memory_top_k: int = 3
 
-    # --- search (SearXNG) ----------------------------------------------
+    # --- local runtime (llama.cpp's llama-server, MIT) -----------------------------
+    llama_server_binary: str = ""  # path to llama-server; empty = "llama-server" on PATH
+    llama_lib_dir: str = ""  # folder with llama.cpp's shared libraries when they are not next to the binary
+    llama_model_path: str = ""  # a GGUF chat model; empty = the downloaded model of the setup profile
+    llama_embedding_model_path: str = ""  # a GGUF embedding model; empty = the downloaded one
+    llama_ctx_size: int = 8192
+    llama_threads: int = 0  # 0 = llama-server's default
+    llama_gpu_layers: int = -1  # -1 = llama-server's default (all layers on Metal/Vulkan/CUDA builds)
+    llama_extra_args: str = ""  # extra command-line arguments for the chat server (shell-style)
+    llama_start_timeout_s: float = 180.0
+    llama_max_restarts: int = 5  # consecutive crashes before giving up (reset after a healthy minute)
+    openai_base_url: str = ""  # llm_backend=openai: e.g. http://127.0.0.1:8080/v1
+    openai_api_key: str = ""
+    openai_model: str = ""
+
+    # --- first-run setup (model downloads) -------------------------------------------
+    model_mirror: str = ""  # replaces https://huggingface.co in the model manifest (corporate mirrors)
+    model_profile: str = ""  # "standard" or "light"; empty = remembered choice, else chosen from the RAM size
+    download_concurrency: int = 2
+
+    # --- search ----------------------------------------------------------
+    search_backend: str = ""  # "builtin" (DuckDuckGo + Wikipedia, desktop default), "searxng" or "none"
     searxng_url: str = "http://localhost:8080"
     search_results: int = 6
     pages_to_read: int = 3
     page_max_chars: int = 6000
     fetch_timeout: float = 10.0
-    user_agent: str = "MeetMindAI/1.0 (+self-hosted meeting assistant)"
+    user_agent: str = "Lumi/1.0 (+open-source meeting companion)"
+    search_min_interval_s: float = 1.0  # built-in search: at most one request per source per interval
     safe_search: int = 1
     search_cache_ttl_s: int = 3600
     search_cache_size: int = 256
@@ -76,15 +109,15 @@ class Settings(BaseSettings):
     vad_max_segment_s: float = 20.0
 
     # --- text-to-speech (Piper) ------------------------------------------
-    tts_backend: str = "piper"  # "piper", "espeak" or "fake"
-    piper_binary: str = "piper"
-    piper_voice: str = "/models/piper/en_US-ljspeech-medium.onnx"
+    tts_backend: str = "piper"  # "piper", "espeak" or "fake" (piper falls back to espeak when it is missing)
+    piper_binary: str = "piper"  # MA_PIPER_BINARY: the desktop app points this at its bundled sidecar
+    piper_voice: str = ""  # a voice .onnx; empty = the downloaded voice, else /models/piper/en_US-ljspeech-medium.onnx
     piper_speaker: int | None = None
     espeak_voice: str = "en-us"
     piper_voices_dir: str = ""  # where Piper voices (*.onnx) live; default: the folder of piper_voice
 
     # --- meeting bots -----------------------------------------------------
-    default_bot_name: str = "Nova"
+    default_bot_name: str = "Lumi"
     browser_headless: bool = True
     browser_executable: str = ""  # use a system Chromium instead of Playwright's bundled one
     browser_profile_dir: Path = Path("./data/browser-profiles")
@@ -106,6 +139,35 @@ class Settings(BaseSettings):
     retention_days: int = 0  # 0 = keep meetings forever
     require_consent: bool = True
 
+    # --- desktop companion -----------------------------------------------------------
+    calendar_refresh_s: int = 600  # how often the configured calendar (ICS) links are fetched
+    calendar_check_s: int = 60  # how often upcoming calendar meetings are checked
+    calendar_lead_s: int = 180  # a meeting is reported this long before it starts (and while it runs)
+    detection_dedupe_s: int = 600  # the same meeting reported again within this window is one detection
+
+    @model_validator(mode="after")
+    def _desktop_defaults(self) -> "Settings":
+        given = self.model_fields_set
+        if self.desktop:
+            if "data_dir" not in given:
+                self.data_dir = default_desktop_data_dir()
+            if "browser_profile_dir" not in given:
+                self.browser_profile_dir = self.data_dir / "browser-profiles"
+        if not self.llm_backend:
+            self.llm_backend = "llamacpp" if self.desktop else "ollama"
+        if not self.search_backend:
+            self.search_backend = "builtin" if self.desktop else "searxng"
+        if not self.piper_voice:
+            local = self.data_dir / "models" / "voice" / "en_US-ljspeech-medium.onnx"
+            self.piper_voice = str(local) if (self.desktop or local.exists()) else "/models/piper/en_US-ljspeech-medium.onnx"
+        if self.desktop and "vad_engine" not in given:
+            self.vad_engine = "silero"
+        return self
+
+    @property
+    def models_dir(self) -> Path:
+        return self.data_dir / "models"
+
     @property
     def resolved_database_url(self) -> str:
         if self.database_url:
@@ -120,6 +182,17 @@ def normalize_database_url(url: str) -> str:
         if url.startswith(prefix):
             return "postgresql+pg8000://" + url[len(prefix):]
     return url
+
+
+def default_desktop_data_dir() -> Path:
+    """The per-user data folder of the desktop app (used when MA_DATA_DIR is not set)."""
+    home = Path.home()
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or home / "AppData" / "Local")
+        return base / "Lumi"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "Lumi"
+    return Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share") / "lumi"
 
 
 def default_vad_engine() -> str:

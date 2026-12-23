@@ -1,37 +1,33 @@
-import { Eye, HardDrive, Lock, ServerCog, Trash2, UserCheck, type LucideIcon } from "lucide-react";
+import { BadgeInfo, Eye, HardDrive, Hand, Trash2, type LucideIcon } from "lucide-react";
+import { Mascot } from "../components/Mascot";
 import { Reveal } from "../components/ui/Reveal";
 import { Section, SectionHeader } from "../components/ui/Section";
 
 const POINTS: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: HardDrive,
-    title: "Runs where you put it",
-    body: "A laptop, a workstation or a server in your office. The transcript database, models and search engine all live there.",
+    title: "Everything happens on your computer",
+    body: "Listening, transcription, answers, translation and notes all run on your own machine. No recording or transcript is sent anywhere.",
   },
   {
-    icon: Lock,
-    title: "Audio stays on your server",
-    body: "Speech is transcribed locally by Whisper. No recording, transcript or question is sent to a cloud speech or AI service.",
+    icon: Hand,
+    title: "It always asks",
+    body: "Lumi never joins a meeting you didn't agree to, unless you choose a level that lets it. You can pause it at any time.",
   },
   {
-    icon: ServerCog,
-    title: "No third-party AI",
-    body: "Answers come from an open-weight model in Ollama on your hardware. There are no API keys to paste and nothing to bill.",
-  },
-  {
-    icon: UserCheck,
-    title: "Consent and visibility",
-    body: "Consent is required by default. In participant mode, Nova appears under its own name with an \u201cAI assistant\u201d tile and announces itself in the chat.",
-  },
-  {
-    icon: Trash2,
-    title: "Retention and deletion",
-    body: "Set how many days to keep meetings, delete a meeting's memory, or wipe all data with one call. Exports are yours.",
+    icon: BadgeInfo,
+    title: "It says it's an AI",
+    body: "When Lumi joins a call as a participant, it introduces itself as an AI assistant. It never pretends to be a person.",
   },
   {
     icon: Eye,
-    title: "Inspectable by design",
-    body: "Open source end to end. The activity log shows every search query and page the agent read, so nothing happens out of sight.",
+    title: "You can see when it's listening",
+    body: "The orb shows rings while it listens and closes its eyes when it's paused. No guessing, no hidden recording.",
+  },
+  {
+    icon: Trash2,
+    title: "Delete anything, or everything",
+    body: "Remove one meeting or wipe all of Lumi's notes and memory in one click. Your notes are yours to export, too.",
   },
 ];
 
@@ -40,22 +36,25 @@ export function Privacy() {
     <Section id="privacy" className="border-t border-line">
       <div className="grid gap-14 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
         <div className="lg:sticky lg:top-28 lg:self-start">
-          <SectionHeader id="privacy" eyebrow="Privacy" title="Your meetings stay yours.">
-            Meetings hold the most sensitive things a team says out loud. MeetMind AI is built so that the only computer
-            that hears them is one you control.
+          <SectionHeader id="privacy" eyebrow="Privacy" title="Runs on your computer. Your meetings never leave it.">
+            Meetings hold the most private things people say out loud. Lumi is built so that the only computer that hears
+            them is yours.
           </SectionHeader>
           <Reveal delay={0.05}>
-            <p className="mt-6 max-w-md text-[13.5px] leading-relaxed text-faint">
-              The one exception you choose: web searches. When a question needs current facts, your SearXNG instance sends
-              the search query (not the audio, not the transcript) to the search engines you enable.
-            </p>
+            <div className="mt-8 flex max-w-md items-start gap-4 rounded-lg border border-line bg-surface-1 p-4">
+              <Mascot size={40} state="listening" className="mt-0.5" />
+              <p className="text-[13.5px] leading-relaxed text-muted">
+                When you ask Lumi to look something up, only the search words go out to the web, never the audio or the
+                transcript. Prefer no web at all? Turn web answers off.
+              </p>
+            </div>
           </Reveal>
         </div>
         <ul className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2">
           {POINTS.map((p, i) => {
             const Icon = p.icon;
             return (
-              <Reveal as="li" key={p.title} delay={(i % 2) * 0.05} className="bg-bg p-6 sm:p-7">
+              <Reveal as="li" key={p.title} delay={(i % 2) * 0.05} className={`bg-bg p-6 sm:p-7 ${i === 0 ? "sm:col-span-2" : ""}`}>
                 <Icon size={18} strokeWidth={1.75} className="text-violet" aria-hidden />
                 <h3 className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-fg">{p.title}</h3>
                 <p className="mt-2 text-[14px] leading-relaxed text-muted">{p.body}</p>

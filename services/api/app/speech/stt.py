@@ -47,8 +47,9 @@ class FasterWhisperSTT(STT):
     name = "faster-whisper"
 
     def __init__(self, model: str = "small", device: str = "auto", compute_type: str = "int8", beam_size: int = 1,
-                 download_root: str | None = None):
+                 download_root: str | None = None, local_files_only: bool = False):
         self.model_name = model
+        self.local_files_only = local_files_only  # desktop app: models come from the first-run setup only
         self.device = device
         self.compute_type = compute_type
         self.beam_size = beam_size
@@ -63,10 +64,11 @@ class FasterWhisperSTT(STT):
                 try:
                     from faster_whisper import WhisperModel
                     self._model = WhisperModel(self.model_name, device=self.device, compute_type=self.compute_type,
-                                               download_root=self.download_root)
+                                               download_root=self.download_root, local_files_only=self.local_files_only)
                     self._error = None
                 except Exception as e:  # noqa: BLE001
-                    self._error = str(e)
+                    self._error = ("the speech recognition model is not downloaded yet (finish setup)"
+                                   if self.local_files_only else str(e))
                     raise
         return self._model
 

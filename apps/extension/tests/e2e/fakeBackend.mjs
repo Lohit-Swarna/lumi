@@ -1,7 +1,8 @@
-// Minimal fake MeetMind backend implementing the parts of docs/architecture/interfaces.md the extension
+// Minimal fake Lumi backend implementing the parts of docs/architecture/interfaces.md the extension
 // uses: /api/health, /api/auth/status, /api/config, POST /api/extension/sessions, GET/POST meeting
-// routes and the extension stream WebSocket. It records what the extension sends and lets the test
-// push events and commands. It also serves a local copy of the Meet mock page at /<meeting-code>.
+// routes, the extension stream WebSocket and (when `state.companion.enabled`) the v2 companion endpoints
+// (POST/GET /api/companion/detections, POST .../respond). It records what the extension sends and lets the
+// test push events and commands. It also serves a local copy of the Meet mock page at /<meeting-code>.
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -23,8 +24,20 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
     peak: 0,
     texts: [],
     requests: [],
+    // v2 companion: off by default (404, like an older backend) so the classic flow is tested unchanged
+    companion: {
+      enabled: false,
+      /** decision for new detections: ask | join | quiet | ignore */
+      decision: "ask",
+      /** simulate the desktop app answering every new detection right away */
+      desktopAnswers: false,
+      detections: [],
+      reports: [],
+      responses: [],
+    },
   };
   let nextId = 1;
+  let nextDet = 1;
 
   const authed = (req, url) => {
     if (!state.token) return true;
@@ -59,7 +72,60 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
       if (p === "/favicon.ico") return send(res, 404, {});
       if (!authed(req, url)) return send(res, 401, { detail: "Invalid or missing API token" });
       if (p === "/api/health") return send(res, 200, { ok: true, version: "1.0.0" });
-      if (p === "/api/config") return send(res, 200, { bot_name: "Nova" });
+      if (p === "/api/config") return send(res, 200, { bot_name: "Lumi" });
+      if (p.startsWith("/api/companion/") && !state.companion.enabled) return send(res, 404, { detail: "Not Found" });
+      if (p === "/api/companion/detections" && req.method === "POST") {
+        const body = JSON.parse(raw || "{}");
+        state.companion.reports.push(body);
+        const c = state.companion;
+        const dup = c.detections.find((d) => d.url === body.url && Date.now() - d.created < 600_000);
+        if (dup) return send(res, 200, dup.obj);
+        const obj = {
+          id: `det${nextDet++}`,
+          app: body.app,
+          title: body.title || "",
+          url: body.url || "",
+          decision: c.decision,
+          reason: { ask: "Your default: always ask", join: "Your default: join without asking", quiet: "Your default: join quietly", ignore: "Your default: never join" }[c.decision],
+          expires_at: new Date(Date.now() + 45_000).toISOString(),
+          status: c.desktopAnswers ? "joined" : "pending",
+          meeting_id: null,
+        };
+        c.detections.push({ url: obj.url, created: Date.now(), obj });
+        return send(res, 200, obj);
+      }
+      if (p === "/api/companion/detections" && req.method === "GET") {
+        const list = state.companion.detections.map((d) => d.obj);
+        return send(res, 200, url.searchParams.get("active") === "true" ? list.filter((d) => d.decision === "ask" && d.status === "pending") : list);
+      }
+      const r = p.match(/^\/api\/companion\/detections\/([^/]+)\/respond$/);
+      if (r && req.method === "POST") {
+        const body = JSON.parse(raw || "{}");
+        state.companion.responses.push({ id: r[1], ...body });
+        const d = state.companion.detections.find((x) => x.obj.id === r[1]);
+        if (!d) return send(res, 404, { detail: "Detection not found" });
+        if (d.obj.status !== "pending") return send(res, 409, { detail: "Already answered" });
+        if (body.action !== "join") {
+          d.obj = { ...d.obj, status: "declined" };
+          return send(res, 200, { detection: d.obj });
+        }
+        const meeting = {
+          id: `loc${nextId++}`,
+          title: d.obj.title || "Meet call",
+          url: d.obj.url,
+          platform: "google_meet",
+          mode: "local",
+          bot_name: "Lumi",
+          status: "in_meeting",
+          response_policy: d.obj.decision === "quiet" ? "silent" : "suggest",
+          participants: [],
+          created_at: new Date().toISOString(),
+          summary: null,
+        };
+        state.sessions.push({ body: { detection: d.obj.id }, meeting });
+        d.obj = { ...d.obj, status: "joined", meeting_id: meeting.id };
+        return send(res, 200, { detection: d.obj, meeting, stream_url: `/api/extension/sessions/${meeting.id}/stream` });
+      }
       if (p === "/api/extension/sessions" && req.method === "POST") {
         const body = JSON.parse(raw || "{}");
         const meeting = {
@@ -68,7 +134,7 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
           url: body.meeting_url,
           platform: "google_meet",
           mode: "extension",
-          bot_name: body.bot_name || "Nova",
+          bot_name: body.bot_name || "Lumi",
           status: "in_meeting",
           response_policy: body.response_policy || "suggest",
           participants: [],

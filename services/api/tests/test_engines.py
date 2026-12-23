@@ -56,13 +56,13 @@ async def test_faster_whisper_wrapper_filters_hallucinations(monkeypatch):
             calls["kw"] = kw
             if audio.size < 16000:
                 return iter([Seg(" Thank you.")]), types.SimpleNamespace(language="en")
-            return iter([Seg(" Hey Nova,"), Seg(" what time is it?"), Seg(" noise", nsp=0.9, lp=-1.5)]), \
+            return iter([Seg(" Hey Lumi,"), Seg(" what time is it?"), Seg(" noise", nsp=0.9, lp=-1.5)]), \
                 types.SimpleNamespace(language="en")
 
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=Model))
     stt = FasterWhisperSTT("tiny", device="cpu")
-    tr = await stt.transcribe(np.zeros(32000, dtype=np.float32), hotwords="Nova")
-    assert tr.text == "Hey Nova, what time is it?" and tr.language == "en"
-    assert calls["kw"]["hotwords"] == "Nova" and calls["kw"]["vad_filter"] is True
+    tr = await stt.transcribe(np.zeros(32000, dtype=np.float32), hotwords="Lumi")
+    assert tr.text == "Hey Lumi, what time is it?" and tr.language == "en"
+    assert calls["kw"]["hotwords"] == "Lumi" and calls["kw"]["vad_filter"] is True
     assert (await stt.transcribe(np.zeros(8000, dtype=np.float32))).text == ""  # classic silence hallucination
     assert stt.health()["loaded"]

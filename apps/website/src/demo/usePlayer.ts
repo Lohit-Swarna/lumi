@@ -72,7 +72,19 @@ export function usePlayer(duration: number) {
     setStatus("finished");
   }, [duration]);
 
+  /** Jump to time `to` and keep playing from there. */
+  const seek = useCallback(
+    (to: number) => {
+      stopLoop();
+      tRef.current = Math.max(0, Math.min(duration, to));
+      setT(tRef.current);
+      setStatus("playing");
+      loop();
+    },
+    [duration, loop],
+  );
+
   useEffect(() => stopLoop, []);
 
-  return { t, status, play, pause, restart, reset, skipToEnd };
+  return { t, status, play, pause, restart, reset, skipToEnd, seek };
 }

@@ -2,7 +2,7 @@
   "name": "@meetmind/extension",
   "private": true,
   "version": "1.0.0",
-  "description": "MeetMind AI Chrome extension for Google Meet (Manifest V3, Mode A: runs in your own Meet tab)",
+  "description": "Lumi Chrome extension for Google Meet (Manifest V3, runs in your own Meet tab)",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

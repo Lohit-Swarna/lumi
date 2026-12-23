@@ -9,3 +9,5 @@ models/
 .env
 dump.rdb
 *.cdx.tmp
+services/api/build/
+*.egg-info/

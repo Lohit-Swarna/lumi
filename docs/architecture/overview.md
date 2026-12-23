@@ -7,7 +7,7 @@
                  │        │ 16 kHz PCM (exposed binding)      ▲ WAV (page.evaluate)        │
                  │        ▼                                    │                            │
                  │  Segmenter (VAD) ──► faster-whisper ──► transcript ──► AddressDetector  │
-                 │                                              │              │ "Hey Nova" │
+                 │                                              │              │ "Hey Lumi" │
                  │                                              ▼              ▼            │
                  │                     SQLite ◄── MeetingSession ──► MeetingAgent           │
                  │                       │            │  chat/voice    │  route ─► search? │
@@ -22,13 +22,13 @@
 
 ## Flow of one question
 
-1. A participant says *"Hey Nova, what's the latest Python release?"*.
+1. A participant says *"Hey Lumi, what's the latest Python release?"*.
 2. The meeting page delivers remote audio to the injected script through WebRTC; the script mixes all
    remote tracks, downsamples to 16 kHz and streams 256 ms PCM chunks to Python.
 3. `Segmenter` (energy VAD with an adaptive noise floor and pre-roll) cuts utterances;
    `faster-whisper` transcribes each one (with the bot's name as a hotword).
 4. `AddressDetector` notices the wake phrase (tolerant of misheard names, and of the name at the end of a
-   question). A bare "Hey Nova" opens an 8-second window for the question that follows; after an
+   question). A bare "Hey Lumi" opens an 8-second window for the question that follows; after an
    answer, a follow-up question in the next 8 seconds needs no wake word.
 5. `MeetingAgent.route` asks the LLM (JSON mode) whether to search, answer directly, summarise or
    translate, with heuristics as fallback. For search it queries SearXNG, reads the top pages in

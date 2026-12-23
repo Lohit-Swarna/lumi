@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 export type ThemePref = "dark" | "light" | "system";
-const KEY = "meetmind.theme";
+import { migrateStorage, THEME_KEY as KEY } from "../lib/api";
 
 interface ThemeCtx { pref: ThemePref; resolved: "dark" | "light"; setPref: (p: ThemePref) => void; toggle: () => void }
 const Ctx = createContext<ThemeCtx | null>(null);
@@ -11,6 +11,7 @@ function systemLight() {
 }
 
 function readPref(): ThemePref {
+  migrateStorage();
   try {
     const v = localStorage.getItem(KEY);
     return v === "dark" || v === "light" || v === "system" ? v : "system";

@@ -77,7 +77,7 @@ export class AudioPipeline {
       const name = (e as DOMException)?.name ?? "";
       this.opts.onMicError?.(
         name === "NotAllowedError"
-          ? "Microphone permission has not been granted to MeetMind. Open Settings > Include my microphone > Grant access."
+          ? "Microphone permission has not been granted to Lumi. Open Settings > Include my microphone > Grant access."
           : `Microphone unavailable (${name || String(e)}). Continuing with meeting audio only.`,
       );
     }

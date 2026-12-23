@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, SETTINGS_KEY, loadSettings, saveSettings, sanitizeSet
 import { FEED_KEY, IDLE_SESSION, MEET_TABS_KEY, SESSION_KEY, type MeetState, type SessionState } from "../shared/state";
 import { emptyFeed, type Feed } from "../shared/feed";
 import { testConnection, type ConnectionReport } from "../shared/backend";
+import { PROMPTS_KEY, type JoinPrompt } from "../shared/companion";
 
 function useStorageValue<T>(area: "local" | "session", key: string, map: (raw: unknown) => T): T | undefined {
   const [value, setValue] = useState<T | undefined>(undefined);
@@ -39,6 +40,11 @@ export function useFeed(): Feed {
 
 export function useMeetTabs(): Record<string, MeetState> {
   return useStorageValue("session", MEET_TABS_KEY, (raw) => (raw as Record<string, MeetState> | undefined) ?? {}) ?? {};
+}
+
+/** Lumi's open "Can I join in?" prompts, by tab id. */
+export function usePrompts(): Record<string, JoinPrompt> {
+  return useStorageValue("session", PROMPTS_KEY, (raw) => (raw as Record<string, JoinPrompt> | undefined) ?? {}) ?? {};
 }
 
 /** The tab the UI is about: ?tabId= override (tests), else the active tab of this window. */

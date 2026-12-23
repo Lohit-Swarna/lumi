@@ -66,7 +66,7 @@ def chat_text(text: str, sources: list[dict[str, Any]]) -> str:
 class MeetingAgent:
     """Coordinator of the reasoning specialists for one meeting (or the playground)."""
 
-    def __init__(self, llm: LLM, search: SearxngClient | None, reader: PageReader | None, *, name: str = "Nova",
+    def __init__(self, llm: LLM, search: SearxngClient | None, reader: PageReader | None, *, name: str = "Lumi",
                  memory: MeetingMemory | None = None, search_results: int = 6, pages_to_read: int = 3,
                  max_spoken_chars: int = 450, context_chars: int = 12000, activity: ActivityLog | None = None,
                  pipeline: ResearchPipeline | None = None, semantic: SemanticMemory | None = None,

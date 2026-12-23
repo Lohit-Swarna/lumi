@@ -1,7 +1,7 @@
-//! The bundled backend (`meetmind-api` sidecar): command construction and a supervisor that
+//! The bundled backend (`lumi-api` sidecar): command construction and a supervisor that
 //! restarts it with exponential backoff when it crashes.
 
-use crate::settings::Settings;
+use crate::settings::{LlmRuntime, SearchBackend, Settings};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -13,7 +13,11 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
-pub const SIDECAR_NAME: &str = "meetmind-api";
+pub const SIDECAR_NAME: &str = "lumi-api";
+/// Bundled language-model server (llama.cpp's `llama-server`, an `externalBin`).
+pub const LLAMA_SERVER_NAME: &str = "llama-server";
+/// Bundled text-to-speech program (Piper), optional.
+pub const PIPER_NAME: &str = "piper";
 /// A run longer than this counts as healthy and resets the backoff.
 const STABLE_AFTER: Duration = Duration::from_secs(60);
 const LOG_ROTATE_BYTES: u64 = 5 * 1024 * 1024;
@@ -32,6 +36,12 @@ pub struct SpecInputs<'a> {
     pub dashboard_dist: Option<&'a Path>,
     pub browser: Option<&'a Path>,
     pub parent_pid: u32,
+    /// bundled `llama-server`, when present next to the app executable
+    pub llama_server: Option<&'a Path>,
+    /// its shared libraries (resources/llama)
+    pub llama_lib_dir: Option<&'a Path>,
+    /// bundled `piper`, when present
+    pub piper: Option<&'a Path>,
 }
 
 /// Build the command line and `MA_*` environment of the sidecar.
@@ -43,17 +53,41 @@ pub fn build_spec(i: &SpecInputs) -> SidecarSpec {
     env.insert("MA_DATA_DIR".into(), i.data_dir.display().to_string());
     env.insert("MA_BROWSER_PROFILE_DIR".into(), i.data_dir.join("browser-profiles").display().to_string());
     env.insert("MA_PUBLIC_BASE_URL".into(), format!("http://127.0.0.1:{port}"));
-    env.insert("MA_OLLAMA_URL".into(), i.settings.ollama_base());
-    env.insert("MA_SEARXNG_URL".into(), i.settings.searxng_url.trim_end_matches('/').to_string());
+    // One-download desktop mode: the backend runs the model itself, downloads models on first
+    // launch (POST /api/setup/install) and uses the built-in web search.
+    env.insert("MA_DESKTOP".into(), "1".into());
     env.insert("MA_DESKTOP_PARENT_PID".into(), i.parent_pid.to_string());
     // The shell plugin keeps a pipe on the sidecar's stdin; EOF there means this app is gone.
     env.insert("MA_DESKTOP_WATCH_STDIN".into(), "1".into());
     env.insert("PYTHONUNBUFFERED".into(), "1".into());
-    // Speech models live in the data dir (the backend puts Whisper in <data>/whisper itself).
-    // Piper voices: <data>/piper, unless the user configured their own.
-    let piper = i.data_dir.join("piper");
-    set_default(&mut env, "MA_PIPER_VOICES_DIR", piper.display().to_string());
-    set_default(&mut env, "MA_PIPER_VOICE", piper.join("en_US-ljspeech-medium.onnx").display().to_string());
+    match i.settings.llm_runtime {
+        LlmRuntime::Builtin => {
+            set_default(&mut env, "MA_LLM_BACKEND", "llamacpp".into());
+            if let Some(p) = i.llama_server {
+                set_default(&mut env, "MA_LLAMA_SERVER_BINARY", p.display().to_string());
+            }
+            if let Some(p) = i.llama_lib_dir {
+                set_default(&mut env, "MA_LLAMA_LIB_DIR", p.display().to_string());
+            }
+        }
+        LlmRuntime::Ollama => {
+            env.insert("MA_LLM_BACKEND".into(), "ollama".into());
+            env.insert("MA_OLLAMA_URL".into(), i.settings.ollama_base());
+            env.insert("MA_OLLAMA_MODEL".into(), i.settings.ollama_model.clone());
+        }
+    }
+    match i.settings.search_backend {
+        SearchBackend::Builtin => {
+            set_default(&mut env, "MA_SEARCH_BACKEND", "builtin".into());
+        }
+        SearchBackend::Searxng => {
+            env.insert("MA_SEARCH_BACKEND".into(), "searxng".into());
+            env.insert("MA_SEARXNG_URL".into(), i.settings.searxng_url.trim_end_matches('/').to_string());
+        }
+    }
+    if let Some(p) = i.piper {
+        set_default(&mut env, "MA_PIPER_BINARY", p.display().to_string());
+    }
     if let Some(dist) = i.dashboard_dist {
         env.insert("MA_FRONTEND_DIST".into(), dist.display().to_string());
     }
@@ -80,6 +114,47 @@ fn set_default(env: &mut BTreeMap<String, String>, key: &str, value: String) {
     if std::env::var_os(key).is_none() {
         env.insert(key.into(), value);
     }
+}
+
+/// A sidecar program shipped next to the app executable (Tauri copies `externalBin` files there
+/// without the target-triple suffix). Placeholders (scripts written when the real binary could not
+/// be fetched at build time) are ignored.
+pub fn bundled_binary(name: &str) -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    let p = dir.join(file);
+    if !p.is_file() || is_placeholder(&p) {
+        return None;
+    }
+    Some(p)
+}
+
+/// Programs and libraries shipped with the app.
+#[derive(Debug, Default, Clone)]
+pub struct Bundled {
+    pub llama_server: Option<PathBuf>,
+    pub llama_lib_dir: Option<PathBuf>,
+    pub piper: Option<PathBuf>,
+}
+
+pub fn resolve_bundled(app: &AppHandle) -> Bundled {
+    let res = app.path().resource_dir().ok();
+    let exe = if cfg!(windows) { ".exe" } else { "" };
+    let llama_lib_dir = res.as_ref().map(|r| r.join("llama")).filter(|d| d.is_dir());
+    let piper = bundled_binary(PIPER_NAME).or_else(|| {
+        res.as_ref().map(|r| r.join("piper").join(format!("piper{exe}"))).filter(|p| p.is_file() && !is_placeholder(p))
+    });
+    Bundled { llama_server: bundled_binary(LLAMA_SERVER_NAME), llama_lib_dir, piper }
+}
+
+/// Placeholder sidecars start with this marker line.
+pub const PLACEHOLDER_MARKER: &[u8] = b"LUMI-PLACEHOLDER-SIDECAR";
+
+pub fn is_placeholder(p: &Path) -> bool {
+    use std::io::Read;
+    let mut buf = [0u8; 64];
+    let n = fs::File::open(p).and_then(|mut f| f.read(&mut buf)).unwrap_or(0);
+    buf[..n].windows(PLACEHOLDER_MARKER.len()).any(|w| w == PLACEHOLDER_MARKER)
 }
 
 /// 1 s, 2 s, 4 s ... capped at 60 s.
@@ -263,12 +338,20 @@ impl Sidecar {
         let log_path = paths.log_dir.join("backend.log");
         rotate_log(&log_path);
         let browser = detect_browser();
+        let b = resolve_bundled(&app);
+        let (llama, piper) = (b.llama_server, b.piper);
+        if llama.is_none() && settings.llm_runtime == LlmRuntime::Builtin {
+            log::warn!("bundled llama-server not found next to the app; the backend will report the model as unavailable");
+        }
         let spec = build_spec(&SpecInputs {
             settings: &settings,
             data_dir: &paths.data_dir,
             dashboard_dist: paths.dashboard_dist.as_deref(),
             browser: browser.as_deref(),
             parent_pid: std::process::id(),
+            llama_server: llama.as_deref(),
+            llama_lib_dir: b.llama_lib_dir.as_deref(),
+            piper: piper.as_deref(),
         });
         if paths.dashboard_dist.is_none() {
             log::warn!("bundled dashboard not found; the backend will serve the API only");
@@ -292,7 +375,7 @@ impl Sidecar {
                 return Err(g.last_error.clone().unwrap());
             }
         };
-        append_log(&log_path, &format!("--- meetmind-api started (pid {}) args {:?}\n", child.pid(), spec.args));
+        append_log(&log_path, &format!("--- lumi-api started (pid {}) args {:?}\n", child.pid(), spec.args));
         log::info!("backend sidecar started, pid {}", child.pid());
         g.child = Some(child);
         g.state = if g.restarts > 0 { SidecarState::Restarting } else { SidecarState::Starting };
@@ -440,30 +523,80 @@ mod tests {
     use super::*;
 
     fn inputs<'a>(s: &'a Settings, data: &'a Path, dist: Option<&'a Path>, browser: Option<&'a Path>) -> SpecInputs<'a> {
-        SpecInputs { settings: s, data_dir: data, dashboard_dist: dist, browser, parent_pid: 4242 }
+        SpecInputs { settings: s, data_dir: data, dashboard_dist: dist, browser, parent_pid: 4242, llama_server: None, llama_lib_dir: None, piper: None }
     }
 
     #[test]
-    fn spec_has_port_and_env() {
-        let mut s = Settings { backend_port: 8123, ollama_url: "http://127.0.0.1:11434/".into(), ..Settings::default() };
-        s.extra_env.insert("MA_LLM_BACKEND".into(), "fake".into());
-        let data = PathBuf::from("/tmp/mm-data");
-        let dist = PathBuf::from("/opt/meetmind/dashboard");
-        let spec = build_spec(&inputs(&s, &data, Some(&dist), None));
+    fn spec_has_port_and_desktop_env() {
+        let mut s = Settings { backend_port: 8123, ..Settings::default() };
+        s.extra_env.insert("MA_LOG_LEVEL".into(), "debug".into());
+        let data = PathBuf::from("/tmp/lumi-data");
+        let dist = PathBuf::from("/opt/lumi/dashboard");
+        let llama = PathBuf::from("/opt/lumi/llama-server");
+        let piper = PathBuf::from("/opt/lumi/piper");
+        let libs = PathBuf::from("/opt/lumi/llama");
+        let mut i = inputs(&s, &data, Some(&dist), None);
+        i.llama_server = Some(&llama);
+        i.llama_lib_dir = Some(&libs);
+        i.piper = Some(&piper);
+        let spec = build_spec(&i);
         assert_eq!(spec.args, vec!["--host", "127.0.0.1", "--port", "8123"]);
         assert_eq!(spec.env["MA_PORT"], "8123");
-        assert_eq!(spec.env["MA_DATA_DIR"], "/tmp/mm-data");
-        assert_eq!(spec.env["MA_FRONTEND_DIST"], "/opt/meetmind/dashboard");
-        assert_eq!(spec.env["MA_OLLAMA_URL"], "http://127.0.0.1:11434");
-        assert_eq!(spec.env["MA_SEARXNG_URL"], "http://127.0.0.1:8080");
+        assert_eq!(spec.env["MA_DESKTOP"], "1");
+        assert_eq!(spec.env["MA_DATA_DIR"], "/tmp/lumi-data");
+        assert_eq!(spec.env["MA_FRONTEND_DIST"], "/opt/lumi/dashboard");
+        if std::env::var_os("MA_LLM_BACKEND").is_none() {
+            assert_eq!(spec.env["MA_LLM_BACKEND"], "llamacpp");
+            assert_eq!(spec.env["MA_SEARCH_BACKEND"], "builtin");
+        }
+        assert!(!spec.env.contains_key("MA_OLLAMA_URL"), "Ollama is not part of the default flow");
+        assert!(!spec.env.contains_key("MA_SEARXNG_URL"));
+        if std::env::var_os("MA_LLAMA_SERVER_BINARY").is_none() {
+            assert_eq!(spec.env["MA_LLAMA_SERVER_BINARY"], "/opt/lumi/llama-server");
+        }
+        if std::env::var_os("MA_LLAMA_LIB_DIR").is_none() {
+            assert_eq!(spec.env["MA_LLAMA_LIB_DIR"], "/opt/lumi/llama");
+        }
+        if std::env::var_os("MA_PIPER_BINARY").is_none() {
+            assert_eq!(spec.env["MA_PIPER_BINARY"], "/opt/lumi/piper");
+        }
         assert_eq!(spec.env["MA_PUBLIC_BASE_URL"], "http://127.0.0.1:8123");
         assert_eq!(spec.env["MA_DESKTOP_PARENT_PID"], "4242");
         assert_eq!(spec.env["MA_DESKTOP_WATCH_STDIN"], "1");
-        assert_eq!(spec.env["MA_LLM_BACKEND"], "fake");
+        assert_eq!(spec.env["MA_LOG_LEVEL"], "debug");
         assert_eq!(spec.cwd, data);
-        if std::env::var_os("MA_PIPER_VOICES_DIR").is_none() {
-            assert_eq!(spec.env["MA_PIPER_VOICES_DIR"], "/tmp/mm-data/piper");
-        }
+    }
+
+    #[test]
+    fn advanced_own_server_and_searxng() {
+        let s = Settings {
+            llm_runtime: LlmRuntime::Ollama,
+            ollama_url: "http://gpu-box:11434/".into(),
+            search_backend: SearchBackend::Searxng,
+            ..Settings::default()
+        };
+        let data = PathBuf::from("/d");
+        let llama = PathBuf::from("/opt/lumi/llama-server");
+        let mut i = inputs(&s, &data, None, None);
+        i.llama_server = Some(&llama);
+        let spec = build_spec(&i);
+        assert_eq!(spec.env["MA_LLM_BACKEND"], "ollama");
+        assert_eq!(spec.env["MA_OLLAMA_URL"], "http://gpu-box:11434");
+        assert_eq!(spec.env["MA_OLLAMA_MODEL"], "qwen3:4b");
+        assert!(!spec.env.contains_key("MA_LLAMA_SERVER_BINARY"));
+        assert_eq!(spec.env["MA_SEARCH_BACKEND"], "searxng");
+        assert_eq!(spec.env["MA_SEARXNG_URL"], "http://127.0.0.1:8080");
+    }
+
+    #[test]
+    fn placeholders_are_not_bundled_binaries() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("llama-server");
+        fs::write(&p, b"#!/bin/sh\n# LUMI-PLACEHOLDER-SIDECAR\nexit 1\n").unwrap();
+        assert!(is_placeholder(&p));
+        fs::write(&p, b"\x7fELF....").unwrap();
+        assert!(!is_placeholder(&p));
+        assert!(bundled_binary("definitely-not-shipped").is_none());
     }
 
     #[test]
@@ -489,9 +622,9 @@ mod tests {
     #[test]
     fn extra_env_overrides_defaults() {
         let mut s = Settings::default();
-        s.extra_env.insert("MA_OLLAMA_URL".into(), "http://gpu-box:11434".into());
+        s.extra_env.insert("MA_LLM_BACKEND".into(), "fake".into());
         let data = PathBuf::from("/d");
-        assert_eq!(build_spec(&inputs(&s, &data, None, None)).env["MA_OLLAMA_URL"], "http://gpu-box:11434");
+        assert_eq!(build_spec(&inputs(&s, &data, None, None)).env["MA_LLM_BACKEND"], "fake");
     }
 
     #[test]

@@ -44,7 +44,6 @@ export interface SourceLike {
   url: string;
   domain: string;
   snippet: string;
-  score: number | null;
 }
 
 export function SourceCard({ source, selected }: { source: SourceLike; selected: boolean }) {
@@ -64,10 +63,7 @@ export function SourceCard({ source, selected }: { source: SourceLike; selected:
             <span className="truncate text-[13.5px] font-medium text-fg">{source.title}</span>
             {source.url && <ExternalLink size={12} strokeWidth={1.75} className="shrink-0 text-faint" aria-hidden />}
           </div>
-          <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-faint">
-            <span className="truncate">{source.domain}</span>
-            {source.score !== null && <span className="font-mono">score {source.score.toFixed(2)}</span>}
-          </div>
+          <div className="mt-0.5 truncate text-[11.5px] text-faint">{source.domain}</div>
           {source.snippet && <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-relaxed text-muted">{source.snippet}</p>}
         </div>
       </div>

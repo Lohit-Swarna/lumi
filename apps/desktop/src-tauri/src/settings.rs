@@ -1,8 +1,9 @@
 //! Desktop settings, persisted as JSON in the app config dir (`settings.json`).
 //!
-//! These are settings of the desktop app itself (ports, URLs, which services to manage, audio
-//! devices). Assistant settings (bot name, models, language...) live in the backend and are edited
-//! in the dashboard through `GET|PUT /api/settings`.
+//! These are settings of the desktop app itself (which backend, audio devices, where the companion
+//! sits, onboarding progress). Lumi's behaviour settings (joining policy, assistant, models) live in
+//! the backend and are read and written through `GET|PUT /api/settings`; the `companion` section
+//! of those is cached here in [`CompanionSettings`] so the app behaves while the backend starts.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -14,78 +15,213 @@ use std::sync::RwLock;
 pub const DEFAULT_PORT: u16 = 8000;
 pub const DEFAULT_OLLAMA_URL: &str = "http://127.0.0.1:11434";
 pub const DEFAULT_SEARXNG_URL: &str = "http://127.0.0.1:8080";
-pub const DEFAULT_MODEL: &str = "qwen3:4b";
+pub const DEFAULT_OLLAMA_MODEL: &str = "qwen3:4b";
 
 /// How the backend is provided.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum BackendMode {
-    /// Run the bundled `meetmind-api` sidecar (default, no Python needed).
+    /// Run the bundled `lumi-api` sidecar (default: nothing to install).
     #[default]
     Sidecar,
-    /// Run `docker compose up -d` in a MeetMind checkout (`docker_compose_dir`).
+    /// Advanced: `docker compose up -d` in a checkout (`docker_compose_dir`).
     Docker,
-    /// Use a backend that is already running at `external_backend_url`.
+    /// Advanced: a backend that already runs at `external_backend_url`.
     External,
+}
+
+/// Where the language model runs (sidecar mode).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmRuntime {
+    /// The bundled runtime, models downloaded during setup (default).
+    #[default]
+    Builtin,
+    /// Advanced: "use my own server" (an Ollama-compatible server at `ollama_url`).
+    Ollama,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchBackend {
+    #[default]
+    Builtin,
+    Searxng,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Left,
+    #[default]
+    Right,
+}
+
+/// Where the orb sits on one monitor: the edge and the vertical position of its centre as a
+/// fraction of the monitor's work area height.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct EdgePos {
+    pub side: Side,
+    pub y: f64,
+}
+
+impl Default for EdgePos {
+    fn default() -> Self {
+        Self { side: Side::Right, y: 0.62 }
+    }
+}
+
+/// `settings.companion` of the backend (contract v2), cached.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct CompanionSettings {
+    /// ask | auto | calendar | quiet | never
+    pub join_policy: String,
+    /// listen_local | participant_bot
+    pub join_mode: String,
+    /// per app: inherit | ask | auto | quiet | never
+    pub apps: BTreeMap<String, String>,
+    pub snooze_until: Option<String>,
+    pub ask_timeout_s: u32,
+    pub remind_consent: bool,
+    pub calendar_ics_urls: Vec<String>,
+    pub show_companion: bool,
+    pub launch_at_login: bool,
+}
+
+pub const APP_KEYS: [&str; 6] = ["google_meet", "teams", "zoom", "webex", "slack", "other"];
+
+impl Default for CompanionSettings {
+    fn default() -> Self {
+        Self {
+            join_policy: "ask".into(),
+            join_mode: "listen_local".into(),
+            apps: APP_KEYS.iter().map(|k| (k.to_string(), "inherit".to_string())).collect(),
+            snooze_until: None,
+            ask_timeout_s: 45,
+            remind_consent: true,
+            calendar_ics_urls: Vec::new(),
+            show_companion: true,
+            launch_at_login: true,
+        }
+    }
+}
+
+impl CompanionSettings {
+    /// Read `settings.companion` from a full backend settings document (missing keys = defaults).
+    pub fn from_backend(settings: &serde_json::Value) -> Self {
+        settings
+            .get("companion")
+            .and_then(|c| serde_json::from_value::<CompanionSettings>(c.clone()).ok())
+            .map(|mut c| {
+                for k in APP_KEYS {
+                    c.apps.entry(k.to_string()).or_insert_with(|| "inherit".into());
+                }
+                c
+            })
+            .unwrap_or_default()
+    }
+
+    /// Paused until this time (UTC), if a snooze is active.
+    pub fn snoozed_until(&self, now: chrono::DateTime<chrono::Utc>) -> Option<chrono::DateTime<chrono::Utc>> {
+        let s = self.snooze_until.as_deref()?.trim();
+        let t = chrono::DateTime::parse_from_rfc3339(s)
+            .map(|t| t.with_timezone(&chrono::Utc))
+            .or_else(|_| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f").map(|n| n.and_utc()))
+            .ok()?;
+        (t > now).then_some(t)
+    }
+
+    pub fn is_paused(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
+        self.join_policy == "never" || self.snoozed_until(now).is_some()
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
     pub backend_mode: BackendMode,
+    pub llm_runtime: LlmRuntime,
+    pub search_backend: SearchBackend,
     /// Port of the local backend (sidecar mode and docker mode).
     pub backend_port: u16,
     /// Backend URL in external mode, e.g. `http://192.168.1.20:8000`.
     pub external_backend_url: String,
+    /// API token for a protected backend (`MA_API_TOKEN`), external mode.
+    pub api_token: Option<String>,
     pub ollama_url: String,
+    pub ollama_model: String,
     pub searxng_url: String,
     /// Backend data directory (`MA_DATA_DIR`). `None` = `<app data dir>/data`.
     pub data_dir: Option<String>,
-    /// MeetMind checkout that contains `docker-compose.yml` (docker mode).
+    /// Checkout that contains `docker-compose.yml` (docker mode).
     pub docker_compose_dir: Option<String>,
     /// Start the services when the app starts.
     pub start_services_on_launch: bool,
-    /// Start `ollama serve` when Ollama is installed but not running.
+    /// Start `ollama serve` when the Ollama runtime is selected and not running.
     pub manage_ollama: bool,
-    /// Launch MeetMind AI when the user logs in (tauri-plugin-autostart).
+    /// Launch Lumi at login (tauri-plugin-autostart). Turned on at the end of onboarding.
     pub autostart: bool,
-    /// Start hidden in the tray.
-    pub start_minimized: bool,
-    /// Open the dashboard in the window as soon as the backend is healthy.
-    pub auto_open_dashboard: bool,
+    /// Microphone (device name; `None` = system default).
     pub input_device: Option<String>,
     pub output_device: Option<String>,
-    /// Model offered by the "Pull model" button when the backend does not report one.
-    pub default_model: String,
+    /// Also capture what the user hears (system audio) when listening on this computer.
+    pub capture_system_audio: bool,
+    /// Do not play Lumi's spoken answers.
+    pub voice_muted: bool,
     /// Extra `MA_*` variables for the sidecar (advanced).
     pub extra_env: BTreeMap<String, String>,
+    /// Onboarding finished.
+    pub onboarding_done: bool,
+    /// Last onboarding step, to resume after a restart.
+    pub onboarding_step: Option<String>,
+    /// "standard" | "light", chosen in onboarding.
+    pub setup_profile: Option<String>,
+    /// Model download was started (resume it after a restart).
+    pub setup_started: bool,
+    /// Companion position per monitor (key: name and size of the monitor).
+    pub companion_positions: BTreeMap<String, EdgePos>,
+    /// Monitor the companion was last placed on.
+    pub companion_monitor: Option<String>,
+    /// Last known `settings.companion` from the backend.
+    pub companion: CompanionSettings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             backend_mode: BackendMode::Sidecar,
+            llm_runtime: LlmRuntime::Builtin,
+            search_backend: SearchBackend::Builtin,
             backend_port: DEFAULT_PORT,
             external_backend_url: String::new(),
+            api_token: None,
             ollama_url: DEFAULT_OLLAMA_URL.into(),
+            ollama_model: DEFAULT_OLLAMA_MODEL.into(),
             searxng_url: DEFAULT_SEARXNG_URL.into(),
             data_dir: None,
             docker_compose_dir: None,
             start_services_on_launch: true,
             manage_ollama: true,
             autostart: false,
-            start_minimized: false,
-            auto_open_dashboard: true,
             input_device: None,
             output_device: None,
-            default_model: DEFAULT_MODEL.into(),
+            capture_system_audio: true,
+            voice_muted: false,
             extra_env: BTreeMap::new(),
+            onboarding_done: false,
+            onboarding_step: None,
+            setup_profile: None,
+            setup_started: false,
+            companion_positions: BTreeMap::new(),
+            companion_monitor: None,
+            companion: CompanionSettings::default(),
         }
     }
 }
 
 impl Settings {
-    /// Base URL of the backend the window and health checks use (no trailing slash).
+    /// Base URL of the backend (no trailing slash).
     pub fn backend_url(&self) -> String {
         match self.backend_mode {
             BackendMode::External if !self.external_backend_url.trim().is_empty() => {
@@ -99,12 +235,22 @@ impl Settings {
         self.ollama_url.trim().trim_end_matches('/').to_string()
     }
 
+    /// Token for API calls: the configured one (external mode) or `MA_API_TOKEN` from the env.
+    pub fn token(&self) -> Option<String> {
+        self.api_token
+            .clone()
+            .filter(|t| !t.trim().is_empty())
+            .or_else(|| self.extra_env.get("MA_API_TOKEN").cloned())
+            .or_else(|| std::env::var("MA_API_TOKEN").ok())
+            .filter(|t| !t.trim().is_empty())
+    }
+
     /// Normalise and check user input. Returns a human readable error.
     pub fn validate(&mut self) -> Result<(), String> {
         if self.backend_port < 1024 {
-            return Err("Backend port must be between 1024 and 65535".into());
+            return Err("Port must be between 1024 and 65535".into());
         }
-        for (label, value) in [("Ollama URL", &mut self.ollama_url), ("SearXNG URL", &mut self.searxng_url)] {
+        for (label, value) in [("Server URL", &mut self.ollama_url), ("Search server URL", &mut self.searxng_url)] {
             *value = value.trim().trim_end_matches('/').to_string();
             check_http_url(label, value)?;
         }
@@ -115,20 +261,29 @@ impl Settings {
         if self.backend_mode == BackendMode::Docker
             && self.docker_compose_dir.as_deref().map(str::trim).unwrap_or("").is_empty()
         {
-            return Err("Docker mode needs the folder of a MeetMind checkout".into());
+            return Err("Docker mode needs the folder of a Lumi checkout".into());
         }
-        for opt in [&mut self.data_dir, &mut self.docker_compose_dir, &mut self.input_device, &mut self.output_device] {
+        for opt in [
+            &mut self.data_dir,
+            &mut self.docker_compose_dir,
+            &mut self.input_device,
+            &mut self.output_device,
+            &mut self.api_token,
+        ] {
             if opt.as_deref().map(|s| s.trim().is_empty()).unwrap_or(false) {
                 *opt = None;
             }
         }
-        if self.default_model.trim().is_empty() {
-            self.default_model = DEFAULT_MODEL.into();
+        if self.ollama_model.trim().is_empty() {
+            self.ollama_model = DEFAULT_OLLAMA_MODEL.into();
         }
         for key in self.extra_env.keys() {
             if !key.starts_with("MA_") || !key.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') {
                 return Err(format!("Extra variable '{key}' must look like MA_SOMETHING"));
             }
+        }
+        for p in self.companion_positions.values_mut() {
+            p.y = if p.y.is_finite() { p.y.clamp(0.0, 1.0) } else { 0.62 };
         }
         Ok(())
     }
@@ -215,7 +370,11 @@ mod tests {
         let s = load(&dir.path().join("settings.json"));
         assert_eq!(s, Settings::default());
         assert_eq!(s.backend_url(), "http://127.0.0.1:8000");
-        assert_eq!(s.default_model, "qwen3:4b");
+        assert_eq!(s.llm_runtime, LlmRuntime::Builtin);
+        assert!(!s.onboarding_done);
+        assert!(!s.autostart, "launch at login is turned on by onboarding, not by default");
+        assert_eq!(s.companion.join_policy, "ask");
+        assert_eq!(s.companion.apps.len(), 6);
     }
 
     #[test]
@@ -230,20 +389,22 @@ mod tests {
                 s.input_device = Some("USB Mic".into());
                 s.output_device = Some("  ".into());
                 s.autostart = true;
+                s.companion_positions.insert("DP-1@2560x1440".into(), EdgePos { side: Side::Left, y: 1.7 });
             })
             .unwrap();
         assert_eq!(saved.ollama_url, "http://localhost:11434");
         assert_eq!(saved.output_device, None);
+        assert_eq!(saved.companion_positions["DP-1@2560x1440"].y, 1.0);
         let reopened = SettingsStore::open(path);
         assert_eq!(reopened.get(), saved);
         assert_eq!(reopened.get().backend_url(), "http://127.0.0.1:8123");
     }
 
     #[test]
-    fn partial_and_unknown_fields_are_tolerated() {
+    fn old_meetmind_files_and_unknown_fields_are_tolerated() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        fs::write(&path, r#"{"backend_port": 9001, "future_field": 1}"#).unwrap();
+        fs::write(&path, r#"{"backend_port": 9001, "future_field": 1, "default_model": "x", "start_minimized": true}"#).unwrap();
         let s = load(&path);
         assert_eq!(s.backend_port, 9001);
         assert_eq!(s.ollama_url, DEFAULT_OLLAMA_URL);
@@ -272,16 +433,51 @@ mod tests {
         let mut s = Settings {
             backend_mode: BackendMode::External,
             external_backend_url: "http://10.0.0.2:8000/".into(),
+            api_token: Some(" ".into()),
             ..Settings::default()
         };
         s.validate().unwrap();
         assert_eq!(s.backend_url(), "http://10.0.0.2:8000");
+        assert_eq!(s.api_token, None);
     }
 
     #[test]
-    fn mode_serializes_snake_case() {
-        let s = Settings { backend_mode: BackendMode::External, ..Settings::default() };
+    fn enums_serialize_snake_case() {
+        let s = Settings { backend_mode: BackendMode::External, llm_runtime: LlmRuntime::Ollama, ..Settings::default() };
         let v = serde_json::to_value(&s).unwrap();
         assert_eq!(v["backend_mode"], "external");
+        assert_eq!(v["llm_runtime"], "ollama");
+        assert_eq!(v["companion_positions"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn companion_settings_from_backend() {
+        let doc = serde_json::json!({"assistant": {}, "companion": {"join_policy": "quiet", "apps": {"zoom": "never"}, "ask_timeout_s": 30}});
+        let c = CompanionSettings::from_backend(&doc);
+        assert_eq!(c.join_policy, "quiet");
+        assert_eq!(c.apps["zoom"], "never");
+        assert_eq!(c.apps["google_meet"], "inherit");
+        assert_eq!(c.ask_timeout_s, 30);
+        assert!(c.show_companion);
+        // an older backend without the section: defaults
+        assert_eq!(CompanionSettings::from_backend(&serde_json::json!({})), CompanionSettings::default());
+    }
+
+    #[test]
+    fn snooze_and_pause() {
+        use chrono::TimeZone;
+        let now = chrono::Utc.with_ymd_and_hms(2026, 12, 23, 10, 0, 0).unwrap();
+        let mut c = CompanionSettings::default();
+        assert!(!c.is_paused(now));
+        c.snooze_until = Some("2026-12-23T11:00:00Z".into());
+        assert!(c.is_paused(now));
+        c.snooze_until = Some("2026-12-23T11:00:00+01:00".into());
+        assert!(!c.is_paused(now), "10:00Z is the end, not before it");
+        c.snooze_until = Some("2026-12-23T10:30:00.123456".into());
+        assert!(c.is_paused(now));
+        c.snooze_until = Some("garbage".into());
+        assert!(!c.is_paused(now));
+        c.join_policy = "never".into();
+        assert!(c.is_paused(now));
     }
 }

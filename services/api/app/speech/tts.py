@@ -70,15 +70,29 @@ def _speech_from_file(path: str) -> Speech:
 
 
 class PiperTTS(TTS):
+    """Piper (MIT) run as a separate program. ``MA_PIPER_BINARY`` points at it (the desktop app bundles
+    it as a sidecar). With a ``fallback`` engine, speech still works while Piper or its voice is
+    missing (e.g. before the first-run download has finished)."""
+
     name = "piper"
 
-    def __init__(self, binary: str, voice: str, speaker: int | None = None, length_scale: float = 1.0):
+    def __init__(self, binary: str, voice: str, speaker: int | None = None, length_scale: float = 1.0,
+                 fallback: TTS | None = None):
         self.binary = binary
         self.voice = voice
         self.speaker = speaker
         self.length_scale = length_scale
+        self.fallback = fallback
+
+    def _binary_path(self) -> str | None:
+        return shutil.which(self.binary) or (self.binary if Path(self.binary).is_file() else None)
+
+    def usable(self) -> bool:
+        return self._binary_path() is not None and Path(self.voice).is_file()
 
     async def synthesize(self, text: str) -> Speech:
+        if self.fallback is not None and not self.usable():
+            return await self.fallback.synthesize(text)
         fd, path = tempfile.mkstemp(suffix=".wav")
         os.close(fd)
         try:
@@ -91,9 +105,13 @@ class PiperTTS(TTS):
             Path(path).unlink(missing_ok=True)
 
     def health(self) -> dict[str, Any]:
-        binary = shutil.which(self.binary) or (self.binary if Path(self.binary).exists() else None)
+        binary = self._binary_path()
         voice_ok = Path(self.voice).exists()
         err = None if binary and voice_ok else ("piper binary not found" if not binary else f"voice model missing: {self.voice}")
+        if err and self.fallback is not None:
+            fb = self.fallback.health()
+            return {"ok": bool(fb.get("ok")), "voice": Path(self.voice).name, "fallback": self.fallback.name,
+                    "error": err if fb.get("ok") else f"{err}; fallback: {fb.get('error', 'unavailable')}"}
         return {"ok": err is None, "voice": Path(self.voice).name, **({"error": err} if err else {})}
 
 
@@ -137,7 +155,8 @@ class FakeTTS(TTS):
 
 def build_tts(settings) -> TTS:  # noqa: ANN001
     if settings.tts_backend == "piper":
-        return PiperTTS(settings.piper_binary, settings.piper_voice, settings.piper_speaker)
+        return PiperTTS(settings.piper_binary, settings.piper_voice, settings.piper_speaker,
+                        fallback=EspeakTTS(settings.espeak_voice))
     if settings.tts_backend == "espeak":
         return EspeakTTS(settings.espeak_voice)
     if settings.tts_backend == "fake":

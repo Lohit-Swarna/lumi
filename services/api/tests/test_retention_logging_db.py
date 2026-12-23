@@ -25,7 +25,7 @@ from .test_api import MEET, poll
 
 # ------------------------------------------------------------------ retention
 def _meeting(db, mid, days_old):
-    db.create_meeting(id=mid, url=MEET, platform="google_meet", bot_name="Nova", status="ended",
+    db.create_meeting(id=mid, url=MEET, platform="google_meet", bot_name="Lumi", status="ended",
                       created_at=datetime.now(timezone.utc) - timedelta(days=days_old))
     db.add_segment(mid, text="hello")
     db.add_search(meeting_id=mid, query="q", cached=False, latency_ms=1, results=[])
@@ -105,7 +105,7 @@ def test_upgrades_a_pre_alembic_database(tmp_path):
         c.execute(text("""CREATE TABLE interactions (id INTEGER PRIMARY KEY, meeting_id VARCHAR(32) NOT NULL,
             created_at DATETIME NOT NULL, channel VARCHAR(20) NOT NULL, asked_by VARCHAR(120) NOT NULL, question TEXT NOT NULL,
             answer TEXT NOT NULL, sources JSON NOT NULL, used_search BOOLEAN NOT NULL, latency_ms INTEGER NOT NULL)"""))
-        c.execute(text("""INSERT INTO meetings VALUES ('m1','Old','https://meet.google.com/abc-defg-hij','google_meet','Nova',
+        c.execute(text("""INSERT INTO meetings VALUES ('m1','Old','https://meet.google.com/abc-defg-hij','google_meet','Lumi',
             'ended','',  '', '', 1, 1, 0, '2025-01-01 10:00:00', NULL, NULL, NULL, '')"""))
         c.execute(text("""INSERT INTO interactions VALUES (1,'m1','2025-01-01 10:01:00','voice','A','q?','a.','[]',0,5)"""))
     db = Database(url)
@@ -117,7 +117,7 @@ def test_upgrades_a_pre_alembic_database(tmp_path):
     assert it["status"] == "answered" and it["grounded"] is False
     Database(url)  # idempotent
     with db.engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
 
 
 # ------------------------------------------------------------------ PostgreSQL
@@ -132,8 +132,8 @@ def test_main_api_flow_on_postgresql(pg_url, settings):
     FakeBot.instances.clear()
     with TestClient(create_app(services=svc, bot_factory=factory())) as c:
         assert c.get("/api/health").json()["db"] == {"ok": True, "dialect": "postgresql", "pgvector": db.pgvector}
-        c.put("/api/settings", json={"assistant": {"bot_name": "Nova"}, "privacy": {"retention_days": 365}})
-        svc.stt.push("Hey Nova, what is the capital of France?")
+        c.put("/api/settings", json={"assistant": {"bot_name": "Lumi"}, "privacy": {"retention_days": 365}})
+        svc.stt.push("Hey Lumi, what is the capital of France?")
         mid = c.post("/api/meetings", json={"url": MEET, "response_policy": "suggest"}).json()["id"]
         assert poll(lambda: c.get(f"/api/meetings/{mid}").json()["meeting"]["status"] == "in_meeting")
         c.portal.call(FakeBot.instances[-1].say_something)

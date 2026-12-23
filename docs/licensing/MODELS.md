@@ -1,7 +1,22 @@
 # Model license inventory
 
-No model weights are committed to this repository or baked into the Docker images; they are downloaded on
-first use from their publishers. Verify the license of any model you add before redistributing it.
+No model weights are committed to this repository or baked into the installers or images. The desktop app
+downloads them on first launch (`services/api/app/setup/models.json`; resumable, size- and hash-checked,
+mirror override `MA_MODEL_MIRROR`); servers pull them through Ollama.
+
+## Desktop app (first-run download)
+| Component (UI name) | Standard profile | Light profile (< 12 GB RAM) | License |
+|---|---|---|---|
+| Language model | `Qwen/Qwen3-4B-GGUF` Q4_K_M (~2.5 GB) | `Qwen/Qwen3-1.7B-GGUF` Q8_0 (~1.8 GB) | Apache-2.0 |
+| Search memory (embeddings) | `nomic-ai/nomic-embed-text-v1.5-GGUF` Q8_0 (~146 MB) | same | Apache-2.0 |
+| Speech recognition | `Systran/faster-whisper-small` (~487 MB) | `Systran/faster-whisper-base` (~148 MB) | MIT |
+| Voice | `rhasspy/piper-voices` en_US-ljspeech-medium (~63 MB) | same | see VOICES.md |
+| Voice detection | Silero VAD (bundled) | same | MIT |
+
+Sizes are approximate and hashes are recorded on first download (trust on first use) because the build
+environment could not reach Hugging Face; pin them in `models.json` before a public release.
+
+## Server (Docker) defaults Verify the license of any model you add before redistributing it.
 
 | Role | Default | Source | License | Redistributable | Notes |
 |---|---|---|---|---|---|

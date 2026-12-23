@@ -77,14 +77,14 @@ const browser = await chromium.launch({
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 const hub = new Hub(context, { base: ext.base });
 await hub.init();
-hub.storage.local.settings = { backendUrl: backend.url, botName: "Nova", responsePolicy: "suggest", theme: "dark" };
+hub.storage.local.settings = { backendUrl: backend.url, botName: "Lumi", responsePolicy: "suggest", theme: "dark" };
 
 const session = () => hub.storage.session.session ?? {};
 const feed = () => hub.storage.session.feed ?? {};
 const texts = (type) => backend.state.texts.filter((t) => t.type === type);
 
 let meet, tabId, popup, panel;
-console.log("MeetMind extension integration test");
+console.log("Lumi extension integration test");
 try {
   await step("service worker starts and registers its listeners", async () => {
     await hub.openServiceWorker();
@@ -135,7 +135,7 @@ try {
     assert.deepEqual(created.body, {
       meeting_url: `${backend.url}/abc-defg-hij`,
       title: "Quarterly planning",
-      bot_name: "Nova",
+      bot_name: "Lumi",
       response_policy: "suggest",
       voice_replies: false,
       chat_replies: true,
@@ -199,7 +199,7 @@ try {
     panel = await hub.openExtPage(`sidepanel.html?tabId=${tabId}&theme=dark`, "ext", { width: 400, height: 860 });
     await panel.getByText("Revenue is up, churn looks stable.").waitFor();
     await panel.getByText("Sabemos como se compara con la industria?").waitFor();
-    await panel.getByText("Nova is researching...").waitFor();
+    await panel.getByText("Lumi is researching...").waitFor();
     await panel.getByRole("button", { name: "Post in chat" }).waitFor();
     await panel.getByText("web search: SaaS revenue growth Q3").waitFor();
     await panel.waitForTimeout(400);
@@ -225,7 +225,7 @@ try {
   });
 
   await step("ask box sends a question and shows progress", async () => {
-    const box = panel.getByRole("textbox", { name: "Ask Nova" });
+    const box = panel.getByRole("textbox", { name: "Ask Lumi" });
     await box.fill("Summarize the action items so far");
     await box.press("Enter");
     await until(() => texts("ask").length === 1, { message: "ask" });
@@ -366,6 +366,136 @@ try {
     await perm.getByText("Microphone access").waitFor();
     await perm.waitForTimeout(300);
     await perm.screenshot({ path: resolve(shots, "permission-dark.png") });
+  });
+
+  // ---------------------------------------------------------------- v2: "Hey, can I join in?"
+  const companion = backend.state.companion;
+  const joinMeet = async (code, title) => {
+    const t = await hub.openTab(`${backend.url}/${code}`);
+    await t.page.fill('input[aria-label="Your name"]', "Alex");
+    await t.page.evaluate((ttl) => (document.title = `Meet - ${ttl}`), title);
+    await t.page.click("#ask");
+    await t.page.waitForSelector('button[aria-label="Leave call"]', { state: "visible", timeout: 8000 });
+    await until(() => hub.storage.session.meetTabs?.[t.tabId]?.inCall, { message: `inCall ${code}` });
+    return t;
+  };
+  const prompt = (id) => hub.storage.session.joinPrompts?.[id];
+  let askTab;
+
+  await step("call is reported to the backend; with no desktop app answering, badge ? and a join prompt", async () => {
+    await hub.sw.evaluate(() => chrome.runtime.onMessage._fire({ target: "sw", kind: "session/reset" }, { id: chrome.runtime.id }, () => undefined));
+    companion.enabled = true;
+    companion.decision = "ask";
+    await hub.sw.evaluate(() => self.__meetmindTest.setGraceMs(700));
+    askTab = await joinMeet("kfp-qwzt-rvn", "Design review");
+    await until(() => companion.reports.length === 1, { message: "detection report" });
+    assert.deepEqual(
+      { source: companion.reports[0].source, app: companion.reports[0].app, url: companion.reports[0].url },
+      { source: "extension", app: "google_meet", url: `${backend.url}/kfp-qwzt-rvn` },
+    );
+    assert.equal(hub.badges[askTab.tabId], "MEET", "no prompt during the grace period (the desktop app may answer)");
+    await until(() => hub.badges[askTab.tabId] === "?", { message: "? badge" });
+    assert.equal(prompt(askTab.tabId).detectionId, "det1");
+    assert.equal(companion.responses.length, 0, "nothing is answered without the user");
+    // the same meeting is reported once, however often the content script reports state
+    await new Promise((r) => setTimeout(r, 1200));
+    assert.equal(companion.reports.length, 1);
+  });
+
+  await step("side panel and popup show the prompt; Join needs the consent checkbox", async () => {
+    for (const theme of ["dark", "light"]) {
+      const sp = await hub.openExtPage(`sidepanel.html?tabId=${askTab.tabId}&theme=${theme}`, "ext", { width: 400, height: 760 });
+      await sp.getByText("Hey, can I join in?").waitFor();
+      assert.equal(await sp.getByRole("button", { name: "Join", exact: true }).isDisabled(), true);
+      await sp.waitForTimeout(400);
+      await sp.screenshot({ path: resolve(shots, `sidepanel-join-prompt-${theme}.png`) });
+      await sp.close();
+    }
+    await popup.goto(`${ext.base}/popup.html?tabId=${askTab.tabId}&theme=dark`);
+    await popup.getByText("Hey, can I join in?").waitFor();
+    await popup.getByText("Connected · v1.0.0").waitFor();
+    await popup.waitForTimeout(400);
+    await popup.screenshot({ path: resolve(shots, "popup-join-prompt-dark.png") });
+    await popup.goto(`${ext.base}/popup.html?tabId=${askTab.tabId}&theme=light`);
+    await popup.getByText("Hey, can I join in?").waitFor();
+    await popup.waitForTimeout(400);
+    await popup.screenshot({ path: resolve(shots, "popup-join-prompt-light.png") });
+  });
+
+  await step("Join from the popup answers the detection (join, listen_local) and starts the capture flow", async () => {
+    await popup.getByRole("checkbox").check();
+    await popup.getByRole("button", { name: "Join", exact: true }).click();
+    await until(() => companion.responses.length === 1, { message: "respond" });
+    assert.deepEqual(companion.responses[0], { id: "det1", action: "join", mode: "listen_local" });
+    // the harness has no chrome.tabCapture: the usual capture error, and the backend session is cleaned up
+    await popup.getByText("Tab audio could not be captured").waitFor({ timeout: 8000 });
+    const joined = backend.state.sessions.at(-1).meeting;
+    assert.equal(joined.mode, "local", "the session is the one the backend created for the detection");
+    await until(() => backend.state.requests.includes(`POST /api/meetings/${joined.id}/stop`), { message: "cleanup stop" });
+    assert.equal(prompt(askTab.tabId), undefined, "prompt cleared");
+    assert.equal(hub.badges[askTab.tabId], "MEET");
+  });
+
+  await step("desktop app answered first: no prompt in the extension", async () => {
+    companion.desktopAnswers = true;
+    const t = await joinMeet("bcd-efgh-ijk", "Answered on the desktop");
+    await until(() => companion.reports.length === 2, { message: "second report" });
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(prompt(t.tabId), undefined);
+    assert.equal(hub.badges[t.tabId], "MEET");
+    companion.desktopAnswers = false;
+    await t.page.close();
+  });
+
+  let quietTab;
+  await step("join from the prompt (synthetic audio) streams to the session the backend created", async () => {
+    const t = await joinMeet("qrs-tuvw-xyz", "Weekly sync");
+    await until(() => prompt(t.tabId), { message: "prompt" });
+    const before = backend.state.connections;
+    const reply = await hub.sw.evaluate((id) => self.__meetmindTest.answerPrompt(id, "join", true), t.tabId);
+    assert.equal(reply.ok, true, JSON.stringify(reply));
+    const created = backend.state.sessions.at(-1).meeting;
+    assert.equal(created.mode, "local");
+    assert.equal(session().meetingId, created.id);
+    await until(() => backend.state.connections > before && backend.state.sockets.at(-1).meetingId === created.id, { message: "stream for the joined session" });
+    await until(() => session().status === "live" && session().conn === "open", { message: "live" });
+    assert.equal(hub.badges[t.tabId], "REC");
+    assert.equal(prompt(t.tabId), undefined);
+    assert.equal(backend.state.sessions.filter((x) => x.meeting.url === `${backend.url}/qrs-tuvw-xyz`).length, 1, "no second session via /api/extension/sessions");
+    await hub.sw.evaluate(() => self.__meetmindTest.stopSession());
+    await until(() => session().status === "ended", { message: "ended" });
+    await t.page.close();
+  });
+
+  await step("decision join: starts by itself only with consent from earlier in this session", async () => {
+    companion.decision = "join";
+    companion.detections.length = 0; // a later call of the same meeting (past the 10-minute dedupe)
+    const responsesBefore = companion.responses.length;
+    const t = await joinMeet("qrs-tuvw-xyz", "Weekly sync");
+    // consent was given for qrs-tuvw-xyz above: the extension tries to start right away (the harness then
+    // fails the tab capture, as Chrome would without a click on the toolbar icon) and asks instead
+    await until(() => companion.responses.length === responsesBefore + 1, { message: "auto join" });
+    assert.equal(companion.responses.at(-1).action, "join");
+    await until(() => prompt(t.tabId)?.note, { message: "fallback prompt" });
+    assert.equal(hub.badges[t.tabId], "?");
+    await t.page.close();
+
+    companion.decision = "quiet";
+    quietTab = await joinMeet("lmn-opqr-stu", "Board prep");
+    await until(() => prompt(quietTab.tabId), { message: "quiet prompt" });
+    assert.equal(companion.responses.length, responsesBefore + 1, "no consent yet for this meeting: nothing starts");
+    assert.equal(prompt(quietTab.tabId).decision, "quiet");
+  });
+
+  await step("Not now declines the detection and clears the prompt", async () => {
+    const sp = await hub.openExtPage(`sidepanel.html?tabId=${quietTab.tabId}&theme=dark`, "ext", { width: 400, height: 760 });
+    await sp.getByRole("button", { name: "Join quietly" }).waitFor();
+    await sp.getByRole("button", { name: "Not now" }).click();
+    await until(() => companion.responses.at(-1)?.action === "decline", { message: "decline" });
+    await until(() => prompt(quietTab.tabId) === undefined, { message: "prompt cleared" });
+    assert.equal(hub.badges[quietTab.tabId], "MEET");
+    await sp.getByText("Transcribe this meeting").waitFor();
+    await sp.close();
   });
 } finally {
   const pageErrors = hub.log.filter((l) => /pageerror/.test(l));

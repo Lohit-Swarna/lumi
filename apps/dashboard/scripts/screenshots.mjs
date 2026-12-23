@@ -25,20 +25,24 @@ const themes = (args.themes ?? "dark,light").split(",");
 
 /** name, path, wait-for text, optional action before the shot, full page? */
 const PAGES = [
-  { name: "overview", path: "/?demo=1", wait: "Recent answers" },
-  { name: "meetings", path: "/meetings?demo=1", wait: "Q1 roadmap review" },
-  { name: "live-meeting-demo", path: "/meetings/a1f3c9d2?demo=1", wait: "Suggested answer", settle: 4500 },
-  { name: "transcript", path: "/transcripts/b7e21f04?demo=1&q=redis", wait: "Q1 roadmap review" },
-  { name: "summaries", path: "/summaries/b7e21f04?demo=1", wait: "Action items", full: true },
-  { name: "searches", path: "/searches?demo=1", wait: "Search history", expandFirst: true },
-  { name: "sources", path: "/sources?demo=1", wait: "times cited" },
-  { name: "activity", path: "/activity?demo=1", wait: "Agent activity" },
-  { name: "settings", path: "/settings?demo=1", wait: "Assistant", full: true },
-  { name: "health", path: "/health?demo=1", wait: "Language model" },
-  { name: "playground", path: "/playground?demo=1", wait: "Playground" },
-  { name: "login", path: "/?demo=1&auth=1", wait: "Sign in", clearToken: true },
-  { name: "command-palette", path: "/?demo=1", wait: "Recent answers", palette: true },
-  { name: "tablet-live-meeting", path: "/meetings/a1f3c9d2?demo=1", wait: "Suggested answer", width: 900, height: 1100, settle: 2000 },
+  { name: "overview", path: "/?demo=1&detect=0", wait: "Recent answers" },
+  // the live "Hey, can I join in?" toast arrives about 6 s after the page opens
+  { name: "overview-join-prompt", path: "/?demo=1", wait: "Recent answers", waitFor: "Weekly product sync", settle: 700 },
+  { name: "overview-setup", path: "/?demo=1&setup=1&detect=0", wait: "Download now" },
+  { name: "meetings", path: "/meetings?demo=1&detect=0", wait: "Q1 roadmap review" },
+  { name: "live-meeting-demo", path: "/meetings/a1f3c9d2?demo=1&detect=0", wait: "Suggested answer", settle: 4500 },
+  { name: "transcript", path: "/transcripts/b7e21f04?demo=1&detect=0&q=redis", wait: "Q1 roadmap review" },
+  { name: "summaries", path: "/summaries/b7e21f04?demo=1&detect=0", wait: "Action items", full: true },
+  { name: "searches", path: "/searches?demo=1&detect=0", wait: "Search history", expandFirst: true },
+  { name: "sources", path: "/sources?demo=1&detect=0", wait: "times cited" },
+  { name: "activity", path: "/activity?demo=1&detect=0", wait: "Agent activity" },
+  { name: "settings-joining", path: "/settings?demo=1&detect=0#joining", wait: "When a meeting starts", height: 1900 },
+  { name: "settings", path: "/settings?demo=1&detect=0", wait: "Assistant", full: true },
+  { name: "health", path: "/health?demo=1&detect=0", wait: "Language model" },
+  { name: "playground", path: "/playground?demo=1&detect=0", wait: "Playground" },
+  { name: "login", path: "/?demo=1&detect=0&auth=1", wait: "Sign in", clearToken: true },
+  { name: "command-palette", path: "/?demo=1&detect=0", wait: "Recent answers", palette: true },
+  { name: "tablet-live-meeting", path: "/meetings/a1f3c9d2?demo=1&detect=0", wait: "Suggested answer", width: 900, height: 1100, settle: 2000 },
 ];
 
 mkdirSync(OUT, { recursive: true });
@@ -52,13 +56,14 @@ async function shoot(p, theme) {
     reducedMotion: "reduce",
   });
   await ctx.addInitScript(([t, clear]) => {
-    localStorage.setItem("meetmind.theme", t);
-    if (clear) localStorage.removeItem("meetmind.token");
+    localStorage.setItem("lumi.theme", t);
+    if (clear) localStorage.removeItem("lumi.token");
   }, [theme, !!p.clearToken]);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.error(`  [${p.name}] page error:`, e.message));
   await page.goto(BASE + p.path, { waitUntil: "networkidle" });
   if (p.wait) await page.getByText(p.wait, { exact: false }).first().waitFor({ timeout: 15000 });
+  if (p.waitFor) await page.getByText(p.waitFor, { exact: false }).first().waitFor({ timeout: 15000 });
   await page.waitForTimeout(p.settle ?? 900);
   if (p.expandFirst) {
     await page.locator("[data-expand]").first().click();

@@ -128,7 +128,7 @@ class PageRenderer:
     images, media and fonts are not loaded. Used only when ``MA_RENDER_JS=true``.
     """
 
-    def __init__(self, *, executable_path: str = "", user_agent: str = "MeetMindAI/1.0", timeout_s: float = 15.0,
+    def __init__(self, *, executable_path: str = "", user_agent: str = "Lumi/1.0", timeout_s: float = 15.0,
                  allow_private: bool = False, max_concurrent: int = 2):
         self.executable_path = executable_path
         self.user_agent = user_agent
@@ -204,7 +204,7 @@ class PageRenderer:
 
 
 class PageReader:
-    def __init__(self, *, timeout: float = 10.0, user_agent: str = "MeetMindAI/1.0", max_chars: int = 6000,
+    def __init__(self, *, timeout: float = 10.0, user_agent: str = "Lumi/1.0", max_chars: int = 6000,
                  allow_private: bool = False, transport: httpx.AsyncBaseTransport | None = None,
                  renderer: PageRenderer | None = None, render_min_chars: int = 400):
         self.max_chars = max_chars

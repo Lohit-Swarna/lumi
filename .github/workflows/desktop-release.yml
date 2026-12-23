@@ -1,7 +1,10 @@
-# MeetMind AI desktop: build installers for macOS (arm64 + x86_64), Windows and Linux.
+# Lumi desktop: build the one-download installers for macOS (arm64 + x86_64), Windows and Linux.
 #
-# Each job builds the dashboard, freezes the backend into the PyInstaller sidecar for its own
-# OS/arch (PyInstaller cannot cross-compile), runs the tests and then `tauri build`.
+# Each job builds the dashboard, freezes the engine (services/api) into the PyInstaller sidecar
+# `lumi-api` for its own OS/arch (PyInstaller cannot cross-compile), fetches the pinned llama.cpp
+# `llama-server` sidecar and Piper (where a working build exists), runs the tests (on Linux also
+# the real meeting-detection and audio-capture tests) and then `tauri build`.
+# Models are NOT bundled: the app downloads them on first launch (POST /api/setup/install).
 # Code signing and notarization are OPTIONAL and run only when the secrets below are set;
 # without them the artefacts are unsigned (fine for testing, Gatekeeper/SmartScreen will warn).
 name: desktop-release
@@ -87,7 +90,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
-            libssl-dev libayatana-appindicator3-dev librsvg2-dev libgtk-3-dev patchelf libasound2-dev
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev libgtk-3-dev patchelf libasound2-dev \
+            xvfb pulseaudio pulseaudio-utils espeak-ng
 
       - name: Build dashboard
         working-directory: apps/dashboard
@@ -99,16 +103,41 @@ jobs:
         working-directory: apps/desktop
         run: npm ci
 
-      - name: Build backend sidecar (macOS / Linux)
+      - name: Build engine sidecar lumi-api (macOS / Linux)
         if: runner.os != 'Windows'
         working-directory: apps/desktop
         run: bash scripts/build-sidecar.sh --target ${{ matrix.target }} --python python
 
-      - name: Build backend sidecar (Windows)
+      - name: Build engine sidecar lumi-api (Windows)
         if: runner.os == 'Windows'
         working-directory: apps/desktop
         shell: pwsh
         run: ./scripts/build-sidecar.ps1 -Target ${{ matrix.target }} -Python python
+
+      # llama.cpp's llama-server (MIT), pinned and checksum-verified; written by the backend team.
+      - name: Fetch llama-server sidecar (macOS / Linux)
+        if: runner.os != 'Windows'
+        working-directory: apps/desktop
+        run: bash scripts/fetch-llama-server.sh --target ${{ matrix.target }}
+
+      - name: Fetch llama-server sidecar (Windows)
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        shell: pwsh
+        run: ./scripts/fetch-llama-server.ps1 -Target ${{ matrix.target }}
+
+      # Piper text to speech (MIT; ships espeak-ng, GPL-3.0, as a separate library). Skipped on macOS,
+      # where the pinned release has no usable build (Lumi's voice is then unavailable there).
+      - name: Fetch Piper (macOS / Linux)
+        if: runner.os != 'Windows'
+        working-directory: apps/desktop
+        run: bash scripts/fetch-piper.sh --target ${{ matrix.target }}
+
+      - name: Fetch Piper (Windows)
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        shell: pwsh
+        run: ./scripts/fetch-piper.ps1 -Target ${{ matrix.target }}
 
       - name: Tests
         working-directory: apps/desktop
@@ -116,6 +145,13 @@ jobs:
           npm test
           npm run typecheck
           cd src-tauri && cargo test --target ${{ matrix.target }}
+
+      # Real meeting detection (a process named "zoom" recording, an X window titled like a Meet
+      # tab) and real capture (espeak-ng into a PulseAudio null sink -> 16 kHz PCM over WebSocket).
+      - name: Real detection and capture tests (Linux)
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: bash scripts/linux-real-tests.sh
 
       # ---------------------------------------------------------------- optional: Windows signing
       # Secrets: WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD.
@@ -137,8 +173,10 @@ jobs:
 
       # ------------------------------------------------------------------------------- build
       # macOS signing + notarization (optional): when APPLE_CERTIFICATE is set, `tauri build`
-      # imports it, signs the app and the sidecar with the hardened runtime and
-      # src-tauri/entitlements.plist; with APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID it also notarizes.
+      # imports it, signs the app and the sidecars (lumi-api, llama-server) with the hardened runtime
+      # and src-tauri/entitlements.plist (microphone, JIT for the model runtime); with
+      # APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID it also notarizes. The usage strings shown in the
+      # permission prompts (microphone, system audio, screen recording) are in src-tauri/Info.plist.
       - name: Build app
         working-directory: apps/desktop
         env:
@@ -151,6 +189,11 @@ jobs:
         run: |
           if [ -z "$APPLE_CERTIFICATE" ]; then
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # linuxdeploy (AppImage) must find llama-server's and Piper's shared libraries
+            export APPIMAGE_EXTRACT_AND_RUN=1
+            export LD_LIBRARY_PATH="$PWD/src-tauri/binaries/llama-libs-${{ matrix.target }}:$PWD/src-tauri/binaries/piper-${{ matrix.target }}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           fi
           npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${TAURI_SIGN_CONFIG:-}
 
@@ -171,7 +214,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: meetmind-desktop-${{ matrix.target }}
+          name: lumi-desktop-${{ matrix.target }}
           path: dist-${{ matrix.target }}/*
           if-no-files-found: error
 
@@ -194,5 +237,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" artifacts/* --repo "${GITHUB_REPOSITORY}" --draft \
-            --title "MeetMind AI desktop ${GITHUB_REF_NAME}" \
-            --notes "Desktop installers for macOS, Windows and Linux. Unsigned unless signing secrets are configured."
+            --title "Lumi ${GITHUB_REF_NAME}" \
+            --notes "Lumi for macOS, Windows and Linux: one download, models are fetched on first launch. Unsigned unless signing secrets are configured."

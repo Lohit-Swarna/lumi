@@ -148,7 +148,7 @@ export function SessionControls({
         )}
         {session.backendDown && (
           <Banner tone="bad" title="Backend unreachable">
-            Cannot reach {backendHost(settings.backendUrl)}. Audio from the last few seconds is buffered while MeetMind keeps retrying.
+            Cannot reach {backendHost(settings.backendUrl)}. Audio from the last few seconds is buffered while Lumi keeps retrying.
           </Banner>
         )}
       </div>
@@ -179,7 +179,7 @@ export function SessionControls({
         ) : undefined
       }
     >
-      {err.kind === "auth" ? "The backend requires a valid API token. Set it in MeetMind settings." : err.message}
+      {err.kind === "auth" ? "The backend requires a valid API token. Set it in Lumi settings." : err.message}
     </Banner>
   );
 
@@ -188,7 +188,7 @@ export function SessionControls({
       <div className="space-y-2.5">
         {errBanner}
         <div className="rounded-md border border-dashed border-line-strong px-3 py-3 text-[12.5px] leading-[1.5] text-muted">
-          Open a meeting on <span className="text-fg">meet.google.com</span> in this tab to start. MeetMind works inside your own Meet tab.
+          Open a meeting on <span className="text-fg">meet.google.com</span> in this tab to start. Lumi works inside your own Meet tab.
         </div>
       </div>
     );
@@ -200,7 +200,7 @@ export function SessionControls({
       {!meet?.inCall && (
         <div className="flex items-start gap-2 text-[12px] leading-[1.45] text-warn">
           <TriangleAlert {...ICON_SM} className="mt-[2px] shrink-0" />
-          <span>MeetMind does not see the call controls yet. Join the call first; if you are already in it, you can still start.</span>
+          <span>Lumi does not see the call controls yet. Join the call first; if you are already in it, you can still start.</span>
         </div>
       )}
       <div className="rounded-md border border-line bg-surface-1 p-3">

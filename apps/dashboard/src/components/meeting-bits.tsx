@@ -1,4 +1,4 @@
-import { FlaskConical, Link2, MonitorSmartphone, Puzzle, Users, Video } from "lucide-react";
+import { FlaskConical, Laptop, Link2, MonitorSmartphone, Puzzle, Users, Video } from "lucide-react";
 import { initials, platformLabel, speakerHue } from "../lib/format";
 import type { MeetingMode, MeetingStatus } from "../lib/types";
 import { cn } from "../lib/utils";
@@ -35,9 +35,15 @@ export function ModeBadge({ mode }: { mode?: MeetingMode }) {
         <Puzzle />Extension
       </Badge>
     );
+  if (mode === "local")
+    return (
+      <Badge tone="violet" title="Lumi listens on this computer; nobody new appears in the call">
+        <Laptop />This computer
+      </Badge>
+    );
   return (
-    <Badge title="A headless browser joined the call as a participant">
-      <MonitorSmartphone />Bot
+    <Badge title="Lumi joined the call as a visible participant">
+      <MonitorSmartphone />Participant
     </Badge>
   );
 }

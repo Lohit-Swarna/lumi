@@ -2,6 +2,7 @@ import { ArrowUpRight, Clock, Gauge, Globe, MessageCircleQuestion, Radio, Video 
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { AnswerText } from "../components/Answer";
+import { DetectionsCard } from "../components/Detections";
 import { ActivityChart, Sparkline } from "../components/charts";
 import { JoinMeetingForm } from "../components/JoinMeeting";
 import { ModeBadge, PlatformIcon, StatusBadge } from "../components/meeting-bits";
@@ -62,7 +63,7 @@ function LiveMeetings({ meetings }: { meetings: Meeting[] | undefined }) {
       {meetings === undefined ? (
         <div className="space-y-2 px-4 pb-4"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
       ) : live.length === 0 ? (
-        <EmptyState compact icon={<Video />} title="No meetings in progress">Paste a link above and the assistant joins in a few seconds.</EmptyState>
+        <EmptyState compact icon={<Video />} title="No meetings in progress">Paste a link above and Lumi joins in a few seconds.</EmptyState>
       ) : (
         <ul className="divide-y divide-line border-t border-line">
           {live.map((m) => (
@@ -108,12 +109,12 @@ function RecentAnswers({ meetings }: { meetings: Meeting[] | undefined }) {
   );
   return (
     <Card className="flex flex-col">
-      <CardHeader title="Recent answers" description="Questions the assistant answered, with the sources it cited" icon={<MessageCircleQuestion />} />
+      <CardHeader title="Recent answers" description="Questions Lumi answered, with the sources it cited" icon={<MessageCircleQuestion />} />
       {loading || meetings === undefined ? (
         <div className="space-y-3 px-4 pb-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
       ) : !data?.length ? (
         <EmptyState compact icon={<MessageCircleQuestion />} title="No answers yet">
-          In a meeting, say "Hey Nova" followed by a question, or type @Nova in the chat.
+          In a meeting, say "Hey Lumi" followed by a question, or type @Lumi in the chat.
         </EmptyState>
       ) : (
         <ul className="divide-y divide-line border-t border-line">
@@ -156,7 +157,7 @@ export default function OverviewPage() {
 
   return (
     <Page>
-      <PageHeader title="Overview" description={`${greeting}. Here is what your assistant has been doing this week.`} />
+      <PageHeader title="Overview" description={`${greeting}. Here is what Lumi has been doing this week.`} />
 
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-3 xl:grid-cols-5">
         <StatTile label="Meetings" icon={<Video />} loading={loading} value={num(s?.meetings_total)}
@@ -167,7 +168,7 @@ export default function OverviewPage() {
         <StatTile label="Questions answered" icon={<MessageCircleQuestion />} loading={loading} value={num(s?.questions_answered)}
           sub={stats.unsupported ? "Needs a newer server" : days.length ? `${days.reduce((a, d) => a + d.questions, 0)} this week` : undefined}
           spark={days.length > 1 && !stats.unsupported && <Sparkline values={days.map((d) => d.questions)} />} />
-        <StatTile label="Web searches" icon={<Globe />} loading={loading} value={num(s?.searches)} sub={s && !Number.isNaN(s.searches) ? "via SearXNG" : undefined} />
+        <StatTile label="Web searches" icon={<Globe />} loading={loading} value={num(s?.searches)} sub={s && !Number.isNaN(s.searches) ? "Looked up while answering" : undefined} />
         <StatTile label="Avg. answer latency" icon={<Gauge />} loading={loading} value={s ? ms(s.avg_answer_latency_ms) : "—"}
           sub={s && !Number.isNaN(s.avg_answer_latency_ms) ? (s.avg_answer_latency_ms <= 2500 ? <span className="text-ok">Within target</span> : <span className="text-warn">Above 2.5 s target</span>) : undefined} />
       </div>
@@ -187,13 +188,14 @@ export default function OverviewPage() {
           <CardBody>{days.length ? <ActivityChart days={days} /> : <Skeleton className="h-[168px]" />}</CardBody>
         </Card>
         <Card>
-          <CardHeader title="Join a meeting" description="Send the assistant to a Google Meet or Teams call" />
+          <CardHeader title="Join a meeting" description="Send Lumi to a Google Meet or Teams call by link" />
           <CardBody><JoinMeetingForm compact /></CardBody>
         </Card>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
         <div className="space-y-6">
+          <DetectionsCard />
           <LiveMeetings meetings={meetings} />
           <Card className="p-4">
             <div className="flex items-start gap-3">

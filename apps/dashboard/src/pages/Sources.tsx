@@ -52,7 +52,7 @@ export default function SourcesPage() {
 
   return (
     <Page wide>
-      <PageHeader title="Sources & references" description="Every page the assistant cited in an answer, across all meetings." />
+      <PageHeader title="Sources & references" description="Every page Lumi cited in an answer, across all meetings." />
       {unsupported ? (
         <Card><Unsupported endpoint="GET /api/sources" what="Source tracking" /></Card>
       ) : (
@@ -69,7 +69,7 @@ export default function SourcesPage() {
               ) : error ? (
                 <ErrorState error={error} onRetry={reload} />
               ) : all.length === 0 ? (
-                <EmptyState icon={<BookOpen />} title="No sources cited yet">When the assistant answers with web results, each cited page is collected here so you can review and revisit it.</EmptyState>
+                <EmptyState icon={<BookOpen />} title="No sources cited yet">When Lumi answers with web results, each cited page is collected here so you can review and revisit it.</EmptyState>
               ) : list.length === 0 ? (
                 <EmptyState icon={<SearchX />} title="No sources match" />
               ) : (

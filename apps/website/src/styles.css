@@ -134,6 +134,185 @@
   }
 }
 
+/* ------------------------------------------------------------------------------------------------ */
+/* Lumi, the mascot. States follow packages/ui/brand.md.                                             */
+/* ------------------------------------------------------------------------------------------------ */
+.lumi {
+  overflow: visible;
+  flex-shrink: 0;
+  transition: filter 300ms var(--mm-ease);
+}
+.lumi * {
+  transform-box: view-box;
+}
+.lumi .lumi-orb,
+.lumi .lumi-hop,
+.lumi .lumi-eyes,
+.lumi .lumi-ring,
+.lumi .lumi-glow {
+  transform-origin: 128px 128px;
+}
+.lumi .lumi-orb {
+  animation: lumi-breathe 4s ease-in-out infinite;
+}
+.lumi .lumi-eyes {
+  transition: transform 260ms var(--mm-ease);
+}
+.lumi .lumi-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 200ms var(--mm-ease), opacity 200ms;
+  animation: lumi-blink var(--lumi-blink, 5.2s) infinite;
+}
+.lumi .lumi-eye-r {
+  animation-delay: 0.02s;
+}
+.lumi .lumi-eye-closed {
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.lumi .lumi-ring {
+  fill: none;
+  stroke: var(--mm-violet);
+  stroke-width: 5;
+  opacity: 0;
+}
+.lumi .lumi-shimmer {
+  opacity: 0;
+}
+.lumi.lumi-small .lumi-orb {
+  animation: none;
+}
+
+/* asking: two small hops, then a rest; eyes widen */
+.lumi[data-state="asking"] .lumi-hop {
+  animation: lumi-hop 2.6s var(--mm-ease) infinite;
+}
+.lumi[data-state="asking"] .lumi-eyes {
+  transform: scale(1.1);
+}
+/* listening: two soft rings expand and fade */
+.lumi[data-state="listening"] .lumi-ring {
+  animation: lumi-ring 1.6s ease-out infinite;
+}
+.lumi[data-state="listening"] .lumi-ring-2 {
+  animation-delay: 0.8s;
+}
+/* thinking: eyes look up-right, a shimmer sweeps across */
+.lumi[data-state="thinking"] .lumi-eyes {
+  transform: translate(9px, -9px);
+}
+.lumi[data-state="thinking"] .lumi-shimmer {
+  opacity: 1;
+  animation: lumi-shimmer 1.5s ease-in-out infinite;
+}
+/* speaking: eyes squint a little, the glow pulses */
+.lumi[data-state="speaking"] .lumi-eye {
+  animation: none;
+  transform: scaleY(0.8);
+}
+.lumi[data-state="speaking"] .lumi-glow {
+  animation: lumi-pulse 0.7s ease-in-out infinite alternate;
+}
+/* paused: desaturated, eyes closed */
+.lumi[data-state="paused"] {
+  filter: grayscale(0.6);
+}
+.lumi[data-state="paused"] .lumi-orb {
+  animation-duration: 7s;
+}
+.lumi[data-state="paused"] .lumi-eye {
+  opacity: 0;
+  animation: none;
+}
+.lumi[data-state="paused"] .lumi-eye-closed {
+  opacity: 1;
+}
+.lumi[data-state="paused"] .lumi-glow {
+  opacity: 0.4;
+}
+
+@keyframes lumi-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+@keyframes lumi-blink {
+  0%,
+  96%,
+  100% {
+    transform: scaleY(1);
+  }
+  98% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes lumi-hop {
+  0%,
+  34%,
+  100% {
+    transform: translateY(0);
+  }
+  8% {
+    transform: translateY(-16px);
+  }
+  17% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(-11px);
+  }
+}
+@keyframes lumi-ring {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+@keyframes lumi-shimmer {
+  from {
+    transform: rotate(18deg) translateX(-40px);
+  }
+  to {
+    transform: rotate(18deg) translateX(330px);
+  }
+}
+@keyframes lumi-pulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lumi .lumi-orb,
+  .lumi .lumi-hop,
+  .lumi .lumi-eye,
+  .lumi .lumi-glow,
+  .lumi .lumi-shimmer {
+    animation: none !important;
+  }
+  /* keep "listening" readable as a still image */
+  .lumi[data-state="listening"] .lumi-ring {
+    animation: none !important;
+    opacity: 0.3;
+    transform: scale(1.2);
+  }
+  .lumi[data-state="listening"] .lumi-ring-2 {
+    opacity: 0.15;
+    transform: scale(1.38);
+  }
+}
+
 @keyframes accordion-down {
   from {
     height: 0;

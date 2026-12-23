@@ -1,4 +1,4 @@
-// Small "MeetMind is transcribing" indicator injected into the Meet page while a session runs.
+// Small "Lumi is transcribing" indicator injected into the Meet page while a session runs.
 // Lives in a closed shadow root so Meet's styles cannot touch it and it cannot touch Meet's.
 
 export interface PillOptions {
@@ -66,7 +66,7 @@ export class RecordingPill {
     dot.setAttribute("aria-hidden", "true");
     const label = this.doc.createElement("span");
     label.className = "label";
-    label.textContent = "MeetMind is transcribing";
+    label.textContent = "Lumi is transcribing";
     const warn = this.doc.createElement("span");
     warn.className = "warn";
     warn.textContent = "Others can hear the assistant";
@@ -74,7 +74,7 @@ export class RecordingPill {
 
     const stop = this.doc.createElement("button");
     stop.type = "button";
-    stop.setAttribute("aria-label", "Stop MeetMind transcription");
+    stop.setAttribute("aria-label", "Stop Lumi transcription");
     const sq = this.doc.createElement("span");
     sq.className = "sq";
     stop.append(sq, this.doc.createTextNode("Stop"));

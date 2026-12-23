@@ -14,7 +14,7 @@ export type MeetingStatus =
   | "failed";
 
 export type Platform = "google_meet" | "teams" | "mock_meet" | "mock_teams" | "unknown";
-export type MeetingMode = "bot" | "extension";
+export type MeetingMode = "bot" | "extension" | "local";
 export type ResponsePolicy = "auto" | "suggest" | "silent";
 
 export interface ActionItem {
@@ -185,6 +185,88 @@ export interface Settings {
   language: { spoken_language: string; translate_to: string; post_translations: boolean; summary_language: string };
   privacy: { retention_days: number; require_consent: boolean };
   search: { results: number; pages_to_read: number; cache_ttl_s: number; safe_search: number };
+  /** v2 (Lumi desktop companion). Older servers omit it; the client fills in the documented defaults. */
+  companion: CompanionSettings;
+}
+
+// ------------------------------------------------------------------ v2: companion (join permissions)
+
+/** Global join policy (settings.companion.join_policy). */
+export type JoinPolicy = "ask" | "auto" | "calendar" | "quiet" | "never";
+/** Per-app override (settings.companion.apps.<app>). */
+export type AppPolicy = "inherit" | "ask" | "auto" | "quiet" | "never";
+export type CompanionApp = "google_meet" | "teams" | "zoom" | "webex" | "slack" | "other";
+export type JoinMode = "listen_local" | "participant_bot";
+
+export interface CompanionSettings {
+  join_policy: JoinPolicy;
+  join_mode: JoinMode;
+  apps: Record<CompanionApp, AppPolicy>;
+  /** ISO time until which Lumi is paused, or null. */
+  snooze_until: string | null;
+  ask_timeout_s: number;
+  remind_consent: boolean;
+  calendar_ics_urls: string[];
+  show_companion: boolean;
+  launch_at_login: boolean;
+}
+
+export type DetectionDecision = "ask" | "join" | "quiet" | "ignore";
+export type DetectionSource = "desktop" | "extension" | "calendar";
+
+/**
+ * A meeting Lumi noticed (POST /api/companion/detections, WS `meeting_detected` / `detection_updated`).
+ * `status`, `meeting_id`, `source` and `created_at` are optional extras: the contract only guarantees the
+ * first seven keys, so the UI never depends on them being present.
+ */
+export interface Detection {
+  id: string;
+  app: CompanionApp | string;
+  title: string;
+  url: string;
+  decision: DetectionDecision;
+  reason: string;
+  expires_at: string;
+  source?: DetectionSource;
+  created_at?: string;
+  started_at?: string | null;
+  status?: "pending" | "joined" | "declined" | "snoozed" | "expired";
+  meeting_id?: string | null;
+}
+
+export type DetectionAction = "join" | "decline" | "always_app" | "never_app" | "snooze";
+export interface DetectionResponse {
+  action: DetectionAction;
+  mode?: JoinMode;
+  snooze_minutes?: number;
+}
+export interface DetectionResult {
+  detection: Detection;
+  meeting?: Meeting;
+  stream_url?: string;
+}
+
+// ------------------------------------------------------------------ v2: first-run setup
+
+export type SetupComponentId = "llm" | "embedding" | "whisper" | "voice" | "vad" | "runtime";
+export type SetupComponentStatus = "missing" | "queued" | "downloading" | "verifying" | "ready" | "error";
+export type SetupProfile = "standard" | "light";
+
+export interface SetupComponent {
+  id: SetupComponentId | string;
+  name: string;
+  description: string;
+  size_bytes: number;
+  status: SetupComponentStatus;
+  downloaded_bytes: number;
+  error?: string;
+}
+
+export interface SetupStatus {
+  ready: boolean;
+  profile: SetupProfile;
+  disk_free_bytes: number;
+  components: SetupComponent[];
 }
 
 /** A recursive partial, used for PUT /api/settings (the server deep-merges). */
@@ -303,6 +385,10 @@ export type LiveEvent =
   | { type: "speaking"; meeting_id: string; data: SpeakingData }
   | { type: "error"; meeting_id: string; data: { message: string } }
   | { type: "model_pull"; meeting_id: string; data: ModelPull }
+  | { type: "meeting_detected"; meeting_id: string; data: Detection }
+  | { type: "detection_updated"; meeting_id: string; data: Detection }
+  | { type: "setup_progress"; meeting_id: string; data: SetupComponent }
+  | { type: "setup_done"; meeting_id: string; data: { ready: boolean } }
   | { type: "ping"; meeting_id: string; data: unknown };
 
 export type LiveEventType = LiveEvent["type"];

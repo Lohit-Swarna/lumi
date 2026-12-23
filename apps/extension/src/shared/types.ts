@@ -1,4 +1,4 @@
-// Core objects of the MeetMind backend contract (docs/architecture/interfaces.md). snake_case on the wire.
+// Core objects of the Lumi backend contract (docs/architecture/interfaces.md). snake_case on the wire.
 
 export type ResponsePolicy = "auto" | "suggest" | "silent";
 
@@ -7,7 +7,7 @@ export interface Meeting {
   title: string;
   url: string;
   platform: string;
-  mode: "bot" | "extension";
+  mode: "bot" | "extension" | "local";
   bot_name: string;
   status: string;
   status_detail?: string;
@@ -84,4 +84,31 @@ export interface Activity {
   detail?: string;
   duration_ms?: number;
   status?: "ok" | "error" | "skipped";
+}
+
+// ------------------------------------------------------------------ v2: Lumi companion (meeting detections)
+
+export type DetectionDecision = "ask" | "join" | "quiet" | "ignore";
+
+/**
+ * POST /api/companion/detections answer (also the WS `meeting_detected` payload). `status` and `meeting_id`
+ * are optional extras some servers add once someone answered; the extension never requires them.
+ */
+export interface Detection {
+  id: string;
+  app: string;
+  title?: string;
+  url?: string;
+  decision: DetectionDecision;
+  reason?: string;
+  expires_at?: string;
+  status?: "pending" | "joined" | "declined" | "snoozed" | "expired";
+  meeting_id?: string | null;
+}
+
+export interface DetectionResult {
+  detection: Detection;
+  meeting?: Meeting;
+  /** WS path (or URL) of the stream for a `listen_local` join; same protocol as the extension stream. */
+  stream_url?: string;
 }

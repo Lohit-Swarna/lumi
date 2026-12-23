@@ -97,3 +97,18 @@
 @keyframes dialog-in { from { opacity: 0; transform: translate(-50%, 6px) scale(0.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-3px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Lumi mascot states (packages/ui/brand.md). Reduced motion stops them via the rule above. */
+@keyframes lumi-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+@keyframes lumi-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes lumi-hop { 0%, 40%, 100% { transform: translateY(0); } 10%, 30% { transform: translateY(-6%); } 20% { transform: translateY(0); } }
+@keyframes lumi-ring { 0% { transform: scale(0.72); opacity: 0.55; } 100% { transform: scale(1.18); opacity: 0; } }
+@layer components {
+  .lumi-orb { transform-box: fill-box; transform-origin: center; }
+  .lumi-idle .lumi-orb { animation: lumi-breathe 4s ease-in-out infinite; }
+  .lumi-idle .lumi-eyes, .lumi-asking .lumi-eyes { transform-box: fill-box; transform-origin: center; animation: lumi-blink 5.2s ease-out infinite; }
+  .lumi-asking .lumi-body { animation: lumi-hop 2.4s var(--mm-ease) infinite; }
+  .lumi-listening .lumi-ring { transform-box: fill-box; transform-origin: center; animation: lumi-ring 1.6s var(--mm-ease) infinite; }
+  .lumi-listening .lumi-ring + .lumi-ring { animation-delay: 0.8s; }
+  .lumi-paused .lumi-body { filter: grayscale(0.6); }
+}

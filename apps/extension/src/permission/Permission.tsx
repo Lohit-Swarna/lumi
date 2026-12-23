@@ -34,7 +34,7 @@ export function Permission() {
           <div className="text-[14px] font-semibold">Microphone access</div>
         </div>
         <p className="mt-3 text-[12.5px] leading-[1.55] text-muted">
-          Tab capture only records what the meeting plays, so your own voice is missing from the transcript. Allow MeetMind to use your microphone to include it.
+          Tab capture only records what the meeting plays, so your own voice is missing from the transcript. Allow Lumi to use your microphone to include it.
           The audio goes only to your backend, and only while a session runs.
         </p>
         <div className="mt-5">

@@ -1,4 +1,4 @@
-import { AlertTriangle, AudioLines, Bot, Brain, Check, Copy, Download, Eye, EyeOff, Globe, Languages, Puzzle, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, AudioLines, Bot, Brain, Check, Copy, DoorOpen, Download, Eye, EyeOff, Globe, Languages, Puzzle, ShieldCheck, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -17,29 +17,31 @@ import { toast } from "../components/ui/toast";
 import { useApi } from "../hooks/useApi";
 import { useMeetings } from "../hooks/useMeetings";
 import { api, getToken, isDemo } from "../lib/api";
-import { DEFAULT_SETTINGS } from "../lib/defaults";
+import { DEFAULT_SETTINGS, withDefaults } from "../lib/defaults";
 import { useEvents } from "../lib/events";
 import { bytes, LANGUAGES } from "../lib/format";
 import { diff, isEmptyPatch, setPath } from "../lib/settings";
 import type { ModelPull, ResponsePolicy, Settings } from "../lib/types";
 import { cn, copyText } from "../lib/utils";
+import { JoiningSettings } from "./settings/Joining";
 
 const SECTIONS = [
-  { id: "assistant", label: "Assistant", icon: Bot },
-  { id: "models", label: "Models", icon: Brain },
-  { id: "audio", label: "Audio", icon: AudioLines },
-  { id: "language", label: "Language & translation", icon: Languages },
-  { id: "search", label: "Web search", icon: Globe },
-  { id: "privacy", label: "Privacy & data", icon: ShieldCheck },
-  { id: "extension", label: "Chrome extension", icon: Puzzle },
+  { id: "joining", label: "Joining", icon: DoorOpen, group: "General" },
+  { id: "assistant", label: "Assistant", icon: Bot, group: "General" },
+  { id: "language", label: "Language & translation", icon: Languages, group: "General" },
+  { id: "privacy", label: "Privacy & data", icon: ShieldCheck, group: "General" },
+  { id: "extension", label: "Chrome extension", icon: Puzzle, group: "General" },
+  { id: "models", label: "Models", icon: Brain, group: "Advanced" },
+  { id: "audio", label: "Audio", icon: AudioLines, group: "Advanced" },
+  { id: "search", label: "Web search", icon: Globe, group: "Advanced" },
 ] as const;
 
-function Section({ id, title, description, children }: { id: string; title: string; description: string; children: ReactNode }) {
+function Section({ id, title, description, children, badge }: { id: string; title: string; description: string; children: ReactNode; badge?: ReactNode }) {
   return (
     <section id={id} className="scroll-mt-6">
       <Card>
         <div className="border-b border-line px-5 py-4">
-          <h2 className="text-[14px] font-medium">{title}</h2>
+          <h2 className="flex items-center gap-2 text-[14px] font-medium">{title}{badge}</h2>
           <p className="mt-0.5 text-[12.5px] text-muted">{description}</p>
         </div>
         <div className="space-y-5 px-5 py-5">{children}</div>
@@ -162,10 +164,13 @@ export default function SettingsPage() {
   const [memMeeting, setMemMeeting] = useState("");
   const [memOpen, setMemOpen] = useState(false);
   const [wipeOpen, setWipeOpen] = useState(false);
-  const [active, setActive] = useState<string>("assistant");
+  const [active, setActive] = useState<string>(() => (typeof location !== "undefined" && location.hash.slice(1)) || "joining");
+  const [pausing, setPausing] = useState(false);
 
   const readOnly = settings.unsupported;
-  const saved: Settings | undefined = readOnly ? DEFAULT_SETTINGS : settings.data;
+  // Older servers have no `companion` block: fill in the documented defaults so the form is complete.
+  const saved: Settings | undefined = useMemo(() => (readOnly ? DEFAULT_SETTINGS : settings.data ? withDefaults(settings.data) : undefined), [readOnly, settings.data]);
+  const companionMissing = !readOnly && !!settings.data && !("companion" in settings.data);
   useEffect(() => {
     if (saved && !draft) setDraft(structuredClone(saved));
   }, [saved, draft]);
@@ -173,6 +178,29 @@ export default function SettingsPage() {
   const patch = useMemo(() => (saved && draft ? diff(saved, draft) : {}), [saved, draft]);
   const dirty = !isEmptyPatch(patch);
   const set = (path: string, value: unknown) => setDraft((d) => (d ? setPath(d, path, value) : d));
+
+  // Deep links such as /settings#joining: scroll there once the form has rendered.
+  useEffect(() => {
+    if (!draft) return;
+    const id = location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft !== null]);
+
+  /** Pause / resume is saved immediately (it is an action, not a preference). */
+  async function pause(until: string | null) {
+    setPausing(true);
+    try {
+      const next = withDefaults(await api.saveSettings({ companion: { snooze_until: until } }));
+      settings.setData(next);
+      setDraft((d) => (d ? setPath(d, "companion.snooze_until", next.companion.snooze_until) : d));
+      toast.success(until ? "Lumi is paused" : "Lumi is back", until ? "It won't join any call until then." : "It will notice your next meeting.");
+    } catch (e) {
+      toast.error(until ? "Couldn't pause Lumi" : "Couldn't resume Lumi", e);
+    } finally {
+      setPausing(false);
+    }
+  }
 
   // Highlight the section in view in the sub-navigation.
   useEffect(() => {
@@ -191,7 +219,7 @@ export default function SettingsPage() {
     if (!dirty) return;
     setSaving(true);
     try {
-      const next = await api.saveSettings(patch);
+      const next = withDefaults(await api.saveSettings(patch));
       settings.setData(next);
       setDraft(structuredClone(next));
       toast.success("Settings saved", "New meetings use them right away.");
@@ -231,8 +259,9 @@ export default function SettingsPage() {
       <div className="grid gap-8 lg:grid-cols-[200px_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="hidden lg:block">
           <ul className="sticky top-6 space-y-px">
-            {SECTIONS.map(({ id, label, icon: Icon }) => (
+            {SECTIONS.map(({ id, label, icon: Icon, group }, i) => (
               <li key={id}>
+                {(i === 0 || SECTIONS[i - 1].group !== group) && <div className={cn("px-2 pb-1 text-[11px] font-medium text-faint", i > 0 && "pt-4")}>{group}</div>}
                 <a href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); setActive(id); }}
                   className={cn("flex h-8 items-center gap-2.5 rounded-sm px-2 text-[13px] transition-colors", active === id ? "bg-active text-fg" : "text-muted hover:bg-hover hover:text-fg")}>
                   <Icon className={cn("size-4", active === id ? "text-violet" : "text-faint")} />{label}
@@ -246,8 +275,17 @@ export default function SettingsPage() {
           <div className="space-y-6">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-56" />)}</div>
         ) : (
           <div className="min-w-0 space-y-6 pb-20">
-            <Section id="assistant" title="Assistant" description="How the assistant introduces itself and when it speaks up.">
-              <Field label="Name" hint={<>People call it by name: “Hey {d.assistant.bot_name || "Nova"}” or <code>@{d.assistant.bot_name || "Nova"}</code> in chat.</>}>
+            <Section id="joining" title="Joining" description="When Lumi notices a call starting, this decides what it does.">
+              {companionMissing && (
+                <div className="flex items-start gap-2 rounded-sm border border-warn/30 bg-[color-mix(in_oklab,var(--mm-amber)_6%,transparent)] px-3 py-2 text-[12px] text-muted">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />This server doesn't know about joining settings yet. Showing the defaults; update the server to change them.
+                </div>
+              )}
+              <JoiningSettings c={d.companion} botName={d.assistant.bot_name} set={set} onPause={pause} pausing={pausing} disabled={readOnly || companionMissing} />
+            </Section>
+
+            <Section id="assistant" title="Assistant" description="How Lumi introduces itself in a meeting and when it speaks up.">
+              <Field label="Name" hint={<>People call it by name: “Hey {d.assistant.bot_name || "Lumi"}” or <code>@{d.assistant.bot_name || "Lumi"}</code> in chat. It always says it is an AI assistant.</>}>
                 {(id) => <Input id={id} className="max-w-xs" value={d.assistant.bot_name} maxLength={60} disabled={readOnly} onChange={(e) => set("assistant.bot_name", e.target.value)} />}
               </Field>
               <div className="space-y-1.5">
@@ -260,7 +298,7 @@ export default function SettingsPage() {
               </div>
             </Section>
 
-            <Section id="models" title="Models" description="Everything runs locally. Larger models answer better but need more memory.">
+            <Section id="models" title="Models" badge={<Badge>Advanced</Badge>} description="Everything runs locally. Larger models answer better but need more memory.">
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field label="Language model" hint={models.unsupported ? "Model list needs a newer server; type a model name." : "Served by Ollama."}>
                   {(id) => models.unsupported ? <Input id={id} value={d.models.llm_model} disabled={readOnly} onChange={(e) => set("models.llm_model", e.target.value)} />
@@ -289,7 +327,7 @@ export default function SettingsPage() {
               </div>
             </Section>
 
-            <Section id="audio" title="Audio" description="Voice activity detection decides when someone is speaking and when a phrase ends.">
+            <Section id="audio" title="Audio" badge={<Badge>Advanced</Badge>} description="Voice activity detection decides when someone is speaking and when a phrase ends.">
               <div className="space-y-1.5">
                 <div className="text-[12.5px] font-medium">Detection engine</div>
                 <Segmented aria-label="VAD engine" value={d.audio.vad_engine} onChange={(v) => !readOnly && set("audio.vad_engine", v)} options={[{ value: "silero", label: "Silero (neural)" }, { value: "energy", label: "Energy (simple)" }]} />
@@ -305,7 +343,7 @@ export default function SettingsPage() {
               </Field>
             </Section>
 
-            <Section id="language" title="Language & translation" description="What people speak, and what the assistant translates into.">
+            <Section id="language" title="Language & translation" description="What people speak, and what Lumi translates into.">
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field label="Spoken language" hint="Auto-detect works for most meetings; fixing it improves accuracy.">
                   {(id) => <Select id={id} value={d.language.spoken_language} onValueChange={(v) => set("language.spoken_language", v)} options={lang} disabled={readOnly} />}
@@ -320,7 +358,7 @@ export default function SettingsPage() {
               <SwitchRow label="Post translations in the meeting chat" hint="Useful for multilingual calls. Needs a translation language." checked={d.language.post_translations} onCheckedChange={(v) => set("language.post_translations", v)} disabled={readOnly || !d.language.translate_to} />
             </Section>
 
-            <Section id="search" title="Web search" description="How the research agent uses SearXNG.">
+            <Section id="search" title="Web search" badge={<Badge>Advanced</Badge>} description="How Lumi looks things up while it answers.">
               <div className="grid gap-5 sm:grid-cols-3">
                 <Field label="Results per search">{(id) => <Input id={id} type="number" min={1} max={20} value={d.search.results} disabled={readOnly} onChange={(e) => set("search.results", Number(e.target.value))} />}</Field>
                 <Field label="Pages to read">{(id) => <Input id={id} type="number" min={0} max={10} value={d.search.pages_to_read} disabled={readOnly} onChange={(e) => set("search.pages_to_read", Number(e.target.value))} />}</Field>
@@ -332,7 +370,7 @@ export default function SettingsPage() {
               </div>
             </Section>
 
-            <Section id="privacy" title="Privacy & data" description="Everything stays on this server. Decide how long it is kept.">
+            <Section id="privacy" title="Privacy & data" description="Everything stays on your computer or your own server. Decide how long it is kept.">
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field label="Keep meetings for" hint={d.privacy.retention_days === 0 ? "Meetings are kept until you delete them." : `Meetings older than ${d.privacy.retention_days} days are deleted automatically, with their memory.`}>
                   {(id) => (
@@ -344,11 +382,11 @@ export default function SettingsPage() {
                   )}
                 </Field>
               </div>
-              <SwitchRow label="Require consent" hint="Post a notice in the meeting chat before transcription starts, so everyone knows the assistant is listening." checked={d.privacy.require_consent} onCheckedChange={(v) => set("privacy.require_consent", v)} disabled={readOnly} />
+              <SwitchRow label="Require consent" hint="Post a notice in the meeting chat before transcription starts, so everyone knows Lumi is listening." checked={d.privacy.require_consent} onCheckedChange={(v) => set("privacy.require_consent", v)} disabled={readOnly} />
 
               <div className="rounded-sm border border-line p-4">
                 <div className="text-[13px] font-medium">Delete a meeting's memory</div>
-                <p className="mt-0.5 text-[12px] text-muted">Removes the notes and semantic memory the assistant built for one meeting. The transcript is kept.</p>
+                <p className="mt-0.5 text-[12px] text-muted">Removes the notes and semantic memory Lumi built for one meeting. The transcript is kept.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {meetings && <MeetingSelect className="w-72" meetings={meetings} value={memMeeting} onChange={setMemMeeting} />}
                   <Button variant="outline" icon={<Trash2 />} disabled={!memMeeting} onClick={() => setMemOpen(true)}>Delete memory</Button>
@@ -362,13 +400,13 @@ export default function SettingsPage() {
               </div>
             </Section>
 
-            <Section id="extension" title="Chrome extension" description="Use MeetMind inside your own Google Meet tab: no bot account, works when anonymous joins are blocked.">
+            <Section id="extension" title="Chrome extension" description="Use Lumi inside your own Google Meet tab: nobody new joins the call, and it works when guests are blocked.">
               <ol className="space-y-3 text-[13px]">
                 {[
-                  <>Install the MeetMind extension{docsUrl ? <> (<a className="text-violet hover:underline" href={docsUrl} target="_blank" rel="noreferrer noopener">install guide</a>)</> : <> (see <code className="text-[12px]">apps/extension/README.md</code> in the repository)</>}.</>,
+                  <>Install the Lumi extension{docsUrl ? <> (<a className="text-violet hover:underline" href={docsUrl} target="_blank" rel="noreferrer noopener">install guide</a>)</> : <> (see <code className="text-[12px]">apps/extension/README.md</code> in the repository)</>}.</>,
                   <>Open its settings and paste the server URL below.</>,
                   <>Paste the API token (<code className="text-[12px]">MA_API_TOKEN</code> on the server), or sign in with the admin password if the server has one.</>,
-                  <>Join a Meet call and press <span className="font-medium">Start MeetMind</span> in the extension. The session shows up here as a live meeting.</>,
+                  <>Join a Meet call. Lumi asks “Can I join in?” (or follows your Joining settings); you can also press <span className="font-medium">Start transcription</span> in the extension. The session shows up here as a live meeting.</>,
                 ].map((step, i) => (
                   <li key={i} className="flex gap-3">
                     <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-line-strong text-[11px] tabular-nums text-muted">{i + 1}</span>

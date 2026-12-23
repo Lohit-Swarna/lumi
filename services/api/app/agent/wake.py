@@ -13,6 +13,15 @@ _QUESTION_START = re.compile(
     r"tell|explain|search|find|look|give|show|translate|summari[sz]e|define|list|compare|check)\b", re.I)
 
 
+# How speech recognition tends to write unusual assistant names. "lemme" ("let me") is deliberately
+# not here: "Lemme check" would be taken as talking to the assistant.
+KNOWN_MISHEARINGS: dict[str, list[str]] = {
+    "lumi": ["loomi", "loomie", "loomy", "lumie", "lumy", "lumee", "lummy", "lummi", "luumi", "luemi",
+             "lu me", "lou me", "loo me", "lu mi", "halloumi"],
+    "nova": ["nover", "nova"],
+}
+
+
 def _norm(word: str) -> str:
     return re.sub(r"[^\w']", "", word.lower())
 
@@ -27,9 +36,13 @@ class Address:
 class AddressDetector:
     def __init__(self, name: str, aliases: list[str] | None = None, fuzzy: float = 0.8):
         self.name = name
-        self.names = {_norm(n) for n in [name, *(aliases or [])] if n}
-        # multi-word bot names ("Meeting Bot") are matched as a phrase
-        self.phrases = [[_norm(w) for w in n.split()] for n in [name, *(aliases or [])] if n]
+        all_names = [name, *(aliases or []), *KNOWN_MISHEARINGS.get(_norm(name), [])]
+        self.names = {_norm(n) for n in all_names if n and " " not in n.strip()}
+        # fuzzy matching only against the real name (and given aliases): fuzzy variants of the
+        # mishearings would catch ordinary words ("gloomy" ~ "loomy")
+        self.fuzzy_names = {_norm(n) for n in [name, *(aliases or [])] if n and " " not in n.strip()}
+        # multi-word bot names ("Meeting Bot") and split mishearings ("lou me") are matched as a phrase
+        self.phrases = [[_norm(w) for w in n.split()] for n in all_names if n]
         self.fuzzy = fuzzy
 
     def _is_name(self, token: str, lenient: bool = False) -> bool:
@@ -38,11 +51,11 @@ class AddressDetector:
             return False
         if t in self.names or t.rstrip("s'") in self.names:
             return True
-        # speech recognition often bends unusual names ("Nova" -> "Nover"); right after
+        # speech recognition often bends unusual names ("Lumi" -> "Lumy"); right after
         # "hey"/"ok" a looser match is safe because that phrase is already a strong cue
         threshold = 0.6 if lenient else self.fuzzy
         return any(len(n) >= 4 and len(t) >= 3 and difflib.SequenceMatcher(None, t, n).ratio() >= threshold
-                   for n in self.names)
+                   for n in self.fuzzy_names)
 
     def _match_at(self, words: list[str], i: int, lenient: bool = False) -> int:
         """Length of a name match starting at words[i], or 0."""
@@ -52,7 +65,8 @@ class AddressDetector:
             if len(phrase) == 1:
                 if self._is_name(words[i], lenient):
                     return 1
-            elif [_norm(w) for w in words[i:i + len(phrase)]] == phrase:
+            elif [_norm(w) for w in words[i:i + len(phrase)]] == phrase and \
+                    not any(w[-1:] in ",.:;!?" for w in words[i:i + len(phrase) - 1]):  # "Lou, me and ..." is no name
                 return len(phrase)
         return 0
 
@@ -60,7 +74,7 @@ class AddressDetector:
         words = text.strip().split()
         if not words:
             return Address(False)
-        # name near the start, after optional fillers: "Hey Nova, ..." / "Nova what's ..."
+        # name near the start, after optional fillers: "Hey Lumi, ..." / "Lumi what's ..."
         i = 0
         while i < len(words) and i < 3 and _norm(words[i]) in _FILLERS and not self._match_at(words, i):
             i += 1
@@ -71,12 +85,12 @@ class AddressDetector:
                 rest_words = words[i + n:]
                 rest = " ".join(rest_words).lstrip(",.:;!?- ").strip()
                 direct = i > 0 or words[i + n - 1][-1:] in ",:!.?" or text.rstrip().endswith("?")
-                # "Nova is a nice name" talks *about* the name; "Nova can you ..." talks *to* it
+                # "Lumi is a nice name" talks *about* the name; "Lumi can you ..." talks *to* it
                 if not direct and rest_words and _norm(rest_words[0]) in _AUX and not (
                         len(rest_words) > 1 and _norm(rest_words[1]) in {"you", "u"}):
                     return Address(False)
                 return Address(True, rest, "name-first")
-        # name at the end of a question: "..., what do you think Nova?"
+        # name at the end of a question: "..., what do you think Lumi?"
         tail = len(words) - 1
         n = self._match_at(words, tail) or (self._match_at(words, tail - 1) if tail >= 1 else 0)
         if n and text.rstrip().endswith("?"):

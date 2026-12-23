@@ -21,7 +21,7 @@ def feed_in_chunks(seg, audio: np.ndarray, chunk: int = 4096) -> list:
 
 def test_silero_finds_utterances_in_real_speech(speech):
     a = speech("Hello everyone, welcome to the weekly planning meeting.")
-    b = speech("Hey Nova, what is the capital of France?")
+    b = speech("Hey Lumi, what is the capital of France?")
     stream = np.concatenate([noise(1.0), a, noise(1.2), b, noise(1.5)])
     seg = SileroSegmenter(threshold=0.5, silence_ms=700)
     utts = feed_in_chunks(seg, stream)

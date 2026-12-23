@@ -81,6 +81,61 @@ class OllamaEmbedder(Embedder):
         await self._client.aclose()
 
 
+class OpenAICompatEmbedder(Embedder):
+    """Calls an OpenAI-compatible ``/v1/embeddings`` (the bundled llama-server in ``--embeddings`` mode,
+    serving nomic-embed-text v1.5, Apache-2.0)."""
+
+    name = "openai-compatible"
+
+    def __init__(self, base_url, model: str = "nomic-embed-text", *, timeout: float = 60.0,  # noqa: ANN001
+                 transport: httpx.AsyncBaseTransport | None = None, api_key: str = "", name: str | None = None,
+                 health_fn=None):  # noqa: ANN001
+        self._base = base_url  # a URL, or an async callable returning one (the llama.cpp runtime)
+        self.model = model
+        self._health_fn = health_fn
+        if name:
+            self.name = name
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        # the local runtime listens on loopback: never send that through a proxy from the environment
+        self._client = httpx.AsyncClient(timeout=timeout, transport=transport, headers=headers,
+                                         trust_env=isinstance(base_url, str))
+
+    async def _url(self) -> str:
+        base = (self._base if isinstance(self._base, str) else await self._base()).rstrip("/")
+        return (base if base.endswith("/v1") else base + "/v1") + "/embeddings"
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        try:
+            url = await self._url()
+            r = await self._client.post(url, json={"model": self.model, "input": texts})
+            r.raise_for_status()
+            data = r.json()
+        except httpx.HTTPStatusError as e:
+            raise EmbeddingError(f"the embedding model returned {e.response.status_code}") from e
+        except (httpx.HTTPError, ValueError) as e:
+            raise EmbeddingError(f"cannot reach the embedding model: {type(e).__name__}") from e
+        except Exception as e:  # noqa: BLE001 - e.g. the runtime could not start (model not downloaded)
+            raise EmbeddingError(str(e)[:200]) from e
+        items = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(items, list) or len(items) != len(texts):
+            raise EmbeddingError("unexpected embedding response")
+        items = sorted(items, key=lambda d: d.get("index", 0)) if all(isinstance(d, dict) for d in items) else items
+        try:
+            return [[float(x) for x in d["embedding"]] for d in items]
+        except (KeyError, TypeError, ValueError) as e:
+            raise EmbeddingError("unexpected embedding response") from e
+
+    async def health(self) -> dict[str, Any]:
+        if self._health_fn is not None:
+            return self._health_fn()
+        return {"ok": True, "model": self.model}
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+
 class FakeEmbedder(Embedder):
     """Deterministic hashed bag-of-words vectors: lets tests and model-free demos exercise semantic memory."""
 
@@ -123,10 +178,22 @@ class NullEmbedder(Embedder):
         return {"ok": False, "model": "", "error": "disabled"}
 
 
-def build_embedder(settings, model: str | None = None) -> Embedder:  # noqa: ANN001
-    backend = settings.embedding_backend or ("fake" if settings.llm_backend == "fake" else "ollama")
+def build_embedder(settings, model: str | None = None, runtime=None) -> Embedder:  # noqa: ANN001
+    backend = settings.embedding_backend or (settings.llm_backend if settings.llm_backend in
+                                             ("fake", "llamacpp", "openai") else "ollama")
     if backend == "ollama":
         return OllamaEmbedder(settings.ollama_url, model or settings.embedding_model)
+    if backend == "llamacpp" and runtime is not None:
+        def health() -> dict[str, Any]:
+            h = runtime.embed.health()
+            m = runtime.embed.model()
+            ok = runtime.binary() is not None and m is not None and m.is_file() and h["state"] not in ("failed",)
+            return {"ok": ok, "model": h["model"] or "nomic-embed-text", "runtime": h["state"],
+                    **({} if ok else {"error": h.get("error") or "the embedding model is not downloaded yet"})}
+        return OpenAICompatEmbedder(runtime.embed_url, "nomic-embed-text", name="llamacpp", health_fn=health)
+    if backend == "openai" and settings.openai_base_url:
+        return OpenAICompatEmbedder(settings.openai_base_url, model or settings.embedding_model,
+                                    api_key=settings.openai_api_key)
     if backend == "fake":
         return FakeEmbedder()
     return NullEmbedder()

@@ -71,7 +71,7 @@ for (const [entry, file] of standalone) {
       emptyOutDir: false,
       target,
       sourcemap: false,
-      lib: { entry: resolve(src, entry), formats: ["iife"], name: "MeetMind" + file.replace(/\W/g, "_"), fileName: () => file },
+      lib: { entry: resolve(src, entry), formats: ["iife"], name: "Lumi" + file.replace(/\W/g, "_"), fileName: () => file },
     },
   });
 }

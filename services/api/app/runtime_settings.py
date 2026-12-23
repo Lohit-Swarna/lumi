@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import copy
 import threading
+from datetime import datetime, timezone
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -22,7 +24,7 @@ class _Section(BaseModel):
 
 
 class AssistantSettings(_Section):
-    bot_name: str = Field("Nova", min_length=1, max_length=60)
+    bot_name: str = Field("Lumi", min_length=1, max_length=60)
     response_policy: Literal["auto", "suggest", "silent"] = "auto"
     voice_replies: bool = True
     chat_replies: bool = True
@@ -70,6 +72,73 @@ class SearchSettings(_Section):
     safe_search: int = Field(1, ge=0, le=2)
 
 
+JoinPolicy = Literal["ask", "auto", "calendar", "quiet", "never"]
+AppPolicy = Literal["inherit", "ask", "auto", "quiet", "never"]
+COMPANION_APPS = ("google_meet", "teams", "zoom", "webex", "slack", "other")
+
+
+class CompanionApps(_Section):
+    google_meet: AppPolicy = "inherit"
+    teams: AppPolicy = "inherit"
+    zoom: AppPolicy = "inherit"
+    webex: AppPolicy = "inherit"
+    slack: AppPolicy = "inherit"
+    other: AppPolicy = "inherit"
+
+
+class CompanionSettings(_Section):
+    """When the desktop companion may join a meeting it notices (interfaces.md, "Join permission levels")."""
+
+    join_policy: JoinPolicy = "ask"
+    join_mode: Literal["listen_local", "participant_bot"] = "listen_local"
+    apps: CompanionApps = Field(default_factory=CompanionApps)
+    snooze_until: str | None = None  # ISO 8601; nothing is joined before this time
+    ask_timeout_s: int = Field(45, ge=5, le=600)
+    remind_consent: bool = True
+    calendar_ics_urls: list[str] = Field(default_factory=list, max_length=10)
+    show_companion: bool = True
+    launch_at_login: bool = True
+
+    @field_validator("snooze_until")
+    @classmethod
+    def _iso(cls, v: str | None) -> str | None:
+        if v is None or v == "":
+            return None
+        try:
+            dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+        except ValueError as e:
+            raise ValueError("snooze_until must be an ISO 8601 date-time") from e
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).isoformat()
+
+    @field_validator("calendar_ics_urls")
+    @classmethod
+    def _urls(cls, urls: list[str]) -> list[str]:
+        out: list[str] = []
+        for u in urls:
+            u = u.strip()
+            if len(u) > 2000:
+                raise ValueError("calendar link too long")
+            if u.lower().startswith("webcal://"):
+                u = "https://" + u[9:]
+            p = urlparse(u)
+            if p.scheme not in ("http", "https") or not p.hostname:
+                raise ValueError("calendar links must be http(s) or webcal links")
+            if u not in out:
+                out.append(u)
+        return out
+
+    def app_policy(self, app: str) -> str:
+        return getattr(self.apps, app if app in COMPANION_APPS else "other")
+
+    def snoozed(self, now: datetime | None = None) -> bool:
+        if not self.snooze_until:
+            return False
+        now = now or datetime.now(timezone.utc)
+        return now < datetime.fromisoformat(self.snooze_until)
+
+
 class RuntimeSettings(_Section):
     assistant: AssistantSettings = Field(default_factory=AssistantSettings)
     models: ModelSettings = Field(default_factory=ModelSettings)
@@ -77,6 +146,7 @@ class RuntimeSettings(_Section):
     language: LanguageSettings = Field(default_factory=LanguageSettings)
     privacy: PrivacySettings = Field(default_factory=PrivacySettings)
     search: SearchSettings = Field(default_factory=SearchSettings)
+    companion: CompanionSettings = Field(default_factory=CompanionSettings)
 
 
 SECTIONS = tuple(RuntimeSettings.model_fields)
@@ -102,6 +172,7 @@ def defaults_from_env(cfg: Settings) -> dict[str, Any]:
         "privacy": {"retention_days": cfg.retention_days, "require_consent": cfg.require_consent},
         "search": {"results": cfg.search_results, "pages_to_read": cfg.pages_to_read,
                    "cache_ttl_s": cfg.search_cache_ttl_s, "safe_search": cfg.safe_search},
+        "companion": CompanionSettings().model_dump(),
     }
 
 
@@ -159,7 +230,7 @@ class RuntimeSettingsStore:
             old = self._current
             merged = deep_merge(old.model_dump(), patch)
             new = RuntimeSettings.model_validate(merged)
-            changed = {k: getattr(new, k).model_dump() for k in patch}
+            changed = {k: getattr(new, k).model_dump(mode="json") for k in patch}
             self.db.put_settings(changed)
             self._current = new
         for fn in self._listeners:

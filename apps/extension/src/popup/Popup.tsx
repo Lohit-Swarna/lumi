@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import { ArrowUpRight, PanelRight, RefreshCw, Settings as SettingsIcon } from "lucide-react";
 import { Button, Dot, ICON, ICON_SM, IconButton, Logo, Segmented, SectionLabel, Spinner, cx } from "../ui/components";
-import { useConnection, useMeetTabs, useSession, useSettings, useTargetTab, useTheme } from "../ui/hooks";
+import { useConnection, useMeetTabs, usePrompts, useSession, useSettings, useTargetTab, useTheme } from "../ui/hooks";
+import { JoinPrompt } from "../ui/JoinPrompt";
 import { SessionControls, openSettings } from "../ui/SessionControls";
+import { isPromptLive } from "../shared/companion";
 import { POLICY_OPTIONS } from "../ui/policy";
 import { dashboardBase } from "../shared/settings";
 import { isActive, isMeetPageUrl, meetingCodeFromUrl } from "../shared/state";
@@ -25,6 +27,8 @@ export function Popup() {
   const [conn, recheck, checking] = useConnection(settings, loaded);
   const meet = tab?.id !== undefined ? meetTabs[String(tab.id)] : undefined;
   const onMeet = isMeetPageUrl(tab?.url);
+  const prompts = usePrompts();
+  const prompt = tab?.id !== undefined ? prompts[String(tab.id)] : undefined;
 
   // Meet tabs opened before the extension was installed have no content script yet: inject it.
   useEffect(() => {
@@ -67,8 +71,8 @@ export function Popup() {
         <div className="flex items-center gap-2.5">
           <Logo size={24} />
           <div>
-            <div className="text-[13.5px] font-semibold leading-tight tracking-[-0.01em]">MeetMind AI</div>
-            <div className="text-[11.5px] leading-tight text-muted">Meeting assistant</div>
+            <div className="text-[13.5px] font-semibold leading-tight tracking-[-0.01em]">Lumi</div>
+            <div className="text-[11.5px] leading-tight text-muted">Your meeting companion</div>
           </div>
         </div>
         <div className="flex items-center gap-0.5">
@@ -112,7 +116,11 @@ export function Popup() {
           </div>
         )}
 
-        <SessionControls tab={tab} meet={meet} session={session} settings={settings} compact />
+        {!isActive(session) && isPromptLive(prompt) ? (
+          <JoinPrompt prompt={prompt} compact />
+        ) : (
+          <SessionControls tab={tab} meet={meet} session={session} settings={settings} compact />
+        )}
 
         {ended && (
           <a

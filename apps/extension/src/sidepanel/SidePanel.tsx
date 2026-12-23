@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpRight, CircleCheck, FileText, Mic, RotateCcw, Settings as SettingsIcon, Sparkles, Square } from "lucide-react";
 import { Banner, Button, Dot, ICON, ICON_SM, IconButton, LevelMeter, Logo, Segmented, Spinner, cx } from "../ui/components";
-import { formatElapsed, useFeed, useMeetTabs, useSession, useSettings, useTargetTab, useTheme, useTick } from "../ui/hooks";
+import { formatElapsed, useFeed, useMeetTabs, usePrompts, useSession, useSettings, useTargetTab, useTheme, useTick } from "../ui/hooks";
+import { JoinPrompt } from "../ui/JoinPrompt";
+import { isPromptLive } from "../shared/companion";
 import { SessionControls, connLabel, openSettings } from "../ui/SessionControls";
 import { PendingCard, TimelineItems, type Filter } from "./Timeline";
 import { livePending, type Feed } from "../shared/feed";
@@ -274,7 +276,7 @@ function LiveBar({ session, settings }: { session: SessionState; settings: Setti
       )}
       {session.backendDown && (
         <Banner tone="bad" title="Backend unreachable">
-          Cannot reach {host}. The last few seconds of audio are buffered while MeetMind keeps retrying.
+          Cannot reach {host}. The last few seconds of audio are buffered while Lumi keeps retrying.
         </Banner>
       )}
     </div>
@@ -292,15 +294,17 @@ export function SidePanel() {
   const now = useTick(1000, isActive(session));
   const meet = tab?.id !== undefined ? meetTabs[String(tab.id)] : undefined;
   const active = isActive(session);
+  const prompts = usePrompts();
+  const prompt = tab?.id !== undefined ? prompts[String(tab.id)] : undefined;
   const hasFeed = feed.order.length > 0 || !!feed.summary || feed.pending.length > 0;
   const showTimeline = active || (session.status !== "idle" && hasFeed);
   const botName = session.botName || settings.botName;
-  const title = session.title || feed.meeting?.title || (active ? session.meetingCode : "") || "MeetMind AI";
+  const title = session.title || feed.meeting?.title || (active ? session.meetingCode : "") || "Lumi";
   const recentError = feed.errors.length ? feed.errors[feed.errors.length - 1] : null;
   const c = connLabel(session);
 
   useEffect(() => {
-    document.title = active ? `MeetMind AI · ${title}` : "MeetMind AI";
+    document.title = active ? `Lumi · ${title}` : "Lumi";
   }, [active, title]);
 
   if (!loaded) return null;
@@ -328,7 +332,7 @@ export function SidePanel() {
                 ) : session.status === "ended" ? (
                   <span>Session ended</span>
                 ) : (
-                  <span>Live meeting assistant</span>
+                  <span>Your meeting companion</span>
                 )}
               </div>
             </div>
@@ -349,7 +353,13 @@ export function SidePanel() {
       {showTimeline && <ActivityStrip activity={feed.activity} />}
 
       <div className={cx("space-y-2.5 px-4", showTimeline ? "pt-3" : "pt-4")}>
-        {active ? <LiveBar session={session} settings={settings} /> : !showTimeline && <SessionControls tab={tab} meet={meet} session={session} settings={settings} />}
+        {active ? (
+          <LiveBar session={session} settings={settings} />
+        ) : isPromptLive(prompt) ? (
+          <JoinPrompt prompt={prompt} />
+        ) : (
+          !showTimeline && <SessionControls tab={tab} meet={meet} session={session} settings={settings} />
+        )}
         {session.status === "error" && showTimeline && session.error && (
           <Banner tone="bad" title={session.error.kind === "auth" ? "API token rejected" : "Session stopped"}
             action={session.error.kind === "auth" ? <Button size="sm" onClick={openSettings}>Settings</Button> : undefined}>
@@ -399,7 +409,7 @@ export function SidePanel() {
               ))}
             </ul>
             <p className="pt-2 text-[11.5px] text-faint">
-              MeetMind runs inside your own Meet tab. It is not a meeting participant, and other people do not see it unless it posts in the chat for you.
+              Lumi runs inside your own Meet tab. It is not a meeting participant, and other people do not see it unless it posts in the chat for you.
             </p>
           </div>
         </div>

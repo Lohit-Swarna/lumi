@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
@@ -57,10 +57,20 @@ class PullBody(BaseModel):
 async def list_models(svc: Services = Depends(services)) -> dict[str, Any]:
     rt = svc.runtime.current()
     llm: dict[str, Any] = {"current": rt.models.llm_model, "available": []}
-    try:
-        llm["available"] = await svc.ollama.tags() if svc.ollama else []
-    except OllamaAdminError as e:
-        llm["error"] = str(e)
+    if svc.settings.llm_backend == "llamacpp":
+        # the desktop runtime: the downloaded GGUF files (installed with /api/setup/install)
+        current = svc.chat_model_path()
+        llm["current"] = current.name if current else ""
+        llm["backend"] = "llamacpp"
+        for p in sorted((svc.settings.models_dir / "llm").glob("*.gguf")):
+            st = p.stat()
+            llm["available"].append({"name": p.name, "size": st.st_size,
+                                     "modified_at": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat()})
+    else:
+        try:
+            llm["available"] = await svc.ollama.tags() if svc.ollama else []
+        except OllamaAdminError as e:
+            llm["error"] = str(e)
     vdir = voices_dir(svc.settings)
     try:
         voices = sorted(p.stem for p in vdir.glob("*.onnx")) if vdir.is_dir() else []
@@ -78,6 +88,8 @@ async def list_models(svc: Services = Depends(services)) -> dict[str, Any]:
 
 @router.post("/models/pull", status_code=202)
 async def pull_model(body: PullBody, request: Request, svc: Services = Depends(services)) -> dict[str, Any]:
+    if svc.settings.llm_backend == "llamacpp":
+        raise HTTPException(409, "Models are installed by the app's setup (POST /api/setup/install)")
     current = svc.model_pulls.get(body.name)
     if current and current.get("status") not in ("success", "error"):
         return {"started": False, "detail": "already in progress"}

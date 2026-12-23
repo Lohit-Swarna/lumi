@@ -71,15 +71,15 @@ export function JoinMeetingForm({ className, onDone, compact }: { className?: st
             onChange={(e) => setUrl(e.target.value)}
           />
           <div className="flex gap-2">
-            <Input className={cn(compact ? "flex-1" : "w-28")} placeholder="Name: Nova" aria-label="Assistant name" value={botName} maxLength={60} onChange={(e) => setBotName(e.target.value)} />
+            <Input className={cn(compact ? "flex-1" : "w-28")} placeholder="Name: Lumi" aria-label="Assistant name" value={botName} maxLength={60} onChange={(e) => setBotName(e.target.value)} />
             <Button type="submit" variant="primary" loading={busy === "join"} disabled={!url.trim()} icon={<ArrowRight />} className="flex-row-reverse">Join</Button>
           </div>
         </div>
         <div className="flex min-h-4 items-center text-[12px] text-muted">
           {error ? <span className="text-bad">{error}</span>
             : platform === "teams" ? <span className="text-warn">Teams joins need anonymous join allowed by the organiser.</span>
-            : platform === "google_meet" ? <span>Google Meet link detected. Admit the assistant from the lobby.</span>
-            : <span>The assistant joins as a participant and transcribes on your own server.</span>}
+            : platform === "google_meet" ? <span>Google Meet link detected. Admit Lumi from the lobby.</span>
+            : <span>Lumi joins as a visible participant and introduces itself as an AI assistant.</span>}
         </div>
       </form>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3 text-[12.5px] text-muted">

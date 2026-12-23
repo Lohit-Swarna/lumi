@@ -1,61 +1,40 @@
-import { ArrowRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { GitHubIcon } from "../components/GitHubIcon";
 import { ButtonLink } from "../components/ui/Button";
 import { Reveal } from "../components/ui/Reveal";
 import { Section, SectionHeader } from "../components/ui/Section";
-import { GITHUB_URL, LICENSE_URL } from "../config";
+import { GITHUB_URL } from "../config";
+import { DownloadButtons } from "./Hero";
 
 const INCLUDED = [
-  "Every feature on this page, no limits on meetings or minutes",
-  "Dashboard, Chrome extension and AI participant",
-  "Live transcription, answers with sources, translation, minutes",
-  "Use it commercially, modify it, redistribute it",
-  "Your data on your hardware, exportable at any time",
-  "Community support through GitHub issues",
+  "Every feature on this page",
+  "No limit on meetings or minutes",
+  "No account, no sign-up, no card",
+  "Free updates, too",
+  "Use it at work or at home",
+  "The code is public: read it, change it, share it",
 ];
 
 export function Pricing() {
   return (
-    <Section id="pricing" className="border-t border-line overflow-hidden">
-      {/* glow 2 of 2 on the page */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[520px] w-[900px] -translate-x-1/2 -translate-y-1/3 rounded-full opacity-60 blur-3xl"
-        style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--mm-violet) 14%, transparent), transparent)" }}
-      />
-      <SectionHeader id="pricing" eyebrow="Pricing" title="One plan. It costs nothing." align="center">
-        MeetMind AI is free and open source under the Apache-2.0 license. There is no hosted tier, no seat price and no
-        usage meter.
+    <Section id="pricing" className="overflow-hidden border-t border-line">
+      <SectionHeader id="pricing" eyebrow="Pricing" title="Free. Open source." align="center">
+        No plans, no trials, no account. Download Lumi and it's yours.
       </SectionHeader>
       <Reveal className="mx-auto mt-14 max-w-[880px]">
-        <div className="card grid overflow-hidden shadow-[var(--mm-shadow)] md:grid-cols-[1fr_1.25fr]">
-          <div className="flex flex-col border-b border-line p-8 md:border-b-0 md:border-r sm:p-10">
-            <h3 className="text-[15px] font-medium text-fg">Self-hosted</h3>
+        <div className="card grid overflow-hidden shadow-[var(--mm-shadow)] md:grid-cols-[1fr_1.2fr]">
+          <div className="flex flex-col border-b border-line p-8 sm:p-10 md:border-b-0 md:border-r">
+            <h3 className="text-[15px] font-medium text-fg">Lumi</h3>
             <div className="mt-6 flex items-baseline gap-2">
               <span className="text-[56px] font-semibold leading-none tracking-[-0.05em] text-fg">$0</span>
-              <span className="text-[15px] text-muted">forever</span>
+              <span className="text-[15px] text-muted">for everyone, for good</span>
             </div>
             <p className="mt-4 text-[14px] leading-relaxed text-muted">
-              You pay only for your own hardware and electricity. No account, no credit card.
+              It runs on your computer, so there are no servers for us to bill you for.
             </p>
-            <dl className="mt-8 space-y-2.5 border-t border-line pt-6 text-[13px]">
-              {[
-                ["Runs on", "Linux, macOS, Windows"],
-                ["Needs", "Docker, 8 GB RAM"],
-                ["License", "Apache-2.0"],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4">
-                  <dt className="text-faint">{k}</dt>
-                  <dd className="text-right text-muted">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-8 flex flex-col gap-2.5 md:mt-auto md:pt-10">
-              <ButtonLink href="#install" size="lg" className="w-full">
-                Install MeetMind AI <ArrowRight size={16} strokeWidth={1.75} />
-              </ButtonLink>
-              <ButtonLink href={GITHUB_URL} external variant="secondary" size="lg" className="w-full">
-                <GitHubIcon size={15} /> Star on GitHub
+            <div className="mt-8 md:mt-auto md:pt-10">
+              <ButtonLink href={GITHUB_URL} external variant="ghost" size="md" className="-ml-3">
+                <GitHubIcon size={15} /> See the code on GitHub
               </ButtonLink>
             </div>
           </div>
@@ -69,13 +48,9 @@ export function Pricing() {
                 </li>
               ))}
             </ul>
-            <p className="mt-8 border-t border-line pt-5 text-[12.5px] leading-relaxed text-faint">
-              Code under{" "}
-              <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer" className="text-muted underline underline-offset-4 hover:text-fg">
-                Apache-2.0
-              </a>
-              . Default models and components use permissive licenses; see the technology list below.
-            </p>
+            <div className="mt-9">
+              <DownloadButtons size="md" />
+            </div>
           </div>
         </div>
       </Reveal>

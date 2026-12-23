@@ -10,8 +10,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
-from .api import admin, auth, extension
+from .api import admin, auth, companion, extension
+from .api import setup as setup_api
 from .api.routes import VERSION, router, ws_router
+from .companion.calendar import CalendarWatcher
+from .companion.service import CompanionService
 from .config import Settings, get_settings
 from .logging_setup import configure_logging
 from .services.container import Services, build_services
@@ -33,10 +36,23 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         app.state.manager = SessionManager(svc, bot_factory)
         app.state.background = set()
         app.state.manager.recover()
-        retention = asyncio.create_task(
-            retention_loop(svc, lambda: list(app.state.manager.sessions), settings.retention_check_s), name="retention")
+        cfg = svc.settings
+        calendar = CalendarWatcher(lambda: svc.runtime.current().companion.calendar_ics_urls,
+                                   user_agent=cfg.user_agent, refresh_s=cfg.calendar_refresh_s,
+                                   check_s=cfg.calendar_check_s, lead_s=cfg.calendar_lead_s)
+        app.state.companion = CompanionService(svc, app.state.manager, calendar)
+        loops = [
+            asyncio.create_task(retention_loop(svc, lambda: list(app.state.manager.sessions), settings.retention_check_s),
+                                name="retention"),
+            asyncio.create_task(calendar.run(lambda ev: app.state.companion.on_calendar_event(ev)), name="calendar"),
+        ]
+        if svc.local_runtime is not None:
+            # start the local model in the background when it is downloaded; never block start-up on it
+            loops.append(asyncio.create_task(svc.local_runtime.warm_up(), name="llama-warm-up"))
         yield
-        retention.cancel()
+        for t in loops:
+            t.cancel()
+        await app.state.companion.calendar.aclose()
         for t in list(app.state.background):
             t.cancel()
         await app.state.manager.shutdown()
@@ -49,6 +65,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app.include_router(router)
     app.include_router(admin.router)
     app.include_router(extension.router)
+    app.include_router(companion.router)
+    app.include_router(setup_api.router)
     app.include_router(ws_router)
     app.include_router(extension.ws_router)
 

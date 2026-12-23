@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build the MeetMind AI backend (services/api) into a single-file executable with PyInstaller and
+# Build the Lumi engine (services/api) into a single-file executable with PyInstaller and
 # place it where Tauri expects an `externalBin` sidecar:
-#   apps/desktop/src-tauri/binaries/meetmind-api-<target-triple>[.exe]
+#   apps/desktop/src-tauri/binaries/lumi-api-<target-triple>[.exe]
 #
 # Usage: scripts/build-sidecar.sh [--target <triple>] [--python <python>] [--no-stt] [--with-pyav] [--reuse-venv]
 #   --target      defaults to the host triple reported by `rustc -vV`
@@ -46,7 +46,7 @@ fi
 EXT=""
 case "$TARGET" in *windows*) EXT=".exe" ;; esac
 
-echo "==> building meetmind-api for $TARGET (stt=$WITH_STT)"
+echo "==> building lumi-api for $TARGET (stt=$WITH_STT)"
 mkdir -p "$BUILD" "$DESKTOP/src-tauri/binaries"
 
 # Copy the backend sources so that pip/setuptools never write build artefacts into services/api.
@@ -71,7 +71,7 @@ EXTRA=""
 
 PYI_ARGS=(
   --noconfirm --clean --onefile
-  --name meetmind-api
+  --name lumi-api
   --distpath "$BUILD/dist" --workpath "$BUILD/work" --specpath "$BUILD"
   --additional-hooks-dir "$DESKTOP/sidecar/hooks"
   # uvicorn picks its loop/protocol implementations by import string at runtime.
@@ -96,8 +96,8 @@ fi
 
 "$VPY" -m PyInstaller "${PYI_ARGS[@]}" "$DESKTOP/sidecar/entry.py"
 
-OUT="$DESKTOP/src-tauri/binaries/meetmind-api-$TARGET$EXT"
-cp "$BUILD/dist/meetmind-api$EXT" "$OUT"
+OUT="$DESKTOP/src-tauri/binaries/lumi-api-$TARGET$EXT"
+cp "$BUILD/dist/lumi-api$EXT" "$OUT"
 chmod +x "$OUT" || true
 
 echo "==> smoke test: $OUT --check"

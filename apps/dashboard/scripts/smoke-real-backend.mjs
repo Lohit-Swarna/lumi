@@ -9,7 +9,7 @@ const ID = process.argv[2];
 const BASE = process.argv[3] ?? "http://localhost:5173";
 const b = await chromium.launch({ executablePath: "/opt/chromium/chromium", args: ["--no-sandbox"] });
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
-await ctx.addInitScript(() => { sessionStorage.removeItem("meetmind.demo"); localStorage.setItem("meetmind.theme", "dark"); });
+await ctx.addInitScript(() => { sessionStorage.removeItem("lumi.demo"); localStorage.setItem("lumi.theme", "dark"); });
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
@@ -23,7 +23,7 @@ for (const [name, path, wait] of [["overview", "/", "Recent answers"], ["meeting
 await page.goto(`http://localhost:5198/meetings/${ID}`);
 await page.getByText("Test room").first().waitFor();
 await page.getByText("Live updates").first().waitFor({ timeout: 10000 }).catch(() => errors.push("ws not connected"));
-await page.getByLabel("Chat message from Alex").fill("@Nova who invented Linux?");
+await page.getByLabel("Chat message from Alex").fill("@Lumi who invented Linux?");
 await page.getByRole("button", { name: "Chat" }).click();
 await page.getByText("who invented Linux").first().waitFor({ timeout: 20000 }).catch(() => errors.push("chat line did not arrive live"));
 await page.waitForTimeout(6000);

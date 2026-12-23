@@ -1,6 +1,6 @@
 # How this codebase was built: coordinator and workstreams
 
-MeetMind AI's second milestone was developed by one coordinating engineer and five parallel
+Lumi's second milestone was developed by one coordinating engineer and five parallel
 workstreams, each owning one directory so they could not create conflicting implementations:
 
 | Workstream | Owned paths | Brief |

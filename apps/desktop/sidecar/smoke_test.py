@@ -1,6 +1,6 @@
-"""Start a built meetmind-api sidecar with fake AI backends and check that it answers.
+"""Start a built lumi-api sidecar with fake AI backends and check that it answers.
 
-Usage: python smoke_test.py <path-to-meetmind-api> [--port 8765] [--timeout 90]
+Usage: python smoke_test.py <path-to-lumi-api> [--port 8765] [--timeout 90]
 Exit code 0 when GET /api/health and GET /api/config answer with JSON. Standard library only,
 so it runs with any Python 3.11+ on Linux, macOS and Windows.
 """
@@ -28,7 +28,7 @@ def main() -> int:
     p.add_argument("--timeout", type=float, default=90)
     a = p.parse_args()
 
-    data = tempfile.mkdtemp(prefix="meetmind-smoke-")
+    data = tempfile.mkdtemp(prefix="lumi-smoke-")
     env = dict(os.environ, MA_DATA_DIR=data, MA_LLM_BACKEND="fake", MA_STT_BACKEND="fake",
                MA_TTS_BACKEND="fake", MA_DESKTOP_PARENT_PID=str(os.getpid()))
     env.pop("MA_API_TOKEN", None)

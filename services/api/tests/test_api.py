@@ -40,7 +40,7 @@ def poll(pred, timeout=5.0):
 def test_health_and_config(client):
     h = client.get("/api/health").json()
     assert h["ok"] and h["llm"]["backend"] == "fake" and h["stt"]["backend"] == "fake"
-    assert client.get("/api/config").json()["default_bot_name"] == "Nova"
+    assert client.get("/api/config").json()["default_bot_name"] == "Lumi"
 
 
 def test_detect_platform(client):
@@ -53,13 +53,13 @@ def test_detect_platform(client):
 
 def test_full_meeting_lifecycle_voice_and_chat(client, services):
     services.stt.push("Good morning everyone, let's start.")
-    services.stt.push("Hey Nova, what is the capital of France?")
-    r = client.post("/api/meetings", json={"url": MEET, "bot_name": "Nova", "translate_to": "es"})
+    services.stt.push("Hey Lumi, what is the capital of France?")
+    r = client.post("/api/meetings", json={"url": MEET, "bot_name": "Lumi", "translate_to": "es"})
     assert r.status_code == 201
     mid = r.json()["id"]
     assert poll(lambda: client.get(f"/api/meetings/{mid}").json()["meeting"]["status"] == "in_meeting")
     bot = FakeBot.instances[-1]
-    assert bot.chat and "Hi, I'm Nova" in bot.chat[0]  # greeting with usage help
+    assert bot.chat and "Hi, I'm Lumi" in bot.chat[0]  # greeting with usage help
 
     portal = client.portal  # run coroutines on the app's event loop
     portal.call(bot.say_something)
@@ -103,7 +103,7 @@ def test_full_meeting_lifecycle_voice_and_chat(client, services):
 
 
 def test_wake_word_then_question_in_next_utterance(client, services):
-    services.stt.push("Hey Nova")
+    services.stt.push("Hey Lumi")
     services.stt.push("what's the weather like today?")
     mid = client.post("/api/meetings", json={"url": MEET, "voice_replies": False, "chat_replies": True}).json()["id"]
     assert poll(lambda: FakeBot.instances and client.get(f"/api/meetings/{mid}").json()["meeting"]["status"] == "in_meeting")
@@ -116,7 +116,7 @@ def test_wake_word_then_question_in_next_utterance(client, services):
 
 
 def test_not_addressed_means_no_answer(client, services):
-    services.stt.push("Nova is a nice name for a product.")
+    services.stt.push("Lumi is a nice name for a product.")
     mid = client.post("/api/meetings", json={"url": MEET}).json()["id"]
     assert poll(lambda: client.get(f"/api/meetings/{mid}").json()["meeting"]["status"] == "in_meeting")
     bot = FakeBot.instances[-1]

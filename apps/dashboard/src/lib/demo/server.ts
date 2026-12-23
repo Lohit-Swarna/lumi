@@ -1,13 +1,17 @@
 /**
- * In-browser fake of the MeetMind API for demo mode. It answers every contract endpoint from fixtures,
+ * In-browser fake of the Lumi API for demo mode. It answers every contract endpoint from fixtures,
  * keeps changes in memory for the session, and simulates a live meeting event stream.
  */
+import { decide as decideJoin, isPending } from "../companion";
 import { exportMeeting } from "../exporters";
 import { isActive } from "../format";
 import { deepMerge } from "../settings";
 import type {
   Activity,
   AskResult,
+  Detection,
+  DetectionResponse,
+  DetectionResult,
   ExportFormat,
   Interaction,
   LiveEvent,
@@ -18,6 +22,8 @@ import type {
   Segment,
   Settings,
   SettingsPatch,
+  SetupProfile,
+  SetupStatus,
   SourceAggregate,
   Stats,
   Summary,
@@ -26,6 +32,9 @@ import { ApiError } from "../api";
 import {
   buildActivity,
   buildDetail,
+  buildDetections,
+  buildSetup,
+  demoIncomingDetection,
   buildFixtures,
   buildHealth,
   buildModels,
@@ -47,6 +56,8 @@ interface DemoState {
   activity: Activity[];
   settings: Settings;
   models: Models;
+  detections: Detection[];
+  setup: SetupStatus;
   seq: number;
 }
 
@@ -60,11 +71,38 @@ function db(): DemoState {
     details: new Map(details.map((d) => [d.meeting.id, d])),
     searches: buildSearches(details),
     activity: buildActivity(details),
-    settings: structuredClone(DEFAULT_SETTINGS),
+    settings: demoSettings(),
     models: buildModels(),
+    detections: buildDetections(),
+    setup: buildSetup(!demoFlag("setup")),
     seq: 1,
   };
   return state;
+}
+
+/** `?setup=1` (not ready yet) and `?detect=0` (no incoming meeting prompt) tweak the demo for screenshots. */
+function demoFlag(name: string): boolean {
+  try {
+    const v = new URLSearchParams(location.search).get(name);
+    if (v !== null) sessionStorage.setItem(`lumi.demo.${name}`, v);
+    return (v ?? sessionStorage.getItem(`lumi.demo.${name}`)) === "1";
+  } catch {
+    return false;
+  }
+}
+const demoFlagOff = (name: string) => {
+  try {
+    return (new URLSearchParams(location.search).get(name) ?? sessionStorage.getItem(`lumi.demo.${name}`)) === "0";
+  } catch {
+    return false;
+  }
+};
+
+function demoSettings(): Settings {
+  const s = structuredClone(DEFAULT_SETTINGS);
+  s.companion.calendar_ics_urls = ["https://calendar.google.com/calendar/ical/priya.raman%40northwind.example/private-5f2c9a/basic.ics"];
+  s.companion.apps.slack = "never";
+  return s;
 }
 
 /** Reset all demo state and stop the simulators (used by tests). */
@@ -74,14 +112,19 @@ export function resetDemo() {
   state = null;
   subscribers.clear();
   liveLoopStarted = false;
+  detectLoopStarted = false;
+  setupRunning = false;
 }
 
-function later(ms: number, fn: () => void) {
+export const demoTimings = { incomingDetectionMs: 6000, setupStepMs: 450 };
+
+function later(ms: number, fn: () => void): ReturnType<typeof setTimeout> {
   const t = setTimeout(() => {
     timers.delete(t);
     fn();
   }, ms);
   timers.add(t);
+  return t;
 }
 
 const nextId = () => db().seq++;
@@ -92,6 +135,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Sub = { meeting: string; handler: (e: LiveEvent) => void };
 const subscribers = new Set<Sub>();
 let liveLoopStarted = false;
+let detectLoopStarted = false;
 
 export function demoSubscribe(meeting: string, handler: (e: LiveEvent) => void): () => void {
   const sub = { meeting, handler };
@@ -100,11 +144,20 @@ export function demoSubscribe(meeting: string, handler: (e: LiveEvent) => void):
     liveLoopStarted = true;
     later(1200, liveTick);
   }
+  // A few seconds in, Lumi "notices" a new call on this computer and asks (the live toast and the
+  // Detections card show it). `?detect=0` turns this off.
+  if (meeting === "*" && !detectLoopStarted && !demoFlagOff("detect")) {
+    detectLoopStarted = true;
+    later(demoTimings.incomingDetectionMs, () => reportDetection(demoIncomingDetection()));
+  }
   return () => subscribers.delete(sub);
 }
 
+/** Companion events (detections, setup) are not tied to a meeting, so they go to every subscriber. */
+const GLOBAL_EVENTS = new Set<LiveEvent["type"]>(["meeting_detected", "detection_updated", "setup_progress", "setup_done", "model_pull"]);
+
 function emit(e: LiveEvent) {
-  for (const s of [...subscribers]) if (s.meeting === "*" || s.meeting === e.meeting_id) s.handler(e);
+  for (const s of [...subscribers]) if (s.meeting === "*" || s.meeting === e.meeting_id || GLOBAL_EVENTS.has(e.type)) s.handler(e);
 }
 
 function recordActivity(meeting_id: string, a: Omit<Activity, "id" | "meeting_id" | "created_at" | "status"> & { status?: Activity["status"] }) {
@@ -192,7 +245,7 @@ const SCRIPT: ScriptStep[] = [
   { say: ["Diego Alvarez", "Y en alemán para la oficina de Múnich, ¿verdad?", { language: "es", translation: "And in German for the Munich office, right?" }] },
   { say: ["Priya Raman", "Yes, the summary language setting covers that."] },
   {
-    line: "Hey Nova, what's a good default silence timeout for voice activity detection?",
+    line: "Hey Lumi, what's a good default silence timeout for voice activity detection?",
     ask: {
       channel: "voice",
       asked_by: "Sam Okafor",
@@ -355,7 +408,7 @@ on("POST", "/api/auth/login", (_m, _q, b) => {
   if (pw.length < 3) throw new ApiError(401, "Wrong password");
   return { token: "demo-session-token", expires_at: iso(Date.now() + 7 * 86400000) };
 });
-on("GET", "/api/config", () => ({ app_name: "MeetMind AI", default_bot_name: db().settings.assistant.bot_name, model: db().settings.models.llm_model, whisper_model: db().settings.models.whisper_model, auth: false }));
+on("GET", "/api/config", () => ({ app_name: "Lumi", default_bot_name: db().settings.assistant.bot_name, model: db().settings.models.llm_model, whisper_model: db().settings.models.whisper_model, auth: false }));
 on("GET", "/api/health", () => buildHealth([...db().details.values()].filter((d) => isActive(d.meeting.status)).length));
 on("GET", "/api/stats", () => stats());
 
@@ -523,6 +576,154 @@ on("POST", "/api/models/pull", (_m, _q, b) => {
     emit({ type: "model_pull", meeting_id: "", data: { name, status: "success", completed: total, total } });
   });
   return { started: true };
+});
+
+// ------------------------------------------------------------------ companion (v2)
+
+function reportDetection(d: Detection): Detection {
+  const ten = 10 * 60_000;
+  const dup = db().detections.find((x) => (d.url ? x.url === d.url : x.title === d.title && x.app === d.app) && Date.now() - Date.parse(x.created_at ?? "") < ten);
+  if (dup) return dup;
+  db().detections.unshift(d);
+  emit({ type: "meeting_detected", meeting_id: "", data: { ...d } });
+  return d;
+}
+
+function updateDetection(d: Detection, patch: Partial<Detection>): Detection {
+  Object.assign(d, patch);
+  emit({ type: "detection_updated", meeting_id: "", data: { ...d } });
+  return d;
+}
+
+on("GET", "/api/companion/detections", (_m, q) => {
+  const list = db().detections;
+  return structuredClone(q.get("active") === "true" ? list.filter((d) => isPending(d)) : list);
+});
+on("POST", "/api/companion/detections", (_m, _q, b) => {
+  const body = (b ?? {}) as Partial<Detection> & { source?: Detection["source"] };
+  const app = body.app ?? "other";
+  const onCalendar = body.source === "calendar";
+  const { decision, reason } = decideJoin(db().settings.companion, app, { onCalendar });
+  const now = Date.now();
+  const d: Detection = {
+    id: `det-${Math.random().toString(16).slice(2, 6)}`,
+    app,
+    source: body.source ?? "desktop",
+    title: body.title ?? "",
+    url: body.url ?? "",
+    decision,
+    reason,
+    created_at: iso(now),
+    expires_at: iso(now + db().settings.companion.ask_timeout_s * 1000),
+    status: decision === "ask" ? "pending" : decision === "ignore" ? "declined" : "joined",
+    meeting_id: null,
+  };
+  return structuredClone(reportDetection(d));
+});
+on("POST", "/api/companion/detections/:id/respond", (m, _q, b) => {
+  const d = db().detections.find((x) => x.id === m[1]);
+  if (!d) throw new ApiError(404, "Detection not found");
+  const body = (b ?? {}) as DetectionResponse;
+  const c = db().settings.companion;
+  const result: DetectionResult = { detection: d };
+  const join = (mode = body.mode ?? c.join_mode) => {
+    const bot = mode === "participant_bot" && !!d.url && (d.app === "google_meet" || d.app === "teams");
+    const meeting = newMeeting({ url: d.url || "", platform: d.app === "teams" ? "teams" : d.app === "google_meet" ? "google_meet" : "unknown", title: d.title || "Meeting", mode: bot ? "bot" : "local", response_policy: d.decision === "quiet" ? "silent" : c.join_policy === "quiet" ? "silent" : db().settings.assistant.response_policy });
+    result.meeting = meeting.meeting;
+    if (!bot) result.stream_url = `/api/extension/sessions/${meeting.meeting.id}/stream`;
+    updateDetection(d, { status: "joined", meeting_id: meeting.meeting.id });
+  };
+  switch (body.action) {
+    case "join":
+      join();
+      break;
+    case "always_app":
+      c.apps[d.app as keyof typeof c.apps] = "auto";
+      join();
+      break;
+    case "never_app":
+      c.apps[d.app as keyof typeof c.apps] = "never";
+      updateDetection(d, { status: "declined" });
+      break;
+    case "snooze":
+      c.snooze_until = iso(Date.now() + (body.snooze_minutes ?? 60) * 60_000);
+      updateDetection(d, { status: "snoozed" });
+      break;
+    case "decline":
+      updateDetection(d, { status: "declined" });
+      break;
+    default:
+      throw new ApiError(422, "Unknown action");
+  }
+  return structuredClone(result);
+});
+
+// ------------------------------------------------------------------ first-run setup (v2)
+
+let setupRunning = false;
+const setupTimers = new Set<ReturnType<typeof setTimeout>>();
+const setupLater = (ms: number, fn: () => void) => {
+  const t = later(ms, () => {
+    setupTimers.delete(t);
+    fn();
+  });
+  setupTimers.add(t);
+};
+on("GET", "/api/setup/status", () => structuredClone(db().setup));
+on("POST", "/api/setup/install", (_m, _q, b) => {
+  const body = (b ?? {}) as { components?: string[]; profile?: SetupProfile };
+  const st = db().setup;
+  if (body.profile && body.profile !== st.profile) db().setup = { ...buildSetup(false, body.profile) };
+  if (setupRunning) return { started: true };
+  setupRunning = true;
+  const todo = db().setup.components.filter((c) => c.status !== "ready" && (!body.components || body.components.includes(String(c.id))));
+  for (const c of todo) {
+    c.status = "queued";
+    c.error = undefined;
+    emit({ type: "setup_progress", meeting_id: "", data: { ...c } });
+  }
+  let t = 300;
+  for (const c of todo) {
+    const steps = Math.max(3, Math.min(9, Math.round(c.size_bytes / 300_000_000)));
+    for (let i = 1; i <= steps; i++) {
+      setupLater(t, () => {
+        c.status = "downloading";
+        c.downloaded_bytes = Math.round((c.size_bytes * i) / steps);
+        emit({ type: "setup_progress", meeting_id: "", data: { ...c } });
+      });
+      t += demoTimings.setupStepMs;
+    }
+    setupLater(t, () => {
+      c.status = "verifying";
+      emit({ type: "setup_progress", meeting_id: "", data: { ...c } });
+    });
+    t += demoTimings.setupStepMs;
+    setupLater(t, () => {
+      c.status = "ready";
+      emit({ type: "setup_progress", meeting_id: "", data: { ...c } });
+    });
+    t += 100;
+  }
+  setupLater(t + 200, () => {
+    setupRunning = false;
+    db().setup.ready = db().setup.components.every((c) => c.status === "ready");
+    emit({ type: "setup_done", meeting_id: "", data: { ready: db().setup.ready } });
+  });
+  return { started: true };
+});
+on("POST", "/api/setup/cancel", () => {
+  for (const t of setupTimers) {
+    clearTimeout(t);
+    timers.delete(t);
+  }
+  setupTimers.clear();
+  setupRunning = false;
+  for (const c of db().setup.components)
+    if (c.status !== "ready") {
+      c.status = "missing";
+      emit({ type: "setup_progress", meeting_id: "", data: { ...c } });
+    }
+  return { cancelled: true };
 });
 
 const byMeeting = <T extends { meeting_id: string | null }>(list: T[], q: URLSearchParams, dflt: number) => {

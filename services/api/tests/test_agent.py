@@ -12,7 +12,7 @@ from .conftest import page_transport, searx_transport
 def make_agent(llm=None, search=True):
     return MeetingAgent(llm or FakeLLM(),
                         SearxngClient("http://s", transport=searx_transport()) if search else None,
-                        PageReader(transport=page_transport(), allow_private=True), name="Nova")
+                        PageReader(transport=page_transport(), allow_private=True), name="Lumi")
 
 
 async def test_search_answer_cites_sources_and_reads_pages():
@@ -46,7 +46,7 @@ async def test_router_falls_back_to_heuristics_on_bad_json():
 
 
 async def test_search_failure_still_answers():
-    agent = MeetingAgent(FakeLLM(), SearxngClient("http://down.invalid", timeout=0.5), None, name="Nova")
+    agent = MeetingAgent(FakeLLM(), SearxngClient("http://down.invalid", timeout=0.5), None, name="Lumi")
     ans = await agent.answer("what is the latest news today?")
     assert ans.text and ans.error and not ans.used_search
 
@@ -63,7 +63,7 @@ async def test_llm_down_gives_polite_message():
 async def test_translate_and_recap_routes():
     agent = make_agent()
     agent.memory.add("Priya", "We will ship on Friday.")
-    agent.memory.add("Sam", "Nova, translate that into Spanish")
+    agent.memory.add("Sam", "Lumi, translate that into Spanish")
     ans = await agent.answer("translate that into Spanish")
     assert ans.action == "translate" and ans.text.startswith("[es]") and "Friday" in ans.text
     recap = await agent.answer("can you summarize the meeting so far?")

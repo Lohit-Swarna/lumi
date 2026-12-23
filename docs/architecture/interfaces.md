@@ -19,7 +19,7 @@ Times are ISO 8601 UTC strings. The backend listens on `http://localhost:8000` b
 Meeting:
 ```json
 {"id": "str", "title": "str", "url": "str", "platform": "google_meet|teams|mock_meet|mock_teams|unknown",
- "mode": "bot|extension", "bot_name": "Nova", "status": "pending|launching|joining|waiting_admission|in_meeting|ending|ended|failed",
+ "mode": "bot|extension", "bot_name": "Lumi", "status": "pending|launching|joining|waiting_admission|in_meeting|ending|ended|failed",
  "status_detail": "str", "language": "", "translate_to": "", "response_policy": "auto|suggest|silent",
  "voice_replies": true, "chat_replies": true, "post_translations": false, "participants": ["Priya", "Sam"],
  "created_at": "...", "started_at": "...|null", "ended_at": "...|null", "summary": Summary|null}
@@ -74,7 +74,7 @@ New:
 
 Settings:
 ```json
-{"assistant": {"bot_name": "Nova", "response_policy": "auto|suggest|silent", "voice_replies": true, "chat_replies": true},
+{"assistant": {"bot_name": "Lumi", "response_policy": "auto|suggest|silent", "voice_replies": true, "chat_replies": true},
  "models": {"llm_model": "qwen3:4b", "embedding_model": "nomic-embed-text", "whisper_model": "small", "whisper_device": "auto", "tts_backend": "piper", "piper_voice": "en_US-ljspeech-medium"},
  "audio": {"vad_engine": "silero|energy", "vad_threshold_db": -42, "vad_silence_ms": 700},
  "language": {"spoken_language": "", "translate_to": "", "post_translations": false, "summary_language": ""},
@@ -120,3 +120,75 @@ explicitly from the extension or dashboard, never posting into the meeting.
 
 The Tauri app talks to the same backend URL (default `http://localhost:8000`) and uses
 `GET /api/health` for its tray status. It embeds the dashboard build.
+
+---
+
+# v2: Lumi desktop companion (one-download app)
+
+The product is now **Lumi** (wake phrase "Hey Lumi", default `bot_name` "Lumi"). End users install one
+desktop app; it runs the backend as a sidecar, runs the language model itself and downloads models on
+first launch. Docker stays available for self-hosted servers. Brand: `packages/ui/brand.md`.
+
+## Join permission levels (settings.companion)
+
+```json
+"companion": {
+  "join_policy": "ask | auto | calendar | quiet | never",
+  "join_mode": "listen_local | participant_bot",
+  "apps": {"google_meet": "inherit", "teams": "inherit", "zoom": "inherit", "webex": "inherit", "slack": "inherit", "other": "inherit"},
+  "snooze_until": null,
+  "ask_timeout_s": 45,
+  "remind_consent": true,
+  "calendar_ics_urls": [],
+  "show_companion": true,
+  "launch_at_login": true
+}
+```
+- `ask` (default): **Always ask** - "Hey, can I join in?"
+- `auto`: **Join without asking** - joins and shows a notice with a one-click Leave.
+- `calendar`: **Join meetings on my calendar, ask for the rest** (meetings matched from `calendar_ics_urls`).
+- `quiet`: **Join quietly** - joins without asking but only listens and takes notes (meeting `response_policy` = `silent`).
+- `never`: **Never join** (paused). `snooze_until` (ISO time) pauses temporarily ("for 1 hour", "until tomorrow").
+- `apps.<app>`: per-app override, one of `inherit | ask | auto | quiet | never`.
+- `join_mode`: `listen_local` (default) = Lumi listens on this computer (system audio + microphone), no bot appears
+  in the call; `participant_bot` = Lumi joins Google Meet / Teams as a visible AI participant (needs the meeting URL).
+
+## Companion endpoints
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| POST | `/api/companion/detections` | `{"source": "desktop|extension|calendar", "app": "google_meet|teams|zoom|webex|slack|other", "title"?, "url"?, "started_at"?}` | `{"id", "app", "title", "url", "decision": "ask|join|quiet|ignore", "reason", "expires_at"}`; also publishes WS `meeting_detected` with the same object. Duplicate detections of the same meeting within 10 min return the existing one. |
+| GET | `/api/companion/detections?active=true` | | list of detections |
+
+Detection objects also carry `status` (`pending|joined|declined|snoozed|expired|ignored`), `meeting_id`
+(once joined), `source`, `mode`, `on_calendar`, `created_at`, `last_seen_at` and `started_at`, so every client
+can tell when another client already answered the prompt.
+| POST | `/api/companion/detections/{id}/respond` | `{"action": "join|decline|always_app|never_app|snooze", "mode"?: "listen_local|participant_bot", "snooze_minutes"?}` | `{"detection", "meeting"?: Meeting, "stream_url"?: str}`. `join` with `listen_local` creates a session with `mode: "local"` (same stream protocol as the extension; `stream_url` is the WS path). `always_app`/`never_app` also update `companion.apps[app]` and then join/decline. `participant_bot` needs `url` and starts the bot. |
+
+The policy is evaluated in the backend (single source of truth). The desktop app, the extension and the
+calendar watcher all report detections there; the desktop app shows the prompt for `decision: "ask"` and
+starts capture itself for `join`/`quiet` in `listen_local` mode.
+
+## First-run setup (models are downloaded by the app, never by the user)
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/setup/status` | `{"ready": bool, "profile": "standard|light", "disk_free_bytes", "components": [{"id": "llm|embedding|whisper|voice|vad|runtime", "name", "description", "size_bytes", "status": "missing|queued|downloading|verifying|ready|error", "downloaded_bytes", "error"?}]}` |
+| POST | `/api/setup/install` | body `{"components"?: [ids], "profile"?: "standard|light"}` -> 202; progress via WS `setup_progress` (component object) and `setup_done` |
+| POST | `/api/setup/cancel` | stops downloads |
+
+`profile`: `standard` = Qwen3 4B (Q4_K_M), Whisper small; `light` = Qwen3 1.7B, Whisper base (for 8 GB machines).
+Public names in the UI are generic ("Language model", "Speech recognition", "Voice"); technical names only
+in the About/licenses screen.
+
+## Local runtime
+
+- `MA_LLM_BACKEND=llamacpp`: the backend starts a bundled `llama-server` (llama.cpp, MIT) on a free
+  loopback port with the downloaded GGUF and talks to its OpenAI-compatible `/v1/chat/completions` and
+  `/v1/embeddings`. `MA_LLAMA_SERVER_BINARY` points at the binary (the desktop app sets it to its bundled
+  sidecar). `ollama` stays supported.
+- `MA_SEARCH_BACKEND=builtin|searxng`: `builtin` (desktop default) queries public sources directly
+  (DuckDuckGo HTML, Wikipedia API) with no account or key; `searxng` uses `MA_SEARXNG_URL`.
+
+## New WebSocket events
+`meeting_detected` (detection), `detection_updated` (detection), `setup_progress` (component), `setup_done` `{"ready"}`.

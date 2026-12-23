@@ -1,6 +1,6 @@
-"""MeetMind AI desktop sidecar entry point.
+"""Lumi desktop sidecar entry point.
 
-Frozen with PyInstaller into ``meetmind-api-<target-triple>`` and started by the Tauri app.
+Frozen with PyInstaller into ``lumi-api-<target-triple>`` and started by the Tauri app.
 It runs the FastAPI backend (``app.main:app`` from services/api) with uvicorn on the given
 host/port. Configuration is read from ``MA_*`` environment variables, which the desktop app sets
 (MA_DATA_DIR, MA_FRONTEND_DIST, MA_OLLAMA_URL, MA_SEARXNG_URL, ...).
@@ -63,7 +63,7 @@ def _exit_now(reason: str) -> None:
     # stdout/stderr are pipes read by the desktop app; once it is gone, writing to them raises
     # BrokenPipeError, which must not stop us from exiting.
     try:
-        sys.stderr.write(f"meetmind-api: {reason}, exiting\n")
+        sys.stderr.write(f"lumi-api: {reason}, exiting\n")
         sys.stderr.flush()
     except Exception:  # noqa: BLE001
         pass
@@ -95,7 +95,7 @@ def _watch_stdin() -> None:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(prog="meetmind-api", description="MeetMind AI backend (desktop sidecar)")
+    p = argparse.ArgumentParser(prog="lumi-api", description="Lumi engine (desktop sidecar)")
     p.add_argument("--host", default=os.environ.get("MA_HOST", "127.0.0.1"))
     p.add_argument("--port", type=int, default=int(os.environ.get("MA_PORT", "8000")))
     p.add_argument("--log-level", default=os.environ.get("MA_LOG_LEVEL", "info").lower())
@@ -120,12 +120,12 @@ def main(argv: list[str] | None = None) -> int:
     from app.main import app  # noqa: E402  (imported after the environment is final)
 
     if args.check or args.check_stt:
-        print("meetmind-api: import ok")
+        print("lumi-api: import ok")
         if args.check_stt:
             import ctranslate2
             import faster_whisper
 
-            print(f"meetmind-api: faster-whisper {faster_whisper.__version__}, "
+            print(f"lumi-api: faster-whisper {faster_whisper.__version__}, "
                   f"ctranslate2 {ctranslate2.__version__} ok")
         return 0
 

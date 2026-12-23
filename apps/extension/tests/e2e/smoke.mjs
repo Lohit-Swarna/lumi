@@ -32,7 +32,9 @@ console.log("Static checks (dist/)");
 const manifest = JSON.parse(readFileSync(join(dist, "manifest.json"), "utf8"));
 check("manifest v3 with name and version", () => {
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.name, "MeetMind AI");
+  assert.equal(manifest.name, "Lumi - meeting companion");
+  assert.equal(manifest.short_name, "Lumi");
+  assert.ok(!/MeetMind/i.test(JSON.stringify(manifest)), "no old product name in the manifest");
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
 });
 check("permissions", () =>

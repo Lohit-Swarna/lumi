@@ -1,4 +1,4 @@
-# MeetMind AI backend API reference
+# Lumi backend API reference
 
 Base URL `http://localhost:8000`. JSON uses snake_case; times are ISO 8601 UTC. This document
 implements [`interfaces.md`](interfaces.md) (the contract); the
@@ -48,8 +48,8 @@ All below need auth when it is enabled.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/health` | `{"ok", "llm", "search", "stt", "tts", "db": {"ok", "dialect", "pgvector"}, "vad": {"engine", "configured", "ok"}, "embedding": {"backend", "ok", "model", "store": "json\|pgvector"}, "cache": {"backend": "memory\|redis"}, "redis"?: {"ok"}, "bots": {"active", "limit"}, "extension_sessions": {"active", "limit"}, "version"}` (`redis` only when `MA_REDIS_URL` is set) |
-| GET | `/api/config` | `{"app_name", "default_bot_name", "model", "whisper_model", "auth", "response_policy", "version"}` |
+| GET | `/api/health` | `{"ok", "llm", "search", "stt", "tts", "db": {"ok", "dialect", "pgvector"}, "vad": {"engine", "configured", "ok"}, "embedding": {"backend", "ok", "model", "store": "json\|pgvector"}, "cache": {"backend": "memory\|redis"}, "redis"?: {"ok"}, "bots": {"active", "limit"}, "extension_sessions": {"active", "limit"}, "desktop": bool, "setup": {"ready", "profile", "installing", "missing": [component ids]}, "runtime"?: {"backend": "llamacpp", "binary": bool, "chat": {"state", "model", "port", "restarts", "pid", "error"?}, "embedding": {...}}, "companion": {"pending", "join_policy", "snoozed", "calendar"?: {"calendars", "events", "ok"}}, "version"}` (`redis` only when `MA_REDIS_URL` is set; `runtime` only with the llama.cpp backend). `runtime.*.state`: `stopped`, `starting`, `ready`, `restarting`, `failed`, `missing_model`, `missing_binary`. With llama.cpp, `llm` is `{"ok", "model", "runtime", "error"?}` and `ok` is true when the binary and the model are present (the server starts on demand). `tts.fallback` names the engine used while Piper or its voice is missing |
+| GET | `/api/config` | `{"app_name", "default_bot_name", "model", "whisper_model", "auth", "response_policy", "desktop", "llm_backend", "search_backend", "version"}` |
 
 ### Meetings (existing, still working)
 
@@ -85,12 +85,72 @@ All below need auth when it is enabled.
 Stop a session with the `stop` message, `POST /api/meetings/{id}/stop`, or by sending nothing for
 `MA_EXTENSION_IDLE_TIMEOUT_S` (600 s).
 
+### Desktop companion
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| POST | `/api/companion/detections` | `{"source": "desktop\|extension\|calendar" = "desktop", "app": "google_meet\|teams\|zoom\|webex\|slack\|other" = "other", "title"?, "url"? (http/https), "started_at"?}` | Detection (200). Also WS `meeting_detected`. A report of the same meeting (same link, compared by meeting code; without a link: same app and title) within 10 min of its last report returns the existing detection (and refreshes its `last_seen_at`) |
+| GET | `/api/companion/detections` | `?active=true` | `[Detection]`, newest first; `active` = `status: "pending"` and not expired |
+| POST | `/api/companion/detections/{id}/respond` | `{"action": "join\|decline\|always_app\|never_app\|snooze", "mode"?: "listen_local\|participant_bot", "snooze_minutes"? (1-10080, default 60)}` | `{"detection", "meeting"?, "stream_url"?}`. 404 unknown id; 422 with a clear `detail` when it cannot join (no link for `participant_bot`, not a Meet/Teams link, too many sessions) |
+| GET | `/api/companion/calendar` | | `{"calendars": [{"index", "host", "ok", "fetched_at", "error"?}], "events", "upcoming": [{"uid", "title", "start", "end", "url", "app"}]}` (the calendar links themselves are never returned) |
+| POST | `/api/companion/calendar/refresh` | | the same, after fetching the calendars now |
+
+Detection: `{"id", "source", "app", "title", "url", "started_at", "decision": "ask|join|quiet|ignore", "reason",
+"expires_at", "created_at", "last_seen_at", "status": "pending|joined|declined|expired|ignored", "meeting_id",
+"mode": "listen_local|participant_bot"|null, "on_calendar": bool}`. `expires_at` is `created_at +
+ask_timeout_s` (equal to `created_at` for `ignore`).
+
+Policy (`settings.companion`): a snooze (`snooze_until` in the future) gives `ignore`; else the
+per-app override `apps[app]` when not `inherit` (`ask`, `auto` = join, `quiet`, `never` = ignore);
+else `join_policy` (`calendar`: `join` when the meeting matches a calendar event, else `ask`).
+Calendar matching: same meeting link, else a similar title (ratio >= 0.6) for an event running or
+starting within 15 minutes.
+
+Respond:
+* `join` with `listen_local` (the default `join_mode`) creates a meeting with `mode: "local"`,
+  `platform` = the app, `response_policy: "suggest"` (`silent` for a `quiet` decision; never `auto`:
+  a local session cannot post into the call), `voice_replies`/`chat_replies` false; `stream_url` is
+  `/api/extension/sessions/{id}/stream` (the extension stream protocol). Answering `join` again while
+  the session runs returns the same meeting.
+* `join` with `participant_bot` starts the Meet/Teams bot (`mode: "bot"`, policy from the settings,
+  `silent` for `quiet`).
+* `always_app` / `never_app` set `companion.apps[app]` to `auto` / `never`, then join / decline.
+* `snooze` sets `companion.snooze_until` to now + `snooze_minutes` and declines.
+* With `join_mode: "participant_bot"` and a `join`/`quiet` decision for a Meet/Teams link, the backend
+  starts the bot itself when the meeting is reported (the detection comes back `joined`).
+
+The calendar watcher fetches `companion.calendar_ics_urls` every 10 min (ETag / If-Modified-Since) and
+reports (`source: "calendar"`) events with a Meet/Teams/Zoom/Webex/Slack link that start within 3
+minutes or are running.
+
+### First-run setup
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/setup/status` | | `{"ready", "profile", "disk_free_bytes", "installing", "components": [Component]}` |
+| POST | `/api/setup/install` | `{"components"?: [ids], "profile"?: "standard\|light"}` (both optional) | 202 `{"started": true, "profile", "components": [ids]}`. Default components: the required ones. 409 while a download runs, 422 unknown component/profile |
+| POST | `/api/setup/cancel` | | `{"cancelled": bool}` (partial downloads are kept and resumed later) |
+| GET | `/api/setup/about` | | `{"components": [{"id", "variant"?, "technical_name", "license", "homepage"?}], "mirror": bool}` for the About / licenses screen |
+
+Component: `{"id": "llm|embedding|whisper|voice|vad|runtime", "name", "description", "required", "size_bytes",
+"downloaded_bytes", "status": "missing|queued|downloading|verifying|ready|error", "error"?, "variant"?,
+"technical_name", "license"}`. `name`/`description` are generic UI strings ("Language model"); the
+technical name is for the About screen only. Events on `/api/ws`: `setup_progress` (Component, about
+4 per second per component plus every status change) and `setup_done` `{"ready"}` (plus
+`"cancelled": true` after a cancel). Details: [runtime.md](runtime.md).
+
 ### Settings
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | GET | `/api/settings` | | Settings |
 | PUT | `/api/settings` | partial Settings, deep-merged | Settings. 422 with `{"detail": [{"loc", "msg", "type"}]}` on invalid values or unknown keys; nothing is stored then |
+
+Settings also have the `companion` section of the contract (`join_policy` ask/auto/calendar/quiet/never,
+`join_mode` listen_local/participant_bot, `apps.<google_meet|teams|zoom|webex|slack|other>`
+inherit/ask/auto/quiet/never, `snooze_until` ISO 8601 or null (stored in UTC), `ask_timeout_s` 5..600,
+`remind_consent`, `calendar_ics_urls` (up to 10 http(s) links; `webcal://` is turned into `https://`),
+`show_companion`, `launch_at_login`). The default `bot_name` is `Lumi`.
 
 Validation: `bot_name` 1-60 chars; `response_policy` auto/suggest/silent; model names
 `[\w.:/@+-]`; `piper_voice` is a voice file name in the voices directory (no paths);
@@ -109,8 +169,8 @@ retention job (and at start-up).
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/api/models` | | `{"llm": {"current", "available": [{"name", "size", "modified_at"}], "error"?}, "embedding": {"current"}, "whisper": {"current", "device", "options": [...]}, "tts": {"current", "backend", "voices": [...]}, "pulls": [model_pull state]}` |
-| POST | `/api/models/pull` | `{"name"}` (`[\w.:/@+-]`, ≤200) | 202 `{"started": true}`, or `{"started": false, "detail": "already in progress"}` for a pull of the same name that is still running. Progress: `model_pull` events `{"name", "status", "completed", "total", "error"?}` on `/api/ws` (`meeting_id: ""`), at most every 0.5 s plus every status change; the last one has `status: "success"` or `"error"` |
+| GET | `/api/models` | | `{"llm": {"current", "available": [{"name", "size", "modified_at"}], "error"?, "backend"?}, "embedding": {"current"}, "whisper": {"current", "device", "options": [...]}, "tts": {"current", "backend", "voices": [...]}, "pulls": [model_pull state]}`. With llama.cpp, `llm.current`/`available` are the downloaded GGUF files and `backend` is `llamacpp` |
+| POST | `/api/models/pull` | `{"name"}` (`[\w.:/@+-]`, ≤200) | (Ollama only; 409 with llama.cpp: use `/api/setup/install`) 202 `{"started": true}`, or `{"started": false, "detail": "already in progress"}` for a pull of the same name that is still running. Progress: `model_pull` events `{"name", "status", "completed", "total", "error"?}` on `/api/ws` (`meeting_id: ""`), at most every 0.5 s plus every status change; the last one has `status: "success"` or `"error"` |
 
 ### History, stats, data
 
@@ -133,8 +193,9 @@ Searches and activity from the playground are recorded with `meeting_id: null`.
 ### `/api/ws?meeting=<id|*>&token=`
 Every message: `{"type", "meeting_id", "data"}`. Types: `status`, `segment`, `segment_update`,
 `thinking`, `progress`, `interaction`, `suggestion`, `notes`, `summary`, `activity`, `speaking`,
-`error`, `model_pull`, `ping` (sent after 25 s without other events). `meeting=*` also receives
-global events (`model_pull`, playground `activity`), which carry `meeting_id: ""`.
+`error`, `model_pull`, `meeting_detected`, `detection_updated`, `setup_progress`, `setup_done`, `ping`
+(sent after 25 s without other events). `meeting=*` also receives global events (`model_pull`,
+playground `activity`, the companion and setup events), which carry `meeting_id: ""`.
 
 * `suggestion` is published once when a suggested interaction is created; approve/dismiss publish
   `interaction` with the new status.
@@ -143,7 +204,8 @@ global events (`model_pull`, playground `activity`), which carry `meeting_id: ""
 
 ### `/api/extension/sessions/{id}/stream?token=`
 
-Close codes: `4401` bad token, `4404` no live extension session with that id, `4410` the session is
+The desktop companion's local sessions (`mode: "local"`, from `respond` with `listen_local`) use this
+same stream. Close codes: `4401` bad token, `4404` no live extension or local session with that id, `4410` the session is
 ending, `1009` binary frame larger than `MA_EXTENSION_MAX_FRAME_BYTES` (1 MB), `1000` after the
 session ended (the final `status` and `summary` events are delivered first).
 
@@ -198,3 +260,11 @@ In bot mode the greeting (which says the assistant is an AI) is posted with `aut
   codes, `diagnostics` fields, `pulls` in `GET /api/models`, extra fields in `/api/health`,
   `/api/config` and the `/ask` response.
 * `privacy.require_consent` is stored and served; enforcing a consent prompt is up to the clients.
+* v2 additions: Meeting `mode` can be `local` and its `platform` can then be `zoom`, `webex`,
+  `slack` or `other` (local sessions need no link: `url` may be empty); detections carry
+  `source`, `started_at`, `created_at`, `last_seen_at`, `status`, `meeting_id`, `mode`,
+  `on_calendar` beyond the contract's fields; setup components carry `required`, `variant`,
+  `technical_name`, `license`; `/api/setup/status` has `installing`; `/api/setup/about`,
+  `/api/companion/calendar` and `/api/companion/calendar/refresh` are additions.
+* The light profile's language model is Qwen3 1.7B **Q8_0** (the official repository's
+  quantisation), not Q4_K_M; see runtime.md.

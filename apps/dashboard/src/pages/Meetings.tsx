@@ -33,7 +33,7 @@ import { duration, isActive, meetingTitle, platformLabel, when } from "../lib/fo
 import type { Meeting } from "../lib/types";
 
 type StatusFilter = "all" | "live" | "ended" | "failed";
-type ModeFilter = "all" | "bot" | "extension";
+type ModeFilter = "all" | "bot" | "extension" | "local";
 
 function matches(m: Meeting, q: string, platform: string, status: StatusFilter, mode: ModeFilter) {
   if (q) {
@@ -107,7 +107,7 @@ export default function MeetingsPage() {
     <Page>
       <PageHeader
         title="Meetings"
-        description="Every meeting the assistant joined, with transcripts, answers and minutes."
+        description="Every meeting Lumi joined, with transcripts, answers and minutes."
         actions={<Button variant="primary" icon={<Plus />} onClick={() => setJoinOpen(true)}>Join a meeting</Button>}
       />
 
@@ -127,7 +127,7 @@ export default function MeetingsPage() {
           onValueChange={(v) => setStatus(v as StatusFilter)}
           options={[{ value: "all", label: "Any status" }, { value: "live", label: "Live" }, { value: "ended", label: "Ended" }, { value: "failed", label: "Failed" }]}
         />
-        <Segmented<ModeFilter> aria-label="Mode" value={mode} onChange={setMode} options={[{ value: "all", label: "All" }, { value: "bot", label: "Bot" }, { value: "extension", label: "Extension" }]} />
+        <Segmented<ModeFilter> aria-label="Mode" value={mode} onChange={setMode} options={[{ value: "all", label: "All" }, { value: "local", label: "This computer" }, { value: "bot", label: "Participant" }, { value: "extension", label: "Extension" }]} />
         <span className="ml-auto text-[12px] tabular-nums text-muted">{meetings ? `${list.length} of ${meetings.length}` : ""}</span>
       </div>
 
@@ -138,7 +138,7 @@ export default function MeetingsPage() {
           <ErrorState error={error} onRetry={reload} title="Couldn't load meetings" />
         ) : meetings.length === 0 ? (
           <EmptyState icon={<Video />} title="No meetings yet" action={<Button variant="primary" icon={<Plus />} onClick={() => setJoinOpen(true)}>Join a meeting</Button>}>
-            Send the assistant to a call, or open a test room to try the whole pipeline in a minute.
+            Send Lumi to a call, or open a test room to try the whole pipeline in a minute.
           </EmptyState>
         ) : list.length === 0 ? (
           <EmptyState icon={<SearchX />} title="No meetings match" action={filtered && <Button variant="outline" size="sm" onClick={clear}>Clear filters</Button>}>
@@ -188,7 +188,7 @@ export default function MeetingsPage() {
       </Card>
 
       <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
-        <DialogContent title="Join a meeting" description="Paste a Google Meet or Microsoft Teams link. The assistant joins as a participant." className="max-w-lg">
+        <DialogContent title="Join a meeting" description="Paste a Google Meet or Microsoft Teams link. Lumi joins as a participant." className="max-w-lg">
           <div className="pb-4"><JoinMeetingForm compact onDone={() => setJoinOpen(false)} /></div>
         </DialogContent>
       </Dialog>

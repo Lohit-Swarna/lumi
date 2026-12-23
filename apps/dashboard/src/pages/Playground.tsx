@@ -32,7 +32,7 @@ function AskPanel() {
     try {
       setRes(await api.playAsk(text, force));
     } catch (x) {
-      toast.error("The assistant couldn't answer", x);
+      toast.error("Lumi couldn't answer", x);
     } finally {
       setBusy(false);
     }
@@ -51,7 +51,7 @@ function AskPanel() {
   }
   return (
     <Card className="lg:col-span-2">
-      <CardHeader icon={<Search />} title="Ask the assistant" description="The same agent that runs in meetings: it decides whether to search, reads the top pages and answers with citations." />
+      <CardHeader icon={<Search />} title="Ask Lumi" description="The same agent that runs in meetings: it decides whether to search, reads the top pages and answers with citations." />
       <CardBody>
         <form onSubmit={submit} className="flex gap-2">
           <Input className="flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask anything…" aria-label="Question" />
@@ -104,7 +104,7 @@ function TranslatePanel() {
 }
 
 function VoicePanel() {
-  const [text, setText] = useState("Hello! I'm your open-source meeting assistant.");
+  const [text, setText] = useState("Hi, I'm Lumi, an AI meeting assistant. I'll take notes for you.");
   const [busy, setBusy] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [tBusy, setTBusy] = useState(false);
@@ -142,7 +142,7 @@ function VoicePanel() {
 export default function PlaygroundPage() {
   return (
     <Page>
-      <PageHeader title="Playground" description="Try each part of the assistant on its own, without joining a meeting." />
+      <PageHeader title="Playground" description="Try each part of Lumi on its own, without joining a meeting." />
       <div className="grid gap-6 lg:grid-cols-2">
         <AskPanel />
         <TranslatePanel />

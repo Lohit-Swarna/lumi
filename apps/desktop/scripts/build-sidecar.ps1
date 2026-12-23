@@ -1,6 +1,6 @@
-# Build the MeetMind AI backend (services/api) into a single-file Windows executable with
+# Build the Lumi engine (services/api) into a single-file Windows executable with
 # PyInstaller and place it where Tauri expects the sidecar:
-#   apps\desktop\src-tauri\binaries\meetmind-api-<target-triple>.exe
+#   apps\desktop\src-tauri\binaries\lumi-api-<target-triple>.exe
 #
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\build-sidecar.ps1 [-Target x86_64-pc-windows-msvc] [-Python py] [-NoStt] [-WithPyAV] [-ReuseVenv]
 # See build-sidecar.sh for what the switches do.
@@ -22,7 +22,7 @@ $Build = Join-Path $Desktop ".sidecar-build"
 if (-not $Target) {
   $Target = (rustc -vV | Select-String "^host: ").ToString().Substring(6).Trim()
 }
-Write-Host "==> building meetmind-api for $Target (stt=$(-not $NoStt))"
+Write-Host "==> building lumi-api for $Target (stt=$(-not $NoStt))"
 
 New-Item -ItemType Directory -Force -Path $Build, (Join-Path $Desktop "src-tauri\binaries") | Out-Null
 
@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
 $PyiArgs = @(
   "--noconfirm", "--clean", "--onefile",
-  "--name", "meetmind-api",
+  "--name", "lumi-api",
   "--distpath", (Join-Path $Build "dist"), "--workpath", (Join-Path $Build "work"), "--specpath", $Build,
   "--additional-hooks-dir", (Join-Path $Desktop "sidecar\hooks"),
   "--collect-submodules", "uvicorn",
@@ -65,8 +65,8 @@ if (-not $NoStt) {
 & $Vpy -m PyInstaller @PyiArgs (Join-Path $Desktop "sidecar\entry.py")
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
-$Out = Join-Path $Desktop "src-tauri\binaries\meetmind-api-$Target.exe"
-Copy-Item (Join-Path $Build "dist\meetmind-api.exe") $Out -Force
+$Out = Join-Path $Desktop "src-tauri\binaries\lumi-api-$Target.exe"
+Copy-Item (Join-Path $Build "dist\lumi-api.exe") $Out -Force
 
 Write-Host "==> smoke test"
 $env:MA_DATA_DIR = Join-Path $Build "check-data"

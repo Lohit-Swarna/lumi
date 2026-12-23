@@ -1,14 +1,17 @@
 /**
- * Typed client for the MeetMind AI REST API (docs/architecture/interfaces.md).
+ * Typed client for the Lumi REST API (docs/architecture/interfaces.md).
  *
  * - Adds `Authorization: Bearer <token>` when a token is stored.
- * - On 401 it clears nothing by itself but emits `meetmind:unauthorized` so the app can show the login page.
+ * - On 401 it clears nothing by itself but emits `lumi:unauthorized` so the app can show the login page.
  * - In demo mode (VITE_DEMO=1 or `?demo=1`) every call is answered by the in-browser fixture server instead.
  */
 import type {
   Activity,
   AskResult,
   AuthStatus,
+  Detection,
+  DetectionResponse,
+  DetectionResult,
   ExportFormat,
   Health,
   Interaction,
@@ -19,6 +22,8 @@ import type {
   PublicConfig,
   SearchRecord,
   Settings,
+  SetupProfile,
+  SetupStatus,
   SettingsPatch,
   SourceAggregate,
   StartMeetingBody,
@@ -26,12 +31,35 @@ import type {
   Summary,
 } from "./types";
 
-export const TOKEN_KEY = "meetmind.token";
-export const DEMO_KEY = "meetmind.demo";
-export const UNAUTHORIZED_EVENT = "meetmind:unauthorized";
+export const TOKEN_KEY = "lumi.token";
+export const THEME_KEY = "lumi.theme";
+export const DEMO_KEY = "lumi.demo";
+export const UNAUTHORIZED_EVENT = "lumi:unauthorized";
+
+/** Keys used before the rename to Lumi; moved to the new keys once (see `migrateStorage`). */
+export const LEGACY_KEYS: Record<string, string> = { "meetmind.token": TOKEN_KEY, "meetmind.theme": THEME_KEY };
+
+/**
+ * Move values saved under the old `meetmind.*` keys to `lumi.*` (a value already saved under the new key
+ * wins). Safe to call more than once; never throws (private mode, blocked storage).
+ */
+export function migrateStorage(store: Storage | undefined = typeof localStorage === "undefined" ? undefined : localStorage): void {
+  if (!store) return;
+  try {
+    for (const [oldKey, newKey] of Object.entries(LEGACY_KEYS)) {
+      const v = store.getItem(oldKey);
+      if (v === null) continue;
+      if (store.getItem(newKey) === null) store.setItem(newKey, v);
+      store.removeItem(oldKey);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 export const getToken = (): string => {
   try {
+    migrateStorage();
     return localStorage.getItem(TOKEN_KEY) ?? "";
   } catch {
     return "";
@@ -112,7 +140,7 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
   try {
     res = await fetch(path, { method, headers, body: payload });
   } catch {
-    throw new ApiError(0, "Cannot reach the MeetMind server. Is the backend running?");
+    throw new ApiError(0, "Cannot reach the Lumi server. Is it running?");
   }
   if (!res.ok) {
     let msg = res.statusText || `HTTP ${res.status}`;
@@ -127,6 +155,8 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
   if (opts.raw) return (await res.blob()) as T;
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("content-type") ?? "";
+  // 202 Accepted (e.g. POST /api/setup/install) may come without a body.
+  if (res.status === 202 && !type.includes("json")) return undefined as T;
   // A server that serves the SPA for unknown paths answers HTML: treat that as "endpoint not available".
   if (!type.includes("json")) throw new ApiError(404, `${path} is not available on this server`);
   return (await res.json()) as T;
@@ -191,6 +221,17 @@ export const api = {
   saveSettings: (patch: SettingsPatch) => request<Settings>("PUT", "/api/settings", { body: patch }),
   models: () => request<Models>("GET", "/api/models"),
   pullModel: (name: string) => request<{ started: boolean }>("POST", "/api/models/pull", { body: { name } }),
+
+  // v2: companion (meeting detections and join permissions)
+  detections: (active = false) => request<Detection[]>("GET", `/api/companion/detections${qs({ active: active || undefined })}`),
+  respondDetection: (id: string, body: DetectionResponse) =>
+    request<DetectionResult>("POST", `/api/companion/detections/${enc(id)}/respond`, { body }),
+
+  // v2: first-run setup (model downloads are done by the app)
+  setupStatus: () => request<SetupStatus>("GET", "/api/setup/status"),
+  setupInstall: (body: { components?: string[]; profile?: SetupProfile } = {}) =>
+    request<{ started?: boolean }>("POST", "/api/setup/install", { body }),
+  setupCancel: () => request<unknown>("POST", "/api/setup/cancel"),
 
   // playground (existing assistant endpoints)
   playAsk: (question: string, force_search: boolean) =>

@@ -5,6 +5,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { LogoMark } from "./components/Logo";
 import { Toaster } from "./components/ui/toast";
 import { TooltipProvider } from "./components/ui/tooltip";
+import { CompanionProvider } from "./hooks/useCompanion";
 import { MeetingsProvider } from "./hooks/useMeetings";
 import { api, ApiError, getToken, isUnsupported, UNAUTHORIZED_EVENT } from "./lib/api";
 import LoginPage from "./pages/Login";
@@ -88,6 +89,7 @@ export default function App() {
           <LoginPage passwordLogin={auth.passwordLogin} onSignedIn={() => setAuth({ phase: "ready" })} />
         ) : (
           <MeetingsProvider enabled>
+            <CompanionProvider>
             <AppShell>
               <Suspense fallback={<PageFallback />}>
                 <Routes>
@@ -109,6 +111,7 @@ export default function App() {
                 </Routes>
               </Suspense>
             </AppShell>
+            </CompanionProvider>
           </MeetingsProvider>
         )}
         <Toaster />

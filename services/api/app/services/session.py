@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 BotFactory = Callable[[str, str, str, BotCallbacks], MeetingBot]
 
 HELP_TEXT = (
-    "Hi, I'm {name}, an AI assistant (MeetMind AI). I transcribe this meeting and can answer questions. "
+    "Hi, I'm {name}, an AI assistant. I transcribe this meeting and can answer questions. "
     "Say \"Hey {name}\" followed by your question, or type in chat:\n"
     "@{name} <question> | /search <query> | /summary | /translate <language> <text> | /help"
 )
@@ -134,7 +134,7 @@ class MeetingSession:
 
     def _make_bot(self, callbacks: BotCallbacks) -> MeetingBot:
         m = self.meeting
-        if self.mode == "extension":
+        if self.mode in ("extension", "local"):
             return ExtensionBridge(m.platform, m.url, m.bot_name, callbacks, meeting_id=self.id,
                                    idle_timeout_s=self.s.settings.extension_idle_timeout_s)
         return self._bot_factory(m.platform, m.url, m.bot_name, callbacks)
@@ -158,7 +158,8 @@ class MeetingSession:
         except asyncio.CancelledError:
             await self._shutdown_workers(workers)
             raise
-        detail = "Listening through the browser extension" if self.mode == "extension" else "Listening"
+        detail = {"extension": "Listening through the browser extension",
+                  "local": "Listening on this computer"}.get(self.mode, "Listening")
         await self._set_status("in_meeting", detail, started_at=m.started_at or datetime.now(timezone.utc))
         self.activity.record("coordinator", "start", f"{self.mode} session, policy {self.policy}, "
                                                      f"{self.segmenter.engine} VAD")
@@ -181,8 +182,9 @@ class MeetingSession:
     def _should_greet(self) -> bool:
         if not self.meeting.chat_replies or self.policy == "silent":
             return False
-        # a bot is its own visible participant; in extension mode the text would be typed as the user
-        return self.mode == "bot" or self.policy == "auto"
+        # a bot is its own visible participant; in extension mode the text would be typed as the user;
+        # a local (desktop) session cannot post into the call at all
+        return self.mode == "bot" or (self.mode == "extension" and self.policy == "auto")
 
     async def _shutdown_workers(self, workers: list[asyncio.Task]) -> None:
         await self._audio_q.put(None)

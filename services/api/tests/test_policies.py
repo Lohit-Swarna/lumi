@@ -29,7 +29,7 @@ def detail(client, mid):
 
 
 def test_suggest_policy_waits_for_approval(client, services):
-    services.stt.push("Hey Nova, what is the capital of France?")
+    services.stt.push("Hey Lumi, what is the capital of France?")
     mid, bot = start(client, response_policy="suggest")
     m = detail(client, mid)["meeting"]
     assert m["response_policy"] == "suggest" and m["mode"] == "bot" and m["participants"] == []
@@ -58,7 +58,7 @@ def test_suggest_policy_waits_for_approval(client, services):
 def test_suggest_then_dismiss(client, services):
     mid, bot = start(client, response_policy="suggest", chat_replies=False)
     assert bot.chat == []  # chat replies off: no greeting
-    client.portal.call(bot.chat_from, "Priya", "@Nova what is the capital of France?")
+    client.portal.call(bot.chat_from, "Priya", "@Lumi what is the capital of France?")
     assert poll(lambda: any(i["status"] == "suggested" for i in detail(client, mid)["interactions"]))
     iid = detail(client, mid)["interactions"][0]["id"]
     r = client.post(f"/api/meetings/{mid}/interactions/{iid}/dismiss")
@@ -73,7 +73,7 @@ def test_suggest_then_dismiss(client, services):
 
 
 def test_silent_policy_never_posts_but_answers_dashboard(client, services):
-    services.stt.push("Hey Nova, what is the capital of France?")
+    services.stt.push("Hey Lumi, what is the capital of France?")
     mid, bot = start(client, response_policy="silent")
     client.portal.call(bot.say_something)
     assert poll(lambda: len(detail(client, mid)["interactions"]) == 1)
@@ -89,8 +89,8 @@ def test_silent_policy_never_posts_but_answers_dashboard(client, services):
 
 
 def test_auto_policy_dedupes_repeated_questions(client, services):
-    services.stt.push("Hey Nova, what is the capital of France?")
-    services.stt.push("Hey Nova, what is the capital of France?")
+    services.stt.push("Hey Lumi, what is the capital of France?")
+    services.stt.push("Hey Lumi, what is the capital of France?")
     mid, bot = start(client, voice_replies=False)
     client.portal.call(bot.say_something)
     assert poll(lambda: len(detail(client, mid)["interactions"]) == 1)
@@ -111,7 +111,7 @@ def test_dashboard_broadcast_counts_as_approval_in_suggest_mode(client, services
 
 
 def test_agent_activity_is_recorded_and_streamed(client, services):
-    services.stt.push("Hey Nova, what is the capital of France?")
+    services.stt.push("Hey Lumi, what is the capital of France?")
     mid, bot = start(client)
     with client.websocket_connect(f"/api/ws?meeting={mid}") as ws:
         client.portal.call(bot.say_something)

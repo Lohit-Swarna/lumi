@@ -1,23 +1,23 @@
-import { DOCS_URL, GITHUB_URL, ISSUES_URL, LICENSE_URL, THIRD_PARTY_URL } from "../config";
+import { GITHUB_URL, ISSUES_URL } from "../config";
+import { GitHubIcon } from "./GitHubIcon";
 import { Logo } from "./Logo";
 
 const COLS: { title: string; links: { label: string; href: string; ext?: boolean }[] }[] = [
   {
-    title: "Product",
+    title: "Lumi",
     links: [
-      { label: "Features", href: "#features" },
       { label: "How it works", href: "#how-it-works" },
+      { label: "Permissions", href: "#permissions" },
+      { label: "Features", href: "#features" },
       { label: "Demo", href: "#demo" },
-      { label: "Privacy", href: "#privacy" },
-      { label: "Pricing", href: "#pricing" },
     ],
   },
   {
-    title: "Get started",
+    title: "Get it",
     links: [
-      { label: "Install", href: "#install" },
-      { label: "Desktop app", href: "#downloads" },
-      { label: "Technology", href: "#stack" },
+      { label: "Download", href: "#download" },
+      { label: "Pricing", href: "#pricing" },
+      { label: "Privacy", href: "#privacy" },
       { label: "FAQ", href: "#faq" },
     ],
   },
@@ -25,10 +25,7 @@ const COLS: { title: string; links: { label: string; href: string; ext?: boolean
     title: "Project",
     links: [
       { label: "GitHub", href: GITHUB_URL, ext: true },
-      { label: "Documentation", href: DOCS_URL, ext: true },
-      { label: "Issues", href: ISSUES_URL, ext: true },
-      { label: "License (Apache-2.0)", href: LICENSE_URL, ext: true },
-      { label: "Third-party licenses", href: THIRD_PARTY_URL, ext: true },
+      { label: "Report a problem", href: ISSUES_URL, ext: true },
     ],
   },
 ];
@@ -39,9 +36,15 @@ export function Footer() {
       <div className="page grid gap-12 py-16 md:grid-cols-[1.3fr_2fr]">
         <div>
           <Logo />
-          <p className="mt-4 max-w-xs text-[14px] leading-relaxed text-muted">
-            The open-source meeting assistant that runs on your own machine.
-          </p>
+          <p className="mt-4 max-w-xs text-[14px] leading-relaxed text-muted">Your meeting companion. Private by design.</p>
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-6 inline-flex items-center gap-2 text-[13.5px] text-muted transition-colors duration-150 hover:text-fg"
+          >
+            <GitHubIcon size={15} /> Lumi on GitHub
+          </a>
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-3">
           {COLS.map((c) => (
@@ -66,8 +69,8 @@ export function Footer() {
       </div>
       <div className="border-t border-line">
         <div className="page flex flex-col gap-2 py-6 text-[12.5px] text-faint sm:flex-row sm:items-center sm:justify-between">
-          <span>MeetMind AI. Free and open source under Apache-2.0.</span>
-          <span>Not affiliated with Google, Microsoft or Botato.</span>
+          <span>Lumi is free and open source.</span>
+          <span>Not affiliated with Google, Microsoft, Zoom or Botato.</span>
         </div>
       </div>
     </footer>

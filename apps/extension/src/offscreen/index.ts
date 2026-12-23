@@ -80,7 +80,7 @@ async function start(cfg: OffscreenStartConfig): Promise<void> {
     const err = e as DOMException;
     const message =
       err?.name === "NotAllowedError" || err?.name === "AbortError"
-        ? "Chrome did not allow capturing this tab's audio. Click the MeetMind toolbar icon in the Meet tab and press Start again."
+        ? "Chrome did not allow capturing this tab's audio. Click the Lumi toolbar icon in the Meet tab and press Start again."
         : `Audio capture failed: ${err?.message || String(e)}`;
     client.close();
     client = null;

@@ -2,7 +2,7 @@
 
 Models: see MODELS.md. Voices: see VOICES.md. Machine-readable SBOMs: `sbom/`.
 
-MeetMind AI's own code is licensed under **Apache-2.0** (see `LICENSE`). It talks to the
+Lumi's own code is licensed under **Apache-2.0** (see `LICENSE`). It talks to the
 components below as separate programs or network services, or imports them as libraries.
 This file records each license and anything that needs care when you redistribute.
 It is a summary to help you, not legal advice; check each upstream license for your use case.
@@ -58,7 +58,7 @@ It is a summary to help you, not legal advice; check each upstream license for y
   code, like espeak-ng: when you redistribute the image, offer the corresponding FFmpeg source. The
   desktop sidecar replaces PyAV with a stub by default to avoid this.
 
-## Additional services (MeetMind stack)
+## Additional services (Lumi stack)
 
 | Component | License | How it is used |
 |---|---|---|
@@ -66,6 +66,18 @@ It is a summary to help you, not legal advice; check each upstream license for y
 | pgvector | PostgreSQL License | Vector search for meeting memory |
 | Valkey 8 | BSD-3-Clause | Redis-protocol search cache (separate container). Redis 7.4+ is not OSI-licensed, so Valkey is the default |
 | Caddy 2 | Apache-2.0 | Static website server and HTTPS reverse proxy |
+
+## Bundled in the Lumi desktop app (v2)
+
+| Component | License | Notes |
+|---|---|---|
+| llama.cpp `llama-server` (release b13000) | MIT | Local language-model engine, run as a separate program; its LICENSE ships next to it |
+| Piper release binary (Linux, Windows) | MIT | Bundles **espeak-ng (GPL-3.0-or-later)** and onnxruntime (MIT) as separate libraries/programs; offer espeak-ng source when distributing installers. Not bundled on macOS yet |
+| Lumi engine sidecar (PyInstaller one-file of `services/api`) | Apache-2.0 + its dependencies | PyAV replaced by a stub by default (see below) |
+| Rust: sysinfo, tokio-tungstenite, chrono, base64, x11rb, libloading, notify-rust, tauri-plugin-notification (+ windows-*, objc2-*, zbus) | MIT / Apache-2.0 / ISC / Zlib | 531 crates checked, no GPL |
+| Fonts: Inter, JetBrains Mono | SIL OFL 1.1 | Permits bundling in software |
+
+The app downloads its models on first launch (MODELS.md, VOICES.md); none are inside the installers.
 
 ## Python libraries
 
@@ -86,6 +98,9 @@ It is a summary to help you, not legal advice; check each upstream license for y
 | Alembic (+ Mako, MarkupSafe) | MIT, MIT, BSD-3-Clause |
 | pg8000 (+ scramp, asn1crypto) | BSD-3-Clause, MIT-0, MIT | Chosen over psycopg (LGPL-3.0) |
 | redis-py | MIT |
+| icalendar (+ tzdata) | BSD-2-Clause (+ Apache-2.0) |
+| python-dateutil | Apache-2.0 / BSD-3-Clause |
+| gguf (tests only) | MIT |
 | trafilatura (+ courlan, htmldate, dateparser, regex, tzlocal) | Apache-2.0, Apache-2.0, Apache-2.0, BSD-3-Clause, Apache-2.0 AND CNRI-Python, MIT |
 | onnxruntime (Silero VAD) | MIT |
 | certifi | MPL-2.0 (file-level copyleft; unmodified) |

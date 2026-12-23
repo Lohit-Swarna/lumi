@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# MeetMind AI API image: FastAPI backend, meeting bots (Chromium) and the web dashboard.
+# Lumi API image: FastAPI backend, meeting bots (Chromium) and the web dashboard.
 # Build from the repository root:  docker build -f infrastructure/docker/api.Dockerfile -t meetmind-api .
 #
 # Behind a TLS-intercepting proxy, pass its CA:  --secret id=extra_ca,src=/path/ca.pem

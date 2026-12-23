@@ -1,0 +1,34 @@
+{
+  "pages": [
+    {
+      "id": 22989,
+      "key": "Paris",
+      "title": "Paris",
+      "excerpt": "<span class=\"searchmatch\">Paris</span> is the <span class=\"searchmatch\">capital</span> and largest city of <span class=\"searchmatch\">France</span>. With an estimated population of 2,048,472 inhabitants",
+      "matched_title": null,
+      "anchor": null,
+      "description": "Capital and largest city of France",
+      "thumbnail": {"mimetype": "image/jpeg", "width": 60, "height": 40, "duration": null, "url": "//upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Paris.jpg/60px-Paris.jpg"}
+    },
+    {
+      "id": 5843419,
+      "key": "France",
+      "title": "France",
+      "excerpt": "<span class=\"searchmatch\">France</span>, officially the French Republic, is a country located primarily in Western Europe. Its <span class=\"searchmatch\">capital</span> is Paris",
+      "matched_title": null,
+      "anchor": null,
+      "description": "Country in Western Europe",
+      "thumbnail": null
+    },
+    {
+      "id": 1234,
+      "key": "List_of_capitals_of_France",
+      "title": "List of capitals of France",
+      "excerpt": "This is a chronological list of <span class=\"searchmatch\">capitals</span> of <span class=\"searchmatch\">France</span> &amp; its predecessors",
+      "matched_title": null,
+      "anchor": null,
+      "description": null,
+      "thumbnail": null
+    }
+  ]
+}

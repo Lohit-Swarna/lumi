@@ -99,7 +99,7 @@ export function Options() {
         const pattern = originPattern(backendUrl)!;
         const granted = await chrome.permissions.request({ origins: [pattern] });
         if (!granted) {
-          setSaveError(`MeetMind needs permission to reach ${new URL(backendUrl).host}. Nothing was saved.`);
+          setSaveError(`Lumi needs permission to reach ${new URL(backendUrl).host}. Nothing was saved.`);
           return;
         }
       }
@@ -137,13 +137,13 @@ export function Options() {
           <div className="flex items-center gap-3">
             <Logo size={30} />
             <div>
-              <h1 className="text-[17px] font-semibold tracking-[-0.015em]">MeetMind AI settings</h1>
+              <h1 className="text-[17px] font-semibold tracking-[-0.015em]">Lumi settings</h1>
               <p className="text-[12.5px] text-muted">Chrome extension for Google Meet. Everything runs against your own backend.</p>
             </div>
           </div>
         </header>
 
-        <Section icon={<Plug {...ICON} />} title="Connection" description="Your self-hosted MeetMind backend. The token stays in this browser profile and is never synced.">
+        <Section icon={<Plug {...ICON} />} title="Connection" description="Your Lumi backend (the desktop app or your own server). The token stays in this browser profile and is never synced.">
           <Field label="Backend URL" hint="Default http://localhost:8000. A non-local address asks Chrome for permission to reach it.">
             <input className={inputCls} value={draft.backendUrl} onChange={(e) => set("backendUrl", e.target.value)} spellCheck={false} placeholder="http://localhost:8000" />
           </Field>
@@ -294,8 +294,8 @@ export function Options() {
         <Section icon={<Shield {...ICON} />} title="Privacy">
           <ul className="space-y-1.5 text-[12.5px] leading-[1.55] text-muted">
             <li>Audio and chat go only to the backend URL above. No analytics, no third-party requests.</li>
-            <li>Capture starts only when you press Start and confirm that participants were told.</li>
-            <li>MeetMind runs inside your own Meet tab. It is not a meeting participant.</li>
+            <li>Capture starts only after you confirm that participants were told (Start, or Join when Lumi asks). With “join” settings it starts by itself only in a meeting you already confirmed in this browser session.</li>
+            <li>Lumi runs inside your own Meet tab. It is not a meeting participant.</li>
             <li>Follow your organisation's rules and local law on recording and transcription.</li>
           </ul>
         </Section>

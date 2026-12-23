@@ -3,8 +3,10 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>MeetMind AI uses the microphone to transcribe your meetings locally on this computer.</string>
-  <key>LSUIElement</key>
-  <false/>
+  <string>Lumi listens to your meetings through the microphone, on this computer, after you say it can join.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Lumi can listen to what you hear in a meeting (system audio), on this computer, after you say it can join.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Lumi reads the titles of meeting windows to notice when a call starts. Nothing is recorded or uploaded.</string>
 </dict>
 </plist>

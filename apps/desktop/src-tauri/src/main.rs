@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    meetmind_desktop_lib::run()
+    lumi_desktop_lib::run()
 }

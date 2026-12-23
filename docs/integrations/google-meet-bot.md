@@ -6,7 +6,7 @@
 A dedicated Chromium (Playwright) opens the meeting link, enters the bot's name, presses *Ask to join*
 and **waits for the host to admit it**. In the call it receives other participants' audio through an
 injected WebRTC tap, transcribes it, answers when addressed, posts in chat and speaks through a
-synthetic microphone. Its camera shows "Nova (AI assistant)" and it posts a greeting that says it is an
+synthetic microphone. Its camera shows "Lumi (AI assistant)" and it posts a greeting that says it is an
 AI assistant. Code: `services/api/app/meetings/google_meet.py`, `browser.py`, `js/inject.js`.
 
 ## What it never does

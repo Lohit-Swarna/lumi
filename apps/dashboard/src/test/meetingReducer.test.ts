@@ -3,7 +3,7 @@ import { ACTIVITY_CAP, initialLiveState, liveMeetingReducer, participantsOf, pen
 import type { Activity, Interaction, LiveEvent, Meeting, MeetingDetail, Segment } from "../lib/types";
 
 const meeting: Meeting = {
-  id: "m1", title: "Sync", url: "", platform: "google_meet", mode: "bot", bot_name: "Nova", status: "in_meeting", status_detail: "",
+  id: "m1", title: "Sync", url: "", platform: "google_meet", mode: "bot", bot_name: "Lumi", status: "in_meeting", status_detail: "",
   language: "", translate_to: "", voice_replies: true, chat_replies: true, post_translations: false, participants: ["Priya", "Sam"],
   created_at: "2026-01-01T10:00:00Z", started_at: "2026-01-01T10:00:00Z", ended_at: null, summary: null,
 };
@@ -24,11 +24,11 @@ const ev = (s: LiveMeetingState, event: LiveEvent) => liveMeetingReducer(s, { ty
 
 describe("liveMeetingReducer", () => {
   it("appends new segments and replaces segment_update in place", () => {
-    let s = ev(loaded(), { type: "segment", meeting_id: "m1", data: seg(3, 9, "Hey Nova") });
+    let s = ev(loaded(), { type: "segment", meeting_id: "m1", data: seg(3, 9, "Hey Lumi") });
     expect(s.detail!.segments.map((x) => x.id)).toEqual([1, 2, 3]);
-    s = ev(s, { type: "segment_update", meeting_id: "m1", data: seg(3, 9, "Hey Nova, what is HNSW?") });
+    s = ev(s, { type: "segment_update", meeting_id: "m1", data: seg(3, 9, "Hey Lumi, what is HNSW?") });
     expect(s.detail!.segments).toHaveLength(3);
-    expect(s.detail!.segments[2].text).toBe("Hey Nova, what is HNSW?");
+    expect(s.detail!.segments[2].text).toBe("Hey Lumi, what is HNSW?");
   });
 
   it("keeps segments in time order when one arrives late", () => {

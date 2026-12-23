@@ -57,7 +57,7 @@ describe("backend client", () => {
     expect(body).toEqual({
       meeting_url: "https://meet.google.com/abc-defg-hij",
       title: "Sync",
-      bot_name: "Nova",
+      bot_name: "Lumi",
       response_policy: "suggest",
       voice_replies: false,
       chat_replies: true,

@@ -69,11 +69,11 @@ def test_end_to_end_speech_suggestion_approve(client, services, speech):
     engine = "silero" if silero_available() else "energy"
     client.put("/api/settings", json={"audio": {"vad_engine": engine}})
     services.stt.push("Good morning everyone, let's get started.")
-    services.stt.push("Hey Nova, what is the capital of France?")
+    services.stt.push("Hey Lumi, what is the capital of France?")
     m = start(client, title="Weekly sync")
     mid = m["id"]
     audio = np.concatenate([quiet(0.6), speech("Good morning everyone, let's get started."), quiet(1.2),
-                            speech("Hey Nova, what is the capital of France?"), quiet(1.5)])
+                            speech("Hey Lumi, what is the capital of France?"), quiet(1.5)])
     with client.websocket_connect(f"/api/extension/sessions/{mid}/stream") as ws:
         first = ws.receive_json()
         assert first["type"] == "status" and first["data"]["mode"] == "extension"
@@ -86,7 +86,7 @@ def test_end_to_end_speech_suggestion_approve(client, services, speech):
         sugg = [e for e in seen if e["type"] == "suggestion"][0]["data"]
         segs = [e["data"] for e in seen if e["type"] == "segment" and e["data"]["source"] == "audio"]
         assert [s["text"] for s in segs] == ["Good morning everyone, let's get started.",
-                                            "Hey Nova, what is the capital of France?"]
+                                            "Hey Lumi, what is the capital of France?"]
         assert segs[0]["offset_s"] < segs[1]["offset_s"] and segs[1]["duration_s"] > 1.0
         assert any(e["type"] == "activity" and e["data"]["agent"] == "listening" and engine in e["data"]["detail"]
                    for e in seen)
@@ -107,7 +107,7 @@ def test_end_to_end_speech_suggestion_approve(client, services, speech):
         # the extension types the answer; reading it back from the chat panel must not loop
         ws.send_json({"type": "chat_sent", "text": chat_text})
         ws.send_json({"type": "chat", "sender": "You", "text": chat_text})
-        ws.send_json({"type": "chat", "sender": "Priya", "text": "@Nova who created the Python language?"})
+        ws.send_json({"type": "chat", "sender": "Priya", "text": "@Lumi who created the Python language?"})
         sugg2, _ = until(ws, lambda e: e["type"] == "suggestion")
         assert sugg2["data"]["channel"] == "chat" and sugg2["data"]["asked_by"] == "Priya"
         ws.send_json({"type": "dismiss", "interaction_id": sugg2["data"]["id"]})
@@ -164,7 +164,7 @@ def test_auto_policy_reconnect_and_backlog(client, services):
 def test_silent_extension_session_never_commands(client, services):
     m = start(client, response_policy="silent")
     with client.websocket_connect(f"/api/extension/sessions/{m['id']}/stream") as ws:
-        ws.send_json({"type": "chat", "sender": "Sam", "text": "@Nova what is the capital of France?"})
+        ws.send_json({"type": "chat", "sender": "Sam", "text": "@Lumi what is the capital of France?"})
         ev, seen = until(ws, lambda e: e["type"] == "interaction")
         assert ev["data"]["status"] == "answered"
         ws.send_json({"type": "stop"})
@@ -220,7 +220,7 @@ async def test_bridge_idle_timeout_and_echo_filter():
     cb = BotCallbacks(on_audio=lambda a: got.append(a.size), on_chat=lambda s, t: got.append(t),
                       on_status=lambda s, d: None)
     now = [0.0]
-    bridge = ExtensionBridge("google_meet", MEET, "Nova", cb, idle_timeout_s=0.2, clock=lambda: now[0])
+    bridge = ExtensionBridge("google_meet", MEET, "Lumi", cb, idle_timeout_s=0.2, clock=lambda: now[0])
     await bridge.start()
     bridge.feed_pcm(b"\x01\x00" * 160 + b"\x01")  # odd byte dropped
     assert got == [160]

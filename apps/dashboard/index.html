@@ -5,12 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>MeetMind AI</title>
+    <title>Lumi</title>
+    <meta name="description" content="Lumi, your meeting companion. Private by design." />
     <script>
       // Apply the saved theme before first paint to avoid a flash.
       (function () {
         try {
-          var t = localStorage.getItem("meetmind.theme") || "system";
+          // "meetmind.theme" is the key used before the rename to Lumi (migrated by the app on load).
+          var t = localStorage.getItem("lumi.theme") || localStorage.getItem("meetmind.theme") || "system";
           var light = t === "light" || (t === "system" && window.matchMedia("(prefers-color-scheme: light)").matches);
           if (light) document.documentElement.classList.add("light");
         } catch (e) {}

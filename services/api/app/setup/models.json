@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "hf_base": "https://huggingface.co",
+  "notes": "Sizes marked size_exact=false are approximate (the download is checked against the server's Content-Length instead). sha256=null means the hash is recorded on first download (lock.json in the models folder) and checked on every later download.",
+  "profiles": {
+    "standard": {"llm": "qwen3-4b", "whisper": "small", "description": "Best quality; for computers with 12 GB of memory or more"},
+    "light": {"llm": "qwen3-1.7b", "whisper": "base", "description": "Faster and smaller; for computers with 8 GB of memory"}
+  },
+  "components": {
+    "llm": {
+      "name": "Language model",
+      "description": "Understands questions and writes answers, notes and summaries",
+      "variants": {
+        "qwen3-4b": {
+          "technical_name": "Qwen3 4B, Q4_K_M quantisation (GGUF)",
+          "license": "Apache-2.0",
+          "homepage": "https://huggingface.co/Qwen/Qwen3-4B-GGUF",
+          "dir": "llm",
+          "files": [
+            {"name": "Qwen3-4B-Q4_K_M.gguf", "repo": "Qwen/Qwen3-4B-GGUF", "revision": "main",
+             "path": "Qwen3-4B-Q4_K_M.gguf", "size": 2500000000, "size_exact": false, "sha256": null}
+          ]
+        },
+        "qwen3-1.7b": {
+          "technical_name": "Qwen3 1.7B, Q8_0 quantisation (GGUF)",
+          "license": "Apache-2.0",
+          "homepage": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF",
+          "note": "The official Qwen repository publishes the 1.7B model as Q8_0; a Q4_K_M file (about 1.1 GB) is only available from third-party conversions.",
+          "dir": "llm",
+          "files": [
+            {"name": "Qwen3-1.7B-Q8_0.gguf", "repo": "Qwen/Qwen3-1.7B-GGUF", "revision": "main",
+             "path": "Qwen3-1.7B-Q8_0.gguf", "size": 1830000000, "size_exact": false, "sha256": null}
+          ]
+        }
+      }
+    },
+    "embedding": {
+      "name": "Meeting memory",
+      "description": "Lets Lumi find what was said earlier in a meeting",
+      "variants": {
+        "nomic-embed-text-v1.5": {
+          "technical_name": "nomic-embed-text v1.5, Q8_0 (GGUF)",
+          "license": "Apache-2.0",
+          "homepage": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF",
+          "dir": "embedding",
+          "files": [
+            {"name": "nomic-embed-text-v1.5.Q8_0.gguf", "repo": "nomic-ai/nomic-embed-text-v1.5-GGUF", "revision": "main",
+             "path": "nomic-embed-text-v1.5.Q8_0.gguf", "size": 146000000, "size_exact": false, "sha256": null}
+          ]
+        }
+      }
+    },
+    "whisper": {
+      "name": "Speech recognition",
+      "description": "Turns what people say into text",
+      "variants": {
+        "small": {
+          "technical_name": "Whisper small (faster-whisper / CTranslate2, int8)",
+          "license": "MIT",
+          "homepage": "https://huggingface.co/Systran/faster-whisper-small",
+          "dir": "whisper/small",
+          "files": [
+            {"name": "model.bin", "repo": "Systran/faster-whisper-small", "revision": "main", "path": "model.bin",
+             "size": 484000000, "size_exact": false, "sha256": null},
+            {"name": "config.json", "repo": "Systran/faster-whisper-small", "revision": "main", "path": "config.json",
+             "size": 2400, "size_exact": false, "sha256": null},
+            {"name": "tokenizer.json", "repo": "Systran/faster-whisper-small", "revision": "main", "path": "tokenizer.json",
+             "size": 2200000, "size_exact": false, "sha256": null},
+            {"name": "vocabulary.txt", "repo": "Systran/faster-whisper-small", "revision": "main", "path": "vocabulary.txt",
+             "size": 460000, "size_exact": false, "sha256": null}
+          ]
+        },
+        "base": {
+          "technical_name": "Whisper base (faster-whisper / CTranslate2, int8)",
+          "license": "MIT",
+          "homepage": "https://huggingface.co/Systran/faster-whisper-base",
+          "dir": "whisper/base",
+          "files": [
+            {"name": "model.bin", "repo": "Systran/faster-whisper-base", "revision": "main", "path": "model.bin",
+             "size": 145000000, "size_exact": false, "sha256": null},
+            {"name": "config.json", "repo": "Systran/faster-whisper-base", "revision": "main", "path": "config.json",
+             "size": 2400, "size_exact": false, "sha256": null},
+            {"name": "tokenizer.json", "repo": "Systran/faster-whisper-base", "revision": "main", "path": "tokenizer.json",
+             "size": 2200000, "size_exact": false, "sha256": null},
+            {"name": "vocabulary.txt", "repo": "Systran/faster-whisper-base", "revision": "main", "path": "vocabulary.txt",
+             "size": 460000, "size_exact": false, "sha256": null}
+          ]
+        }
+      }
+    },
+    "voice": {
+      "name": "Voice",
+      "description": "Lets Lumi speak its answers",
+      "variants": {
+        "en_US-ljspeech-medium": {
+          "technical_name": "Piper voice en_US-ljspeech-medium",
+          "license": "MIT (piper-voices); LJ Speech dataset: public domain",
+          "homepage": "https://huggingface.co/rhasspy/piper-voices",
+          "dir": "voice",
+          "files": [
+            {"name": "en_US-ljspeech-medium.onnx", "repo": "rhasspy/piper-voices", "revision": "v1.0.0",
+             "path": "en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx", "size": 63200000, "size_exact": false, "sha256": null},
+            {"name": "en_US-ljspeech-medium.onnx.json", "repo": "rhasspy/piper-voices", "revision": "v1.0.0",
+             "path": "en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json", "size": 5000, "size_exact": false, "sha256": null},
+            {"name": "MODEL_CARD", "repo": "rhasspy/piper-voices", "revision": "v1.0.0",
+             "path": "en/en_US/ljspeech/medium/MODEL_CARD", "size": 300, "size_exact": false, "sha256": null}
+          ]
+        }
+      }
+    },
+    "vad": {
+      "name": "Speech detection",
+      "description": "Notices when someone is speaking",
+      "bundled": true,
+      "technical_name": "Silero VAD v6 (bundled with faster-whisper)",
+      "license": "MIT"
+    },
+    "runtime": {
+      "name": "AI engine",
+      "description": "Runs the language model on this computer",
+      "bundled": true,
+      "technical_name": "llama.cpp llama-server",
+      "license": "MIT"
+    }
+  }
+}

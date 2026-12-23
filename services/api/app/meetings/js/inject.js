@@ -1,5 +1,5 @@
 /*
- * MeetMind AI - in-page bridge, injected before any meeting page script runs.
+ * Lumi - in-page bridge, injected before any meeting page script runs.
  *
  *  - Gives the meeting a synthetic microphone (and an avatar camera) that the assistant speaks into.
  *  - Taps the audio of remote participants from RTCPeerConnection and streams 16 kHz PCM to the
@@ -86,7 +86,7 @@
       g.fillStyle = "#fff"; g.font = "bold 64px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
       g.fillText(BOT_NAME.slice(0, 1).toUpperCase(), 320, 164);
       g.font = "600 26px sans-serif"; g.fillText(BOT_NAME + " (AI assistant)", 320, 284);
-      g.font = "500 16px sans-serif"; g.fillStyle = "rgba(255,255,255,0.75)"; g.fillText("MeetMind AI", 320, 318);
+      g.font = "500 16px sans-serif"; g.fillStyle = "rgba(255,255,255,0.75)"; g.fillText("Lumi", 320, 318);
     }
     draw();
     setInterval(draw, 200);
@@ -116,9 +116,9 @@
       ? navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices) : null;
     navigator.mediaDevices.enumerateDevices = async () => {
       const fake = [
-        { deviceId: "meetmind-mic", groupId: "meetmind", kind: "audioinput", label: "MeetMind AI Virtual Microphone" },
-        { deviceId: "meetmind-cam", groupId: "meetmind", kind: "videoinput", label: "MeetMind AI Avatar Camera" },
-        { deviceId: "meetmind-out", groupId: "meetmind", kind: "audiooutput", label: "MeetMind AI Virtual Speaker" },
+        { deviceId: "meetmind-mic", groupId: "meetmind", kind: "audioinput", label: "Lumi Virtual Microphone" },
+        { deviceId: "meetmind-cam", groupId: "meetmind", kind: "videoinput", label: "Lumi Avatar Camera" },
+        { deviceId: "meetmind-out", groupId: "meetmind", kind: "audiooutput", label: "Lumi Virtual Speaker" },
       ].map((d) => ({ ...d, toJSON() { return d; } }));
       return fake;
     };

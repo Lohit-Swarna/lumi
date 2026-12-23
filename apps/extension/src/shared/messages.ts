@@ -22,6 +22,9 @@ export type ToWorker =
   | { target: "sw"; kind: "session/approve"; interactionId: number; chat: boolean; voice: boolean }
   | { target: "sw"; kind: "session/dismiss"; interactionId: number }
   | { target: "sw"; kind: "session/reset" }
+  // Lumi's "Can I join in?" prompt (shown in the popup / side panel when the desktop app did not answer)
+  | { target: "sw"; kind: "prompt/answer"; tabId: number; action: "join" | "decline"; consent: boolean }
+  | { target: "sw"; kind: "prompt/refresh"; tabId: number }
   | { target: "sw"; kind: "settings/changed" }
   // from the offscreen document
   | { target: "sw"; kind: "offscreen/event"; event: ServerEvent }

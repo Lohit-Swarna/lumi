@@ -1,6 +1,6 @@
 // Content script for https://meet.google.com/* (isolated world).
 // - Detects when the user is in a call and reports it (title, participants) to the service worker.
-// - While a MeetMind session runs in this tab: shows the recording pill, forwards chat messages written
+// - While a Lumi session runs in this tab: shows the recording pill, forwards chat messages written
 //   by others, and types assistant replies into the chat ONLY when the backend sends `send_chat`
 //   (policy "auto" or after the user approved a suggestion).
 // - Relays "speak into the call" audio to the MAIN-world microphone hook when that experimental option

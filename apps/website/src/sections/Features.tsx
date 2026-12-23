@@ -1,18 +1,5 @@
-import {
-  Activity,
-  AudioLines,
-  BookOpenText,
-  Brain,
-  Languages,
-  ListChecks,
-  MessagesSquare,
-  type LucideIcon,
-  Radio,
-  Search,
-  ShieldCheck,
-} from "lucide-react";
+import { Brain, Globe, Languages, ListChecks, MessagesSquare, MonitorSmartphone, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Badge } from "../components/ui/Badge";
 import { Reveal } from "../components/ui/Reveal";
 import { Section, SectionHeader } from "../components/ui/Section";
 import { cn } from "../lib/cn";
@@ -21,154 +8,125 @@ interface Feature {
   icon: LucideIcon;
   title: string;
   body: ReactNode;
-  tag?: string;
-  wide?: ReactNode;
+  visual?: ReactNode;
 }
 
 function SourcesVisual() {
   const rows = [
-    { n: 1, t: "Status of Python versions", d: "devguide.python.org", s: 0.89 },
-    { n: 2, t: "Download Python", d: "python.org", s: 0.84 },
-    { n: 3, t: "PEP 790: Python 3.15 Release Schedule", d: "peps.python.org", s: 0.77 },
+    { n: 1, t: "Time zone in Tokyo, Japan", d: "timeanddate.com" },
+    { n: 2, t: "Daylight saving time in Berlin", d: "timeanddate.com" },
   ];
   return (
-    <ol className="mt-6 space-y-1.5" aria-label="Example of ranked sources">
-      {rows.map((r) => (
-        <li key={r.n} className="flex items-center gap-3 rounded-sm border border-line bg-surface-2 px-3 py-2 text-[12.5px]">
-          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-violet-soft font-mono text-[10.5px] text-violet">
-            {r.n}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-fg">{r.t}</span>
-          <span className="hidden shrink-0 text-faint sm:inline">{r.d}</span>
-          <span className="hidden h-1 w-14 shrink-0 overflow-hidden rounded-full bg-surface-3 sm:block" aria-hidden>
-            <span className="block h-full rounded-full bg-blue" style={{ width: `${r.s * 100}%` }} />
-          </span>
-        </li>
-      ))}
-    </ol>
+    <div className="mt-6 rounded-md border border-line bg-surface-1 p-4">
+      <p className="text-[13px] leading-relaxed text-fg">
+        9 am in Berlin is 5 pm in Tokyo
+        <Cite n={1} />. From the end of March it's 4 pm, when Berlin moves its clocks forward
+        <Cite n={2} />.
+      </p>
+      <ol className="mt-3 space-y-1.5 border-t border-line pt-3" aria-label="Example sources">
+        {rows.map((r) => (
+          <li key={r.n} className="flex items-center gap-2.5 text-[12px]">
+            <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-line font-mono text-[10px] text-muted">
+              {r.n}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-fg">{r.t}</span>
+            <span className="hidden shrink-0 text-faint sm:inline">{r.d}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
-function PolicyVisual() {
-  const opts = [
-    { k: "Auto", d: "answers in the call" },
-    { k: "Suggest", d: "you approve first" },
-    { k: "Silent", d: "notes only" },
+function Cite({ n }: { n: number }) {
+  return (
+    <span className="ml-0.5 inline-flex h-4 min-w-4 -translate-y-px items-center justify-center rounded-[4px] bg-violet-soft px-1 align-middle font-mono text-[10px] text-violet">
+      {n}
+    </span>
+  );
+}
+
+function TranslateVisual() {
+  const lines = [
+    { who: "Lena", text: "Can we move the launch to Thursday?", es: "¿Podemos mover el lanzamiento al jueves?" },
+    { who: "Sam", text: "Yes, if the email is ready by Wednesday.", es: "Sí, si el correo está listo el miércoles." },
   ];
   return (
-    <div className="mt-6 grid grid-cols-3 gap-1 rounded-md border border-line bg-surface-2 p-1" aria-label="The three response policies">
-      {opts.map((o, i) => (
-        <div
-          key={o.k}
-          className={cn(
-            "rounded-sm px-2 py-2.5 text-center",
-            i === 1 ? "border border-line-strong bg-surface-1 shadow-[var(--mm-shadow)]" : "border border-transparent",
-          )}
-        >
-          <div className={cn("text-[13px] font-medium", i === 1 ? "text-fg" : "text-muted")}>{o.k}</div>
-          <div className="mt-0.5 text-[11.5px] text-faint">{o.d}</div>
-        </div>
+    <ul className="mt-6 space-y-3 rounded-md border border-line bg-surface-1 p-4">
+      {lines.map((l) => (
+        <li key={l.who} className="text-[13px]">
+          <span className="mr-2 font-medium text-fg">{l.who}</span>
+          <span className="text-muted">{l.text}</span>
+          <p lang="es" className="mt-1 border-l border-blue/50 pl-2.5 text-[12.5px] text-fg">
+            {l.es}
+          </p>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
 const FEATURES: Feature[] = [
   {
-    icon: Search,
-    title: "Private web research, with sources",
-    body: "When a question needs current facts, Nova searches through your own SearXNG instance, reads the top pages and answers with numbered citations you can open.",
-    wide: <SourcesVisual />,
-  },
-  {
-    icon: ShieldCheck,
-    title: "Response policies",
-    body: "Decide how forward the assistant is: answer on its own, suggest answers for your approval, or never interrupt and only take notes.",
-    wide: <PolicyVisual />,
-  },
-  {
-    icon: Radio,
-    title: "Joins meetings",
-    body: "Google Meet first. Use the Chrome extension in your own tab, or let Nova ask to join as a participant.",
-    tag: "Teams: experimental",
-  },
-  {
-    icon: AudioLines,
-    title: "Live transcription",
-    body: "faster-whisper transcribes the call as it happens, in 99 languages with automatic detection.",
-  },
-  {
-    icon: MessagesSquare,
-    title: "Answers when addressed",
-    body: "\u201cHey Nova\u201d or \u201cNova, \u2026\u201d starts a question. Passing mentions of the name are ignored.",
-  },
-  {
-    icon: BookOpenText,
-    title: "Speaks and chats",
-    body: "A short spoken reply through Piper, and the full answer with links in the meeting chat.",
+    icon: Globe,
+    title: "Looks things up, and shows where",
+    body: (
+      <>
+        Say <span className="text-fg">&ldquo;Hey Lumi&rdquo;</span> and ask. When the answer needs the web, Lumi searches,
+        reads the pages and answers with numbered sources you can open.
+      </>
+    ),
+    visual: <SourcesVisual />,
   },
   {
     icon: Languages,
-    title: "Translation",
-    body: "Translate every line live, or on request: \u201cNova, translate that into Hindi.\u201d",
+    title: "Live translation",
+    body: "Follow a call in another language as it happens, line by line, or ask Lumi to translate what someone just said.",
+    visual: <TranslateVisual />,
+  },
+  {
+    icon: MessagesSquare,
+    title: "Answers when you call it",
+    body: "\u201cHey Lumi\u201d starts a question. Otherwise it stays out of the way, even when someone just mentions its name.",
   },
   {
     icon: ListChecks,
-    title: "Transcripts and minutes",
-    body: "Summary, decisions, action items with owners. Export to Markdown, text, SRT or JSON.",
+    title: "Notes that write themselves",
+    body: "A summary, the decisions and the action items with owners, ready the moment the meeting ends.",
   },
   {
     icon: Brain,
-    title: "Meeting memory",
-    body: "Rolling notes keep long calls in context. Ask what was decided, during or after the meeting.",
+    title: "Remembers what was said",
+    body: "\u201cHey Lumi, what did we decide about the venue?\u201d Ask during the call or days later.",
   },
   {
-    icon: Activity,
-    title: "Agent activity you can inspect",
-    body: "Every step, from transcription to search to voice, is logged with timings in the dashboard.",
+    icon: MonitorSmartphone,
+    title: "Works with the apps you use",
+    body: "Google Meet, Microsoft Teams and Zoom, on your own computer. Lumi can join Meet and Teams as a visible participant; on your computer it listens to any meeting app.",
   },
 ];
 
 function FeatureCard({ f, className }: { f: Feature; className?: string }) {
   const Icon = f.icon;
   return (
-    <div
-      className={cn(
-        "group relative flex h-full bg-bg p-5 transition-colors duration-200 hover:bg-surface-1 sm:flex-col sm:p-7",
-        f.wide ? "flex-col" : "gap-4",
-        className,
-      )}
-    >
-      <div className={cn("flex items-center justify-between gap-3", !f.wide && "shrink-0 self-start sm:shrink sm:self-auto")}>
-        <span className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-line bg-surface-1 text-violet transition-colors duration-200 group-hover:border-line-strong">
-          <Icon size={16} strokeWidth={1.75} />
-        </span>
-        {f.tag && (
-          <span className="hidden sm:block">
-            <Badge tone="warn">{f.tag}</Badge>
-          </span>
-        )}
-      </div>
-      <div className="min-w-0">
-        <h3 className={cn("text-[15.5px] font-semibold tracking-[-0.015em] text-fg sm:mt-5", f.wide ? "mt-5" : "mt-1")}>
-          {f.title}
-        </h3>
-        <p className="mt-2 text-[14px] leading-relaxed text-muted text-pretty">{f.body}</p>
-        {f.tag && <Badge tone="warn" className="mt-3 sm:hidden">{f.tag}</Badge>}
-        {f.wide}
-      </div>
+    <div className={cn("group flex h-full flex-col bg-bg p-6 transition-colors duration-200 hover:bg-surface-1/60 sm:p-7", className)}>
+      <span className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-line bg-surface-1 text-violet transition-colors duration-200 group-hover:border-line-strong">
+        <Icon size={16} strokeWidth={1.75} />
+      </span>
+      <h3 className="mt-5 text-[16px] font-semibold tracking-[-0.015em] text-fg">{f.title}</h3>
+      <p className="mt-2 text-[14px] leading-relaxed text-muted text-pretty">{f.body}</p>
+      {f.visual}
     </div>
   );
 }
 
 export function Features() {
-  const wide = FEATURES.filter((f) => f.wide);
-  const rest = FEATURES.filter((f) => !f.wide);
+  const wide = FEATURES.filter((f) => f.visual);
+  const rest = FEATURES.filter((f) => !f.visual);
   return (
-    <Section id="features">
-      <SectionHeader id="features" eyebrow="Features" title="Everything a good note-taker does. And it can look things up.">
-        One assistant that listens, answers with evidence and writes the minutes, built from open components you can
-        read, run and replace.
+    <Section id="features" className="border-t border-line">
+      <SectionHeader id="features" eyebrow="What Lumi does" title="A colleague who never misses a word.">
+        Lumi listens, looks things up when you ask, translates and keeps the notes, so you can stay in the conversation.
       </SectionHeader>
       <Reveal className="mt-14 overflow-hidden rounded-lg border border-line">
         <div className="grid gap-px bg-line md:grid-cols-2">

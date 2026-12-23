@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Alternative MeetMind API image on Ubuntu 24.04, for networks that reach the Ubuntu archive but not
+# Alternative Lumi API image on Ubuntu 24.04, for networks that reach the Ubuntu archive but not
 # Debian's mirrors. Chromium comes from Playwright (BROWSER=playwright) because Ubuntu ships Chromium
 # only as a snap; BROWSER=none builds an image without meeting bots (extension mode and the dashboard
 # still work; set MA_BROWSER_EXECUTABLE to use a mounted browser).

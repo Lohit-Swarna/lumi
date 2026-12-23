@@ -1,4 +1,45 @@
-# MeetMind AI: project status
+# Lumi (formerly MeetMind AI): project status
+
+_Last updated: 2026-12-23 (v2: one-download desktop companion)._
+
+## v2 summary
+Lumi is now a desktop app that installs like any other: one download, no Docker, Python or scripts. The app
+runs its own engine and language-model runtime, downloads its models on first launch with a progress
+screen, sits on the screen edge as an animated orb, detects meetings (Zoom, Teams, Webex, Slack, Meet in a
+browser, calendar) and asks "Hey, can I join in?" according to five permission levels plus per-app rules
+and pause. It joins by listening on this computer (any app) or as a visible participant (Meet/Teams).
+The website no longer mentions any technology.
+
+### v2 test results (latest run)
+| Suite | Result |
+|---|---|
+| Engine (`services/api`): companion policy, detections, calendar ICS, setup downloads (resume, checksum, cancel), llama.cpp runtime supervisor, built-in search fixtures, plus all earlier tests | **255 passed, 5 skipped** (+1 real llama.cpp test passing when its env is set) |
+| Real llama.cpp `llama-server` (b13000) with a tiny generated model: chat, JSON, streaming, embeddings, shutdown | **passed** |
+| Desktop Rust (detection logic, capture, sidecar env, settings) / UI (vitest) | **85 / 22 passed**, clippy clean, Windows target `cargo check` passes |
+| Desktop real Linux tests: Meet window + Zoom process detection; system-audio + mic capture of real speech through PulseAudio | **2/2 passed** |
+| Packaged Linux .deb (installed) and AppImage run under Xvfb: onboarding, download progress, detection -> "Can I join in?" bubble -> Join -> 50 s audio streamed, pause, tray | **passed (mock engine / real engine without models)** |
+| Website (incl. "no technology words" test over rendered text, sources, HTML) / dashboard / extension unit / extension e2e | **27 / 52 / 62 / 28 steps** |
+| Cross-component against the real engine: companion permissions + join + local listening (`tests/integration/companion-flow.mjs`), extension protocol, 11 dashboard pages | **all PASS** |
+
+### v2 not verified (environment limits)
+- macOS and Windows builds, installers, signing, notarization; macOS mic/screen permissions; Windows
+  microphone attribution and WASAPI loopback; macOS captures the microphone only (no system audio yet) and
+  has no bundled voice yet.
+- Real model downloads (Hugging Face blocked here; model sizes approximate, hashes pinned on first download).
+- Live web search through the built-in sources (DuckDuckGo/Wikipedia blocked here; fixture-tested).
+- Real Zoom/Teams/Webex/Slack clients, real Google Meet, a real Chrome loading the extension.
+
+### v2 next tasks
+1. Push the repository to GitHub and run `desktop-release.yml` to produce macOS and Windows installers;
+   test them on real machines (checklist in `docs/integrations/desktop.md`).
+2. macOS system-audio capture (ScreenCaptureKit / Core Audio taps) and a bundled voice for macOS.
+3. Pin model hashes in `models.json` after a first real download; publish download URLs in
+   `apps/website/src/config.ts`.
+4. Code signing certificates (Apple Developer ID, Windows Authenticode) so installs don't warn.
+
+---
+
+## v1 (MeetMind AI milestone) status, kept for reference
 
 _Last updated: 2026-12-23. "Verified" means it ran in the build environment; "written, untested" means the
 code exists but could not be run there._

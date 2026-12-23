@@ -101,3 +101,14 @@
     .mm-shimmer { color: var(--mm-text-muted); background: none; }
   }
 }
+
+/* Lumi's "asking" hop (packages/ui/brand.md); off with reduced motion. */
+@keyframes lumi-hop {
+  0%, 40%, 100% { transform: scale(1.14) translateY(0); }
+  10%, 30% { transform: scale(1.14) translateY(-6%); }
+  20% { transform: scale(1.14) translateY(0); }
+}
+.lumi-hop { animation: lumi-hop 2.4s var(--mm-ease) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .lumi-hop { animation: none; }
+}

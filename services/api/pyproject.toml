@@ -1,7 +1,7 @@
 [project]
 name = "meetmind-api"
-version = "1.1.0"
-description = "MeetMind AI backend: self-hosted, open-source AI meeting assistant for Google Meet and Microsoft Teams"
+version = "2.0.0"
+description = "Lumi backend: open-source, self-hosted AI meeting companion (desktop sidecar or server)"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
@@ -20,11 +20,13 @@ dependencies = [
   "pg8000>=1.31",           # BSD-3-Clause - pure-Python PostgreSQL driver (MA_DATABASE_URL=postgresql://...)
   "redis>=5.0",             # MIT - optional shared search cache (MA_REDIS_URL)
   "trafilatura>=1.8",       # Apache-2.0 (since 1.8) - main-text extraction from web pages
+  "icalendar>=6.0",         # BSD-2-Clause - calendar (ICS) parsing for the desktop companion
+  "python-dateutil>=2.8",   # Apache-2.0 / BSD-3-Clause dual - recurring calendar events (also required by icalendar)
 ]
 
 [project.optional-dependencies]
 stt = ["faster-whisper>=1.0"]  # MIT; also provides the bundled Silero VAD model (onnxruntime, MIT)
-dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "gguf>=0.10"]  # gguf (MIT): builds the tiny model for the llama.cpp test
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -34,11 +36,11 @@ build-backend = "setuptools.build_meta"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["meetings/js/*.js", "meetings/mock/*.html", "meetings/mock/assets/*", "migrations/script.py.mako"]
+app = ["meetings/js/*.js", "meetings/mock/*.html", "meetings/mock/assets/*", "migrations/script.py.mako", "setup/models.json"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-markers = ["browser: needs a Chromium browser (Playwright)"]
+markers = ["browser: needs a Chromium browser (Playwright)", "llamacpp: needs a real llama-server binary and a GGUF model"]
 filterwarnings = ["ignore:SOCKS support in urllib3:Warning"]

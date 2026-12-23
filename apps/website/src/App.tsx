@@ -7,11 +7,9 @@ import { FAQ } from "./sections/FAQ";
 import { Features } from "./sections/Features";
 import { Hero } from "./sections/Hero";
 import { HowItWorks } from "./sections/HowItWorks";
-import { Install } from "./sections/Install";
-import { OpenSource } from "./sections/OpenSource";
+import { Permissions } from "./sections/Permissions";
 import { Pricing } from "./sections/Pricing";
 import { Privacy } from "./sections/Privacy";
-import { Stack } from "./sections/Stack";
 
 export function App() {
   return (
@@ -19,14 +17,12 @@ export function App() {
       <Header />
       <main id="main" tabIndex={-1} className="outline-none">
         <Hero />
-        <OpenSource />
-        <Features />
         <HowItWorks />
+        <Permissions />
+        <Features />
         <Demo />
         <Privacy />
         <Pricing />
-        <Stack />
-        <Install />
         <Downloads />
         <FAQ />
       </main>

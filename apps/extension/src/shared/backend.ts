@@ -1,6 +1,6 @@
-// REST client for the user's own MeetMind backend. No other host is ever contacted.
+// REST client for the user's own Lumi backend. No other host is ever contacted.
 
-import type { Meeting } from "./types";
+import type { Detection, DetectionResult, Meeting } from "./types";
 import type { Settings } from "./settings";
 
 export type BackendErrorKind = "network" | "auth" | "not_found" | "http" | "config";
@@ -27,8 +27,25 @@ export function apiUrl(conn: Conn, path: string): string {
 
 /** ws(s):// URL of the extension stream, token as a query parameter (contract: WebSockets take ?token=). */
 export function streamUrl(conn: Conn, meetingId: string): string {
-  const u = new URL(apiUrl(conn, `/api/extension/sessions/${encodeURIComponent(meetingId)}/stream`));
-  u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
+  return wsUrlFor(conn, `/api/extension/sessions/${encodeURIComponent(meetingId)}/stream`)!;
+}
+
+/**
+ * ws(s):// URL for a stream path the backend handed out (`stream_url` of a detection answer). A relative path
+ * is resolved against the backend URL; an absolute URL must point at the backend's own host, otherwise the
+ * result is null, so audio never goes anywhere but the configured backend.
+ */
+export function wsUrlFor(conn: Conn, pathOrUrl: string): string | null {
+  let u: URL;
+  let base: URL;
+  try {
+    base = new URL(conn.backendUrl);
+    u = /^[a-z][a-z0-9+.-]*:\/\//i.test(pathOrUrl) ? new URL(pathOrUrl) : new URL(apiUrl(conn, pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`));
+  } catch {
+    return null;
+  }
+  if (u.host !== base.host) return null;
+  u.protocol = u.protocol === "https:" || u.protocol === "wss:" ? "wss:" : "ws:";
   if (conn.apiToken) u.searchParams.set("token", conn.apiToken);
   return u.toString();
 }
@@ -54,7 +71,7 @@ async function request<T>(
     clearTimeout(timer);
   }
   if (res.status === 401 || res.status === 403) {
-    throw new BackendError("auth", "The backend rejected the API token. Set the token in MeetMind settings.", res.status);
+    throw new BackendError("auth", "The backend rejected the API token. Set the token in Lumi settings.", res.status);
   }
   if (res.status === 404) throw new BackendError("not_found", `Not found: ${path}`, 404);
   if (!res.ok) {
@@ -175,4 +192,32 @@ export function approveInteraction(conn: Conn, meetingId: string, iid: number, o
 
 export function dismissInteraction(conn: Conn, meetingId: string, iid: number, fetchImpl: typeof fetch = fetch) {
   return request(conn, `/api/meetings/${encodeURIComponent(meetingId)}/interactions/${iid}/dismiss`, { method: "POST" }, fetchImpl);
+}
+
+// ------------------------------------------------------------------ v2: companion (meeting detections)
+
+export interface DetectionReport {
+  source: "extension";
+  app: "google_meet";
+  url: string;
+  title?: string;
+  started_at?: string;
+}
+
+/** Tell the backend a meeting started in this browser; it answers with what Lumi should do (the decision). */
+export function reportDetection(conn: Conn, body: DetectionReport, fetchImpl: typeof fetch = fetch): Promise<Detection> {
+  return request<Detection>(conn, "/api/companion/detections", { method: "POST", body: JSON.stringify(body), timeoutMs: 6000 }, fetchImpl);
+}
+
+export function listDetections(conn: Conn, active = false, fetchImpl: typeof fetch = fetch): Promise<Detection[]> {
+  return request<Detection[]>(conn, `/api/companion/detections${active ? "?active=true" : ""}`, { timeoutMs: 5000 }, fetchImpl);
+}
+
+export function respondDetection(
+  conn: Conn,
+  id: string,
+  body: { action: "join" | "decline"; mode?: "listen_local" | "participant_bot" },
+  fetchImpl: typeof fetch = fetch,
+): Promise<DetectionResult> {
+  return request<DetectionResult>(conn, `/api/companion/detections/${encodeURIComponent(id)}/respond`, { method: "POST", body: JSON.stringify(body), timeoutMs: 15000 }, fetchImpl);
 }

@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 
-// The shell is a tiny vanilla TypeScript page bundled into the app (src-tauri/tauri.conf.json
+// The pages are small vanilla TypeScript pages bundled into the app (src-tauri/tauri.conf.json
 // frontendDist = ../dist). Port 1420 is the Tauri dev convention.
 export default defineConfig({
   clearScreen: false,
@@ -17,6 +17,14 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     sourcemap: false,
+    // three bundled pages: main window (status + settings), companion (the orb) and onboarding
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL("index.html", import.meta.url)),
+        companion: fileURLToPath(new URL("companion.html", import.meta.url)),
+        onboarding: fileURLToPath(new URL("onboarding.html", import.meta.url)),
+      },
+    },
   },
   test: {
     environment: "node",

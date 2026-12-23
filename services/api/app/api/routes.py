@@ -4,7 +4,7 @@ import asyncio
 import time
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -19,7 +19,7 @@ from ..services.manager import CapacityError, SessionManager
 from ..services.session import PolicyError
 from .deps import manager, require_token, services, ws_token_ok
 
-VERSION = "1.1.0"
+VERSION = "2.0.0"
 Policy = Literal["auto", "suggest", "silent"]
 LANG = r"^[A-Za-z]{0,3}(-[A-Za-z0-9]{1,8})?$"
 
@@ -73,7 +73,8 @@ class SpeakBody(BaseModel):
 
 # ------------------------------------------------------------------ system
 @router.get("/health")
-async def health(svc: Services = Depends(services), mgr: SessionManager = Depends(manager)) -> dict[str, Any]:
+async def health(request: Request, svc: Services = Depends(services),
+                 mgr: SessionManager = Depends(manager)) -> dict[str, Any]:
     llm, search, embedding = await asyncio.gather(svc.llm.health(), svc.search.health() if svc.search else _none(),
                                                   svc.embedder.health() if svc.embedder else _none("disabled"))
     rt = svc.runtime.current()
@@ -93,8 +94,18 @@ async def health(svc: Services = Depends(services), mgr: SessionManager = Depend
         "cache": {"backend": svc.cache.name if svc.cache else "none"},
         "bots": {"active": mgr.active_count("bot"), "limit": svc.settings.max_concurrent_bots},
         "extension_sessions": {"active": mgr.active_count("extension"), "limit": svc.settings.max_extension_sessions},
+        "desktop": svc.settings.desktop,
         "version": VERSION,
     }
+    if svc.setup is not None:
+        comps = svc.setup.components()
+        out["setup"] = {"ready": svc.setup.ready(comps), "profile": svc.setup.profile, "installing": svc.setup.installing,
+                        "missing": [c["id"] for c in comps if c["required"] and c["status"] != "ready"]}
+    if svc.local_runtime is not None:
+        out["runtime"] = svc.local_runtime.health()
+    companion = getattr(request.app.state, "companion", None)
+    if companion is not None:
+        out["companion"] = companion.health()
     if svc.settings.redis_url and svc.cache is not None:
         out["redis"] = await svc.cache.health()
     return out
@@ -110,7 +121,8 @@ async def public_config(svc: Services = Depends(services)) -> dict[str, Any]:
     rt = svc.runtime.current()
     return {"app_name": s.app_name, "default_bot_name": rt.assistant.bot_name, "model": rt.models.llm_model,
             "whisper_model": rt.models.whisper_model, "auth": svc.auth.auth_required,
-            "response_policy": rt.assistant.response_policy, "version": VERSION}
+            "response_policy": rt.assistant.response_policy, "desktop": s.desktop, "llm_backend": s.llm_backend,
+            "search_backend": s.search_backend, "version": VERSION}
 
 
 # ------------------------------------------------------------------ meetings

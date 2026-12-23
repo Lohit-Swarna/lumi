@@ -1,4 +1,9 @@
 /target/
 /gen/schemas
-/binaries/meetmind-api-*
+/binaries/lumi-api-*
+/binaries/llama-server-*
+/binaries/llama-libs-*
+/binaries/piper-*
 /resources/dashboard/
+/resources/llama/
+/resources/piper/

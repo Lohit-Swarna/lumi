@@ -8,12 +8,11 @@ import { ThemeToggle } from "./ThemeToggle";
 import { ButtonLink } from "./ui/Button";
 
 export const NAV = [
-  { href: "#features", label: "Features" },
   { href: "#how-it-works", label: "How it works" },
+  { href: "#permissions", label: "Permissions" },
+  { href: "#features", label: "Features" },
   { href: "#demo", label: "Demo" },
   { href: "#privacy", label: "Privacy" },
-  { href: "#pricing", label: "Pricing" },
-  { href: "#install", label: "Install" },
   { href: "#faq", label: "FAQ" },
 ];
 
@@ -39,7 +38,7 @@ export function Header() {
     <header
       className={cn(
         "sticky top-0 z-40 border-b transition-colors duration-200",
-        scrolled || open ? "border-line bg-bg" : "border-transparent bg-bg/0",
+        scrolled || open ? "border-line bg-bg/95 backdrop-blur-md" : "border-transparent bg-bg/0",
       )}
     >
       <a
@@ -49,7 +48,7 @@ export function Header() {
         Skip to content
       </a>
       <div className="page flex h-14 items-center justify-between gap-6">
-        <a href="#top" aria-label="MeetMind AI, back to top" className="shrink-0 rounded-sm">
+        <a href="#top" aria-label="Lumi, back to top" className="flex shrink-0 items-center rounded-sm">
           <Logo />
         </a>
         <nav aria-label="Primary" className="hidden lg:block">
@@ -71,14 +70,14 @@ export function Header() {
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="hidden h-8 items-center gap-2 rounded-sm px-2.5 text-[13.5px] text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-fg sm:inline-flex"
+            aria-label="Lumi on GitHub"
+            className="hidden h-8 w-8 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-fg sm:inline-flex"
           >
-            <GitHubIcon size={15} />
-            GitHub
+            <GitHubIcon size={16} />
           </a>
           <ThemeToggle />
-          <ButtonLink href="#install" size="sm" className="ml-1">
-            Get started
+          <ButtonLink href="#download" size="sm" className="ml-1">
+            Download
           </ButtonLink>
           <button
             type="button"
@@ -97,18 +96,14 @@ export function Header() {
           <ul className="page flex flex-col py-3">
             {NAV.map((n) => (
               <li key={n.href}>
-                <a
-                  href={n.href}
-                  onClick={() => setOpen(false)}
-                  className="block rounded-sm py-2.5 text-[15px] text-muted hover:text-fg"
-                >
+                <a href={n.href} onClick={() => setOpen(false)} className="block rounded-sm py-2.5 text-[15px] text-muted hover:text-fg">
                   {n.label}
                 </a>
               </li>
             ))}
             <li className="mt-3 flex gap-2 border-t border-line pt-4">
-              <ButtonLink href="#install" size="md" className="flex-1" onClick={() => setOpen(false)}>
-                Get started
+              <ButtonLink href="#download" size="md" className="flex-1" onClick={() => setOpen(false)}>
+                Download
               </ButtonLink>
               <ButtonLink href={GITHUB_URL} external variant="secondary" size="md" className="flex-1">
                 <GitHubIcon size={15} /> GitHub

@@ -3,9 +3,9 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
   "version": 1,
-  "serialNumber": "urn:uuid:ca69e290-bc55-443b-babd-666ec0bc8cf7",
+  "serialNumber": "urn:uuid:f7ae3846-d066-4374-801b-540a3c25e909",
   "metadata": {
-    "timestamp": "2026-12-23T16:24:29.111Z",
+    "timestamp": "2026-12-23T18:46:27.223Z",
     "tools": {
       "components": [
         {
@@ -97,9 +97,9 @@
     },
     "component": {
       "type": "application",
-      "name": "meetmind-desktop",
+      "name": "lumi-desktop",
       "version": "1.0.0",
-      "bom-ref": "meetmind-desktop@1.0.0",
+      "bom-ref": "lumi-desktop@1.0.0",
       "licenses": [
         {
           "license": {
@@ -108,7 +108,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/meetmind-desktop@1.0.0",
+      "purl": "pkg:npm/lumi-desktop@1.0.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -124,10 +124,62 @@
   "components": [
     {
       "type": "library",
+      "name": "inter",
+      "group": "@fontsource-variable",
+      "version": "5.3.2",
+      "bom-ref": "lumi-desktop@1.0.0|@fontsource-variable/inter@5.3.2",
+      "author": "Google Inc.",
+      "description": "Self-host the Inter font in a neatly bundled NPM package.",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40fontsource-variable/inter@5.3.2",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/fontsource/font-files.git#fonts/variable/inter",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://fontsource.org/fonts/inter",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/fontsource/font-files/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.2.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "b8266f54c917487c7f6487f1e1a8551451f58b223e2e6daeb4f2395f5d8d5d77e80235819b9d2d0ba37d7259b9bc1ac0974166d2c6b956b9ebd6a606704b3aec"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@fontsource-variable/inter"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "api",
       "group": "@tauri-apps",
       "version": "2.13.0",
-      "bom-ref": "meetmind-desktop@1.0.0|@tauri-apps/api@2.13.0",
+      "bom-ref": "lumi-desktop@1.0.0|@tauri-apps/api@2.13.0",
       "description": "Tauri API definitions",
       "licenses": [
         {
@@ -155,7 +207,13 @@
         {
           "url": "https://registry.npmjs.org/@tauri-apps/api/-/api-2.13.0.tgz",
           "type": "distribution",
-          "comment": "as detected from npm-ls property \"resolved\""
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "3b4b8ba4e65c1716c732d912bfcb04e96353ba852ee29387b4a427d11e863c014d25a3a06856be2eb4777a6c358d1580f5e6d50bc3d9512dd0da9f3cd7214dac"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
         }
       ],
       "properties": [
@@ -168,13 +226,17 @@
   ],
   "dependencies": [
     {
-      "ref": "meetmind-desktop@1.0.0",
+      "ref": "lumi-desktop@1.0.0",
       "dependsOn": [
-        "meetmind-desktop@1.0.0|@tauri-apps/api@2.13.0"
+        "lumi-desktop@1.0.0|@fontsource-variable/inter@5.3.2",
+        "lumi-desktop@1.0.0|@tauri-apps/api@2.13.0"
       ]
     },
     {
-      "ref": "meetmind-desktop@1.0.0|@tauri-apps/api@2.13.0"
+      "ref": "lumi-desktop@1.0.0|@fontsource-variable/inter@5.3.2"
+    },
+    {
+      "ref": "lumi-desktop@1.0.0|@tauri-apps/api@2.13.0"
     }
   ]
 }

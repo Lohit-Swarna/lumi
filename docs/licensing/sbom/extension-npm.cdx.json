@@ -3,9 +3,9 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
   "version": 1,
-  "serialNumber": "urn:uuid:f5e5e095-7d5f-497c-8826-2f07377ac20e",
+  "serialNumber": "urn:uuid:ade76165-4432-446d-b0f1-6724c0e8c720",
   "metadata": {
-    "timestamp": "2026-12-23T16:24:27.516Z",
+    "timestamp": "2026-12-23T18:46:25.897Z",
     "tools": {
       "components": [
         {
@@ -101,7 +101,7 @@
       "group": "@meetmind",
       "version": "1.0.0",
       "bom-ref": "@meetmind/extension@1.0.0",
-      "description": "MeetMind AI Chrome extension for Google Meet (Manifest V3, Mode A: runs in your own Meet tab)",
+      "description": "Lumi Chrome extension for Google Meet (Manifest V3, runs in your own Meet tab)",
       "licenses": [
         {
           "license": {

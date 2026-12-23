@@ -37,7 +37,7 @@ def test_chunker_rolling_with_overlap():
 
 
 async def _exercise(db: Database, store_cls) -> None:
-    db.create_meeting(id="m1", url="https://meet.google.com/abc-defg-hij", platform="google_meet", bot_name="Nova")
+    db.create_meeting(id="m1", url="https://meet.google.com/abc-defg-hij", platform="google_meet", bot_name="Lumi")
     log = ActivityLog(db, None, "m1")
     store = store_cls(db)
     mem = SemanticMemory("m1", FakeEmbedder(), store, activity=log, chunk_chars=120, overlap=30)
@@ -109,7 +109,7 @@ async def test_ollama_embedder_missing_model_is_an_error():
 
 async def test_meeting_questions_recall_older_passages(tmp_path):
     db = Database(f"sqlite:///{tmp_path / 'm.db'}")
-    db.create_meeting(id="m1", url="u", platform="google_meet", bot_name="Nova")
+    db.create_meeting(id="m1", url="u", platform="google_meet", bot_name="Lumi")
     mem = SemanticMemory("m1", FakeEmbedder(), JsonVectorStore(db), chunk_chars=150, overlap=30)
     memory = MeetingMemory(400)
     await mem.add_line("Alex", "the database migration to PostgreSQL is scheduled for next weekend, Saturday 9am")

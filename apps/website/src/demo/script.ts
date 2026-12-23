@@ -1,20 +1,23 @@
 /**
- * Scripted, deterministic demo of one meeting. Nothing here touches the microphone or the network:
- * a script is a list of timed events, and the visible state at time t is a pure fold of every event
- * at or before t (see `stateAt`). That keeps play, pause, seek and restart trivial and testable.
+ * Scripted, deterministic demo of one meeting with Lumi. Nothing here touches the microphone or the
+ * network: a script is a list of timed events, and the visible state at time t is a pure fold of every
+ * event at or before t (see `stateAt`). That keeps play, pause, seek and restart trivial and testable.
+ *
+ * The call: Lumi notices the meeting and asks to join, joins after a yes, introduces itself as an AI,
+ * listens, answers a "Hey Lumi" question (looking it up on the web when needed), and writes the notes.
  */
 
-export type StageId = "listening" | "transcription" | "intent" | "research" | "answer" | "voice";
+export type StageId = "ask" | "listen" | "wake" | "research" | "answer" | "notes";
 export type StageStatus = "idle" | "active" | "done" | "skipped";
 export type Lang = "off" | "es" | "hi";
 
-export const STAGES: { id: StageId; label: string; tech: string }[] = [
-  { id: "listening", label: "Listening", tech: "Silero VAD" },
-  { id: "transcription", label: "Transcription", tech: "faster-whisper" },
-  { id: "intent", label: "Intent", tech: "Router" },
-  { id: "research", label: "Research", tech: "SearXNG" },
-  { id: "answer", label: "Answer", tech: "Qwen3 via Ollama" },
-  { id: "voice", label: "Voice", tech: "Piper" },
+export const STAGES: { id: StageId; label: string; hint: string }[] = [
+  { id: "ask", label: "Asks to join", hint: "waits for your yes" },
+  { id: "listen", label: "Listens", hint: "live transcript" },
+  { id: "wake", label: "Hears its name", hint: "\u201cHey Lumi\u201d" },
+  { id: "research", label: "Looks it up", hint: "only when needed" },
+  { id: "answer", label: "Answers", hint: "with sources" },
+  { id: "notes", label: "Writes notes", hint: "when the call ends" },
 ];
 
 export interface Speaker {
@@ -29,8 +32,10 @@ export const SPEAKERS: Record<string, Speaker> = {
   Priya: { name: "Priya", initials: "PR", hue: 265 },
   Sam: { name: "Sam", initials: "SA", hue: 215 },
   Lena: { name: "Lena", initials: "LE", hue: 160 },
-  Nova: { name: "Nova", initials: "N", hue: 255, ai: true },
+  Lumi: { name: "Lumi", initials: "L", hue: 255, ai: true },
 };
+
+export const MEETING = { title: "Weekly launch sync", app: "Google Meet" };
 
 export interface Segment {
   id: string;
@@ -39,8 +44,10 @@ export interface Segment {
   offset: number;
   text: string;
   translations: Record<Exclude<Lang, "off">, string>;
-  /** true for the line that addressed the assistant */
+  /** true for the line that addressed Lumi */
   addressed?: boolean;
+  /** true for Lumi's own introduction */
+  intro?: boolean;
 }
 
 export interface Source {
@@ -49,12 +56,12 @@ export interface Source {
   url: string;
   domain: string;
   snippet: string;
-  score: number;
 }
 
 export interface SearchResult {
   title: string;
   domain: string;
+  /** relevance, 0..1, shown as a bar */
   score: number;
   /** pages that were opened and read (the top few) */
   read: boolean;
@@ -68,6 +75,8 @@ export interface Summary {
 }
 
 export type DemoEvent =
+  | { at: number; type: "prompt" }
+  | { at: number; type: "joined" }
   | { at: number; type: "segment"; segment: Segment }
   | { at: number; type: "stage"; stage: StageId; status: StageStatus; detail?: string }
   | { at: number; type: "query"; query: string }
@@ -87,9 +96,15 @@ export interface DemoScript {
   preset: Preset;
   events: DemoEvent[];
   duration: number;
+  /** when the simulated "Join" press happens; pressing Join earlier seeks here */
+  joinAt: number;
 }
 
+/** Where Lumi is in the meeting. */
+export type Presence = "away" | "asking" | "joined";
+
 export interface DemoState {
+  presence: Presence;
   segments: Segment[];
   stages: Record<StageId, { status: StageStatus; detail: string }>;
   query: string | null;
@@ -106,35 +121,47 @@ export interface DemoState {
 /* Script content                                                                                    */
 /* ------------------------------------------------------------------------------------------------ */
 
+const lumiIntro: Segment = {
+  id: "hello",
+  speaker: "Lumi",
+  offset: 1,
+  intro: true,
+  text: "Hi everyone, I'm Lumi, an AI assistant. I'll take notes for Priya today.",
+  translations: {
+    es: "Hola a todos, soy Lumi, un asistente de IA. Hoy tomaré notas para Priya.",
+    hi: "सभी को नमस्ते, मैं Lumi हूँ, एक AI असिस्टेंट। आज Priya के लिए नोट्स मेरे ज़िम्मे हैं।",
+  },
+};
+
 const intro: Segment[] = [
   {
     id: "s1",
     speaker: "Priya",
-    offset: 2,
-    text: "Okay, let's start. The onboarding redesign is ready behind a feature flag.",
+    offset: 5,
+    text: "Thanks, Lumi. So, the new pricing page is ready to go live next Tuesday.",
     translations: {
-      es: "Bien, empecemos. El rediseño del onboarding está listo detrás de un feature flag.",
-      hi: "ठीक है, शुरू करते हैं। ऑनबोर्डिंग का नया डिज़ाइन फ़ीचर फ़्लैग के पीछे तैयार है।",
+      es: "Gracias, Lumi. Bueno, la nueva página de precios está lista para publicarse el próximo martes.",
+      hi: "धन्यवाद, Lumi. तो, नया प्राइसिंग पेज अगले मंगलवार को लाइव होने के लिए तैयार है।",
     },
   },
   {
     id: "s2",
     speaker: "Sam",
-    offset: 8,
-    text: "I can have the migration script done by Thursday.",
+    offset: 11,
+    text: "I'll have the customer email drafted by Thursday.",
     translations: {
-      es: "Puedo tener listo el script de migración para el jueves.",
-      hi: "माइग्रेशन स्क्रिप्ट गुरुवार तक तैयार हो जाएगी।",
+      es: "Tendré listo el borrador del correo para los clientes el jueves.",
+      hi: "ग्राहकों वाला ईमेल गुरुवार तक ड्राफ़्ट हो जाएगा।",
     },
   },
   {
     id: "s3",
     speaker: "Lena",
-    offset: 14,
-    text: "Before we lock the base image for the new service, let's check one thing.",
+    offset: 17,
+    text: "Two things left: a time for the Tokyo kickoff, and getting everyone to the Paris workshop.",
     translations: {
-      es: "Antes de fijar la imagen base del nuevo servicio, comprobemos una cosa.",
-      hi: "नई सर्विस की बेस इमेज तय करने से पहले, एक बात जाँच लेते हैं।",
+      es: "Quedan dos cosas: una hora para el arranque con Tokio y cómo llevar a todos al taller de París.",
+      hi: "दो बातें बाकी हैं: टोक्यो किकऑफ़ का समय, और सबको पेरिस वर्कशॉप तक पहुँचाना।",
     },
   },
 ];
@@ -143,6 +170,7 @@ interface PresetContent {
   preset: Preset;
   asker: keyof typeof SPEAKERS;
   questionTranslations: Segment["translations"];
+  /** what Lumi understood, in plain words */
   intent: string;
   search: null | { query: string; results: SearchResult[] };
   answer: string;
@@ -153,196 +181,194 @@ interface PresetContent {
   summary: Summary;
 }
 
-const baseDecisions = ["Ship the onboarding redesign behind a feature flag."];
-const baseActions = [{ owner: "Sam", task: "Finish the migration script", due: "Thursday" }];
+const baseDecisions = ["Launch the new pricing page next Tuesday."];
+const baseActions = [{ owner: "Sam", task: "Draft the customer email", due: "Thursday" }];
 
 export const PRESETS: PresetContent[] = [
   {
-    preset: { id: "python", label: "Latest Python", question: "Hey Nova, what's the latest stable version of Python?" },
+    preset: {
+      id: "timezone",
+      label: "Time zones",
+      question: "Hey Lumi, if we meet at 9 am in Berlin, what time is that in Tokyo?",
+    },
     asker: "Lena",
     questionTranslations: {
-      es: "Hey Nova, ¿cuál es la última versión estable de Python?",
-      hi: "हे नोवा, Python का नवीनतम स्थिर संस्करण कौन-सा है?",
+      es: "Hey Lumi, si nos reunimos a las 9 de la mañana en Berlín, ¿qué hora es en Tokio?",
+      hi: "हे Lumi, अगर हम बर्लिन में सुबह 9 बजे मिलें, तो टोक्यो में कितने बजे होंगे?",
     },
-    intent: "web search",
+    intent: "a question for the web",
     search: {
-      query: "latest stable Python release",
+      query: "time difference Berlin Tokyo",
       results: [
-        { title: "Download Python", domain: "python.org", score: 0.94, read: true },
-        { title: "Status of Python versions", domain: "devguide.python.org", score: 0.89, read: true },
-        { title: "PEP 790: Python 3.15 Release Schedule", domain: "peps.python.org", score: 0.83, read: true },
-        { title: "History of Python", domain: "wikipedia.org", score: 0.61, read: false },
-        { title: "Python release notes, community digest", domain: "reddit.com", score: 0.42, read: false },
+        { title: "Time zone in Tokyo, Japan", domain: "timeanddate.com", score: 0.93, read: true },
+        { title: "Daylight saving time in Berlin, Germany", domain: "timeanddate.com", score: 0.88, read: true },
+        { title: "Berlin to Tokyo time converter", domain: "worldtimebuddy.com", score: 0.76, read: true },
+        { title: "Japan Standard Time", domain: "wikipedia.org", score: 0.58, read: false },
       ],
     },
     answer:
-      "Python 3.15 is the latest stable release; 3.15.0 shipped in October 2026 [1][3]. " +
-      "Python 3.14 still receives bugfix releases, and 3.15 is supported with security fixes until 2031 [2]. " +
-      "My take: target 3.15 for the new service if your main dependencies already publish wheels for it.",
+      "9 am in Berlin is 5 pm in Tokyo. Japan is eight hours ahead of Berlin in winter and doesn't change its clocks [1]. " +
+      "From the last Sunday in March, when Berlin moves to summer time, the gap is seven hours, so 9 am becomes 4 pm [2]. " +
+      "If the kickoff is in April, tell the Tokyo team 4 pm.",
     sources: [
       {
         index: 1,
-        title: "Download Python",
-        url: "https://www.python.org/downloads/",
-        domain: "python.org",
-        snippet: "Looking for a specific release? Python releases by version number, with release dates and notes.",
-        score: 0.94,
+        title: "Time zone in Tokyo, Japan",
+        url: "https://www.timeanddate.com/time/zone/japan/tokyo",
+        domain: "timeanddate.com",
+        snippet: "Japan Standard Time is 9 hours ahead of UTC. Japan does not observe daylight saving time.",
       },
       {
         index: 2,
-        title: "Status of Python versions",
-        url: "https://devguide.python.org/versions/",
-        domain: "devguide.python.org",
-        snippet: "Supported versions, their status (feature, prerelease, bugfix, security) and end-of-life dates.",
-        score: 0.89,
+        title: "Daylight saving time in Berlin, Germany",
+        url: "https://www.timeanddate.com/time/change/germany/berlin",
+        domain: "timeanddate.com",
+        snippet: "Clocks go forward one hour on the last Sunday of March and back on the last Sunday of October.",
+      },
+    ],
+    spoken: "9 am in Berlin is 5 pm in Tokyo, or 4 pm once Berlin moves to summer time. The sources are in the chat.",
+    spokenTranslations: {
+      es: "Las 9 de la mañana en Berlín son las 5 de la tarde en Tokio, o las 4 cuando Berlín pase al horario de verano. Las fuentes están en el chat.",
+      hi: "बर्लिन में सुबह 9 बजे टोक्यो में शाम 5 बजे होते हैं, और बर्लिन में समर टाइम शुरू होने पर शाम 4 बजे। स्रोत चैट में हैं।",
+    },
+    closer: {
+      speaker: "Sam",
+      text: "Then 9 am Berlin it is. I'll send the invite.",
+      translations: {
+        es: "Entonces, a las 9 de Berlín. Enviaré la invitación.",
+        hi: "तो बर्लिन के सुबह 9 बजे तय। इनवाइट मेरी तरफ़ से जाएगा।",
+      },
+    },
+    summary: {
+      overview: "Weekly launch sync. The new pricing page is ready, and the team set a time for the kickoff with the Tokyo team.",
+      decisions: [...baseDecisions, "Hold the Tokyo kickoff at 9 am Berlin time (5 pm in Tokyo)."],
+      actionItems: [...baseActions, { owner: "Sam", task: "Send the kickoff invite", due: "Today" }],
+      openQuestions: ["Will the kickoff fall after the clocks change at the end of March?"],
+    },
+  },
+  {
+    preset: { id: "train", label: "Travel time", question: "Hey Lumi, how long is the train from London to Paris?" },
+    asker: "Lena",
+    questionTranslations: {
+      es: "Hey Lumi, ¿cuánto tarda el tren de Londres a París?",
+      hi: "हे Lumi, लंदन से पेरिस ट्रेन से कितना समय लगता है?",
+    },
+    intent: "a question for the web",
+    search: {
+      query: "London to Paris train journey time",
+      results: [
+        { title: "The man in seat 61: London to Paris by train", domain: "seat61.com", score: 0.92, read: true },
+        { title: "Eurostar", domain: "wikipedia.org", score: 0.84, read: true },
+        { title: "Eurostar: trains to Paris", domain: "eurostar.com", score: 0.8, read: true },
+        { title: "Train or plane to Paris? A traveller's forum", domain: "tripadvisor.com", score: 0.44, read: false },
+      ],
+    },
+    answer:
+      "The direct train from London St Pancras to Paris Gare du Nord takes about 2 hours 20 minutes [1][2]. " +
+      "Leave extra time before departure for security and passport checks at the station [1][3]. " +
+      "From city centre to city centre, that is usually quicker than flying.",
+    sources: [
+      {
+        index: 1,
+        title: "The man in seat 61: London to Paris by train",
+        url: "https://www.seat61.com/London-to-Paris-train.htm",
+        domain: "seat61.com",
+        snippet: "Eurostar trains link London St Pancras with Paris Gare du Nord, city centre to city centre.",
+      },
+      {
+        index: 2,
+        title: "Eurostar",
+        url: "https://en.wikipedia.org/wiki/Eurostar",
+        domain: "wikipedia.org",
+        snippet: "High-speed trains through the Channel Tunnel connect London with Paris in a little over two hours.",
       },
       {
         index: 3,
-        title: "PEP 790: Python 3.15 Release Schedule",
-        url: "https://peps.python.org/pep-0790/",
-        domain: "peps.python.org",
-        snippet: "The release schedule for Python 3.15, with the planned dates of each beta, candidate and final.",
-        score: 0.83,
+        title: "Eurostar: trains to Paris",
+        url: "https://www.eurostar.com/",
+        domain: "eurostar.com",
+        snippet: "Plan your journey, check in before departure and travel between London and Paris.",
       },
     ],
-    spoken: "Python 3.15 is the latest stable release. It shipped in October 2026. I posted the sources in the chat.",
+    spoken: "About two hours and twenty minutes, London St Pancras to Paris Gare du Nord. The sources are in the chat.",
     spokenTranslations: {
-      es: "Python 3.15 es la última versión estable. Se publicó en octubre de 2026. Dejé las fuentes en el chat.",
-      hi: "Python 3.15 नवीनतम स्थिर संस्करण है। यह अक्टूबर 2026 में जारी हुआ। मैंने स्रोत चैट में भेज दिए हैं।",
-    },
-    closer: {
-      speaker: "Sam",
-      text: "Great, then 3.15 it is. I'll update the Dockerfile.",
-      translations: {
-        es: "Perfecto, entonces 3.15. Actualizaré el Dockerfile.",
-        hi: "बढ़िया, तो 3.15 ही सही। Dockerfile आज अपडेट हो जाएगा।",
-      },
-    },
-    summary: {
-      overview: "Weekly product sync. The onboarding redesign is ready and the team chose the Python runtime for the new service.",
-      decisions: [...baseDecisions, "Target Python 3.15 for the new service."],
-      actionItems: [...baseActions, { owner: "Sam", task: "Update the Dockerfile to Python 3.15", due: "Friday" }],
-      openQuestions: ["Do all key dependencies publish Python 3.15 wheels?"],
-    },
-  },
-  {
-    preset: { id: "pgvector", label: "pgvector indexes", question: "Hey Nova, which index types does pgvector support?" },
-    asker: "Lena",
-    questionTranslations: {
-      es: "Hey Nova, ¿qué tipos de índice admite pgvector?",
-      hi: "हे नोवा, pgvector कौन-कौन से इंडेक्स टाइप सपोर्ट करता है?",
-    },
-    intent: "web search",
-    search: {
-      query: "pgvector index types hnsw ivfflat",
-      results: [
-        { title: "pgvector: open-source vector similarity search for Postgres", domain: "github.com", score: 0.95, read: true },
-        { title: "PostgreSQL documentation: Indexes", domain: "postgresql.org", score: 0.78, read: true },
-        { title: "Choosing between HNSW and IVFFlat", domain: "dev.to", score: 0.66, read: true },
-        { title: "Vector databases compared", domain: "medium.com", score: 0.48, read: false },
-      ],
-    },
-    answer:
-      "pgvector supports two approximate nearest-neighbour indexes: HNSW and IVFFlat [1]. " +
-      "HNSW has a better speed and recall trade-off, but builds more slowly and uses more memory; IVFFlat builds faster and needs data in the table before you create it [1]. " +
-      "Both are created with a regular CREATE INDEX statement [2]. My take: start with HNSW unless index build time is a problem.",
-    sources: [
-      {
-        index: 1,
-        title: "pgvector: open-source vector similarity search for Postgres",
-        url: "https://github.com/pgvector/pgvector",
-        domain: "github.com",
-        snippet: "Supports exact and approximate nearest neighbor search: HNSW and IVFFlat indexes, with L2, inner product and cosine distance.",
-        score: 0.95,
-      },
-      {
-        index: 2,
-        title: "PostgreSQL documentation: Indexes",
-        url: "https://www.postgresql.org/docs/current/indexes.html",
-        domain: "postgresql.org",
-        snippet: "Indexes are a common way to enhance database performance, created with CREATE INDEX.",
-        score: 0.78,
-      },
-    ],
-    spoken: "pgvector supports HNSW and IVFFlat. HNSW is usually the better default. Sources are in the chat.",
-    spokenTranslations: {
-      es: "pgvector admite HNSW e IVFFlat. HNSW suele ser la mejor opción por defecto. Las fuentes están en el chat.",
-      hi: "pgvector HNSW और IVFFlat सपोर्ट करता है। आमतौर पर HNSW बेहतर डिफ़ॉल्ट है। स्रोत चैट में हैं।",
+      es: "Unas dos horas y veinte minutos, de London St Pancras a París Gare du Nord. Las fuentes están en el chat.",
+      hi: "लंदन सेंट पैनक्रास से पेरिस गार दु नॉर तक लगभग दो घंटे बीस मिनट। स्रोत चैट में हैं।",
     },
     closer: {
       speaker: "Priya",
-      text: "Let's go with HNSW and measure the build time on staging.",
+      text: "Great, the train it is. I'll book seats for everyone.",
       translations: {
-        es: "Vamos con HNSW y midamos el tiempo de construcción en staging.",
-        hi: "HNSW ही लेते हैं और स्टेजिंग पर बिल्ड टाइम माप लेते हैं।",
+        es: "Perfecto, vamos en tren. Reservaré asientos para todos.",
+        hi: "बढ़िया, ट्रेन ही ठीक है। सबकी सीटें बुक करना मेरे ज़िम्मे।",
       },
     },
     summary: {
-      overview: "Weekly product sync. The onboarding redesign is ready and the team picked a vector index for search.",
-      decisions: [...baseDecisions, "Use an HNSW index for embeddings."],
-      actionItems: [...baseActions, { owner: "Priya", task: "Measure HNSW index build time on staging", due: "Next sync" }],
-      openQuestions: ["How large will the embeddings table be in six months?"],
+      overview: "Weekly launch sync. The new pricing page is ready, and the team chose how to travel to the Paris workshop.",
+      decisions: [...baseDecisions, "Take the train to the Paris workshop."],
+      actionItems: [...baseActions, { owner: "Priya", task: "Book train seats for the workshop", due: "Friday" }],
+      openQuestions: ["What time should the Tokyo kickoff be?"],
     },
   },
   {
-    preset: { id: "recap", label: "Recap so far", question: "Nova, can you summarize what we've decided so far?" },
+    preset: { id: "recap", label: "Recap so far", question: "Hey Lumi, can you sum up what we've decided so far?" },
     asker: "Priya",
     questionTranslations: {
-      es: "Nova, ¿puedes resumir lo que hemos decidido hasta ahora?",
-      hi: "नोवा, अब तक के फ़ैसलों का सारांश बताइए।",
+      es: "Hey Lumi, ¿puedes resumir lo que hemos decidido hasta ahora?",
+      hi: "हे Lumi, अब तक के फ़ैसलों का सारांश बताइए।",
     },
-    intent: "meeting recap",
+    intent: "a recap of this meeting",
     search: null,
     answer:
-      "So far: the onboarding redesign ships behind a feature flag, and Sam owns the migration script, due Thursday. " +
-      "Lena wants to confirm the base image before the new service is locked. No web search was needed; this comes from the meeting notes.",
+      "So far: the new pricing page goes live next Tuesday, and Sam is drafting the customer email for Thursday. " +
+      "Still open: a time for the Tokyo kickoff and travel to the Paris workshop. This comes from the meeting itself, so no web search was needed.",
     sources: [],
-    spoken: "So far, the redesign ships behind a flag, and Sam has the migration script for Thursday.",
+    spoken: "So far: the pricing page goes live next Tuesday, and Sam drafts the customer email by Thursday.",
     spokenTranslations: {
-      es: "Hasta ahora, el rediseño sale detrás de un flag y Sam se encarga del script de migración para el jueves.",
-      hi: "अब तक: नया डिज़ाइन फ़्लैग के पीछे जाएगा, और माइग्रेशन स्क्रिप्ट गुरुवार तक सैम के ज़िम्मे है।",
+      es: "Hasta ahora: la página de precios se publica el próximo martes y Sam redacta el correo para los clientes antes del jueves.",
+      hi: "अब तक: प्राइसिंग पेज अगले मंगलवार को लाइव होगा, और ग्राहकों वाला ईमेल गुरुवार तक Sam ड्राफ़्ट करेंगे।",
     },
     closer: {
       speaker: "Lena",
-      text: "Perfect. I'll pick the base image after lunch.",
+      text: "Perfect. Then let's sort out Tokyo and Paris next week.",
       translations: {
-        es: "Perfecto. Elegiré la imagen base después de comer.",
-        hi: "बढ़िया। बेस इमेज लंच के बाद तय हो जाएगी।",
+        es: "Perfecto. Entonces resolvemos lo de Tokio y París la próxima semana.",
+        hi: "बढ़िया। तो टोक्यो और पेरिस अगले हफ़्ते तय करते हैं।",
       },
     },
     summary: {
-      overview: "Weekly product sync. The onboarding redesign is ready; owners were confirmed for the next steps.",
+      overview: "Weekly launch sync. The new pricing page is ready; the Tokyo kickoff and the Paris trip move to next week.",
       decisions: baseDecisions,
-      actionItems: [...baseActions, { owner: "Lena", task: "Choose the base image for the new service", due: "Today" }],
-      openQuestions: [],
+      actionItems: [...baseActions, { owner: "Lena", task: "Put Tokyo and Paris on next week's agenda", due: "Monday" }],
+      openQuestions: ["What time should the Tokyo kickoff be?", "How does everyone get to Paris?"],
     },
   },
   {
-    preset: { id: "translate", label: "Translate", question: "Nova, translate Sam's last point into Spanish." },
+    preset: { id: "translate", label: "Translate", question: "Hey Lumi, translate Sam's last point into Spanish." },
     asker: "Priya",
     questionTranslations: {
-      es: "Nova, traduce al español lo último que dijo Sam.",
-      hi: "नोवा, सैम की आख़िरी बात का स्पेनिश में अनुवाद करो।",
+      es: "Hey Lumi, traduce al español lo último que dijo Sam.",
+      hi: "हे Lumi, Sam की आख़िरी बात का स्पेनिश में अनुवाद कीजिए।",
     },
-    intent: "translation",
+    intent: "a translation",
     search: null,
-    answer: "In Spanish: \u201cPuedo tener listo el script de migración para el jueves.\u201d",
+    answer: "In Spanish: \u201cTendré listo el borrador del correo para los clientes el jueves.\u201d",
     sources: [],
-    spoken: "Puedo tener listo el script de migración para el jueves.",
+    spoken: "Tendré listo el borrador del correo para los clientes el jueves.",
     spokenTranslations: {
-      es: "Puedo tener listo el script de migración para el jueves.",
-      hi: "माइग्रेशन स्क्रिप्ट गुरुवार तक तैयार हो जाएगी।",
+      es: "Tendré listo el borrador del correo para los clientes el jueves.",
+      hi: "ग्राहकों वाला ईमेल गुरुवार तक ड्राफ़्ट हो जाएगा।",
     },
     closer: {
       speaker: "Sam",
-      text: "Thanks. I'll paste that into the thread for the Madrid team.",
+      text: "Thanks. I'll share that with the Madrid team.",
       translations: {
-        es: "Gracias. Lo pego en el hilo para el equipo de Madrid.",
-        hi: "धन्यवाद। इसे मैड्रिड टीम के थ्रेड में भेज देते हैं।",
+        es: "Gracias. Se lo paso al equipo de Madrid.",
+        hi: "धन्यवाद। यह मैड्रिड टीम के साथ शेयर कर देते हैं।",
       },
     },
     summary: {
-      overview: "Weekly product sync. The onboarding redesign is ready; an update was translated for the Madrid team.",
+      overview: "Weekly launch sync. The new pricing page is ready; Sam's update was translated for the Madrid team.",
       decisions: baseDecisions,
       actionItems: [...baseActions, { owner: "Sam", task: "Share the Spanish update with the Madrid team", due: "Today" }],
       openQuestions: [],
@@ -358,46 +384,51 @@ export const PRESET_LIST: Preset[] = PRESETS.map((p) => p.preset);
 
 /** Characters per second for the streamed answer. */
 const STREAM_CPS = 70;
+/** When Lumi asks to join, and when the simulated "Join" press happens. */
+export const PROMPT_AT = 250;
+export const JOIN_AT = 2800;
 
 export function buildScript(presetId: string): DemoScript {
   const content = PRESETS.find((p) => p.preset.id === presetId) ?? PRESETS[0]!;
   const ev: DemoEvent[] = [];
-  let t = 0;
 
-  ev.push({ at: 0, type: "stage", stage: "listening", status: "active", detail: "speech detected" });
-  ev.push({ at: 300, type: "stage", stage: "transcription", status: "active", detail: "whisper small, int8" });
-  intro.forEach((segment, i) => ev.push({ at: 700 + i * 1700, type: "segment", segment }));
-  t = 700 + intro.length * 1700;
+  // Lumi notices the meeting and asks.
+  ev.push({ at: PROMPT_AT, type: "prompt" });
+  ev.push({ at: PROMPT_AT, type: "stage", stage: "ask", status: "active", detail: "\u201cHey, can I join in?\u201d" });
+  ev.push({ at: JOIN_AT, type: "joined" });
+  ev.push({ at: JOIN_AT, type: "stage", stage: "ask", status: "done", detail: "you said Join" });
+  ev.push({ at: JOIN_AT + 200, type: "stage", stage: "listen", status: "active", detail: "transcribing live" });
+  let t = JOIN_AT + 500;
 
-  // The addressed question.
+  // It introduces itself, then the meeting goes on.
+  ev.push({ at: t, type: "segment", segment: lumiIntro });
+  t += 1900;
+  intro.forEach((segment, i) => ev.push({ at: t + i * 1700, type: "segment", segment }));
+  t += intro.length * 1700;
+
+  // The question.
   ev.push({
     at: t,
     type: "segment",
     segment: {
       id: "q",
       speaker: content.asker,
-      offset: 21,
+      offset: 23,
       text: content.preset.question,
       translations: content.questionTranslations,
       addressed: true,
     },
   });
-  ev.push({ at: t + 150, type: "stage", stage: "intent", status: "active", detail: "wake word detected" });
+  ev.push({ at: t + 150, type: "stage", stage: "wake", status: "active", detail: "heard its name" });
   t += 1000;
-  ev.push({ at: t, type: "stage", stage: "intent", status: "done", detail: content.intent });
+  ev.push({ at: t, type: "stage", stage: "wake", status: "done", detail: content.intent });
 
   if (content.search) {
-    ev.push({ at: t + 100, type: "stage", stage: "research", status: "active", detail: "querying SearXNG" });
+    ev.push({ at: t + 100, type: "stage", stage: "research", status: "active", detail: "searching the web" });
     ev.push({ at: t + 300, type: "query", query: content.search.query });
     ev.push({ at: t + 1100, type: "results", results: content.search.results });
     const read = content.search.results.filter((r) => r.read).length;
-    ev.push({
-      at: t + 2300,
-      type: "stage",
-      stage: "research",
-      status: "done",
-      detail: `${content.search.results.length} results, read ${read}`,
-    });
+    ev.push({ at: t + 2300, type: "stage", stage: "research", status: "done", detail: `read ${read} pages` });
     t += 2400;
   } else {
     ev.push({ at: t + 100, type: "stage", stage: "research", status: "skipped", detail: "not needed" });
@@ -405,7 +436,7 @@ export function buildScript(presetId: string): DemoScript {
   }
 
   const durationMs = Math.round((content.answer.length / STREAM_CPS) * 1000);
-  ev.push({ at: t, type: "stage", stage: "answer", status: "active", detail: "qwen3:4b, streaming" });
+  ev.push({ at: t, type: "stage", stage: "answer", status: "active", detail: "writing" });
   ev.push({ at: t + 200, type: "answer", text: content.answer, sources: content.sources, durationMs });
   t += 200 + durationMs;
   const cited = content.sources.length;
@@ -414,32 +445,32 @@ export function buildScript(presetId: string): DemoScript {
     type: "stage",
     stage: "answer",
     status: "done",
-    detail: cited ? `${cited} sources cited` : "from meeting memory",
+    detail: cited ? `${cited} sources` : "from the meeting",
   });
 
-  ev.push({ at: t + 100, type: "stage", stage: "voice", status: "active", detail: "speaking" });
+  // Spoken reply and chat post.
   ev.push({
     at: t + 300,
     type: "segment",
-    segment: { id: "a", speaker: "Nova", offset: 27, text: content.spoken, translations: content.spokenTranslations },
+    segment: { id: "a", speaker: "Lumi", offset: 30, text: content.spoken, translations: content.spokenTranslations },
   });
   ev.push({ at: t + 600, type: "posted" });
   t += 2600;
-  ev.push({ at: t, type: "stage", stage: "voice", status: "done", detail: "spoken, in chat" });
 
   ev.push({
-    at: t + 900,
+    at: t + 600,
     type: "segment",
-    segment: { id: "c", speaker: content.closer.speaker, offset: 34, text: content.closer.text, translations: content.closer.translations },
+    segment: { id: "c", speaker: content.closer.speaker, offset: 37, text: content.closer.text, translations: content.closer.translations },
   });
-  t += 2600;
-  ev.push({ at: t, type: "stage", stage: "listening", status: "done", detail: "meeting ended" });
-  ev.push({ at: t, type: "stage", stage: "transcription", status: "done", detail: "6 lines" });
-  ev.push({ at: t + 200, type: "summary", summary: content.summary });
-  ev.push({ at: t + 400, type: "end" });
+  t += 2400;
+  ev.push({ at: t, type: "stage", stage: "listen", status: "done", detail: "meeting ended" });
+  ev.push({ at: t + 100, type: "stage", stage: "notes", status: "active", detail: "summarising" });
+  ev.push({ at: t + 900, type: "summary", summary: content.summary });
+  ev.push({ at: t + 900, type: "stage", stage: "notes", status: "done", detail: "summary and action items" });
+  ev.push({ at: t + 1100, type: "end" });
 
   ev.sort((a, b) => a.at - b.at);
-  return { preset: content.preset, events: ev, duration: t + 400 };
+  return { preset: content.preset, events: ev, duration: t + 1100, joinAt: JOIN_AT };
 }
 
 /* ------------------------------------------------------------------------------------------------ */
@@ -448,11 +479,26 @@ export function buildScript(presetId: string): DemoScript {
 
 export function initialState(): DemoState {
   const stages = Object.fromEntries(STAGES.map((s) => [s.id, { status: "idle" as StageStatus, detail: "" }])) as DemoState["stages"];
-  return { segments: [], stages, query: null, results: [], answer: null, posted: false, summary: null, finished: false, focus: "research" };
+  return {
+    presence: "away",
+    segments: [],
+    stages,
+    query: null,
+    results: [],
+    answer: null,
+    posted: false,
+    summary: null,
+    finished: false,
+    focus: "research",
+  };
 }
 
 export function reduce(state: DemoState, event: DemoEvent): DemoState {
   switch (event.type) {
+    case "prompt":
+      return { ...state, presence: "asking" };
+    case "joined":
+      return { ...state, presence: "joined" };
     case "segment":
       return { ...state, segments: [...state.segments, event.segment] };
     case "stage":
@@ -508,7 +554,7 @@ export function visibleAnswer(state: DemoState, t: number): { text: string; done
 
 export type AnswerPart = { kind: "text"; text: string } | { kind: "cite"; n: number };
 
-/** Split an answer into text and [n] citation markers, as the backend formats them. */
+/** Split an answer into text and [n] citation markers. */
 export function parseCitations(text: string): AnswerPart[] {
   const parts: AnswerPart[] = [];
   const re = /\[(\d{1,2})\]/g;
@@ -529,14 +575,32 @@ export function formatOffset(seconds: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-/** Who is speaking at time t: the author of a line for 1.6 s after it appears, or Nova while the voice stage runs. */
+/** How long a spoken line counts as "being spoken" after it appears. */
+const SPEAKING_MS = 1600;
+const LUMI_SPEAKING_MS = 2400;
+
+/** Who is speaking at time t: the author of a line for a moment after it appears. */
 export function currentSpeaker(script: DemoScript, t: number): string | null {
   let who: string | null = null;
   for (const e of script.events) {
     if (e.at > t) break;
-    if (e.type === "segment" && t - e.at < 1600) who = e.segment.speaker;
+    if (e.type === "segment") {
+      const window = e.segment.speaker === "Lumi" ? LUMI_SPEAKING_MS : SPEAKING_MS;
+      who = t - e.at < window ? e.segment.speaker : null;
+    }
   }
-  const st = stateAt(script, t);
-  if (st.stages.voice.status === "active") return "Nova";
   return who;
+}
+
+/** Lumi's mascot state at time t, for the orb in the demo. */
+export function lumiMood(script: DemoScript, t: number): "idle" | "asking" | "listening" | "thinking" | "speaking" {
+  const st = stateAt(script, t);
+  if (st.presence === "away") return "idle";
+  if (st.presence === "asking") return "asking";
+  if (currentSpeaker(script, t) === "Lumi") return "speaking";
+  if (st.stages.wake.status === "active" || st.stages.research.status === "active" || st.stages.answer.status === "active") {
+    return "thinking";
+  }
+  if (st.finished) return "idle";
+  return "listening";
 }

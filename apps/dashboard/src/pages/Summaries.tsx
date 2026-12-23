@@ -166,7 +166,7 @@ export default function SummariesPage() {
     <Page wide>
       <PageHeader title="Summaries" description="Minutes for every meeting: overview, decisions, action items and open questions." />
       {meetings && meetings.length === 0 ? (
-        <Card><EmptyState icon={<FileText />} title="No summaries yet" action={<Link to="/meetings" className={buttonVariants({ variant: "outline" })}>Go to meetings</Link>}>The assistant writes minutes when a meeting ends.</EmptyState></Card>
+        <Card><EmptyState icon={<FileText />} title="No summaries yet" action={<Link to="/meetings" className={buttonVariants({ variant: "outline" })}>Go to meetings</Link>}>Lumi writes minutes when a meeting ends.</EmptyState></Card>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
           <aside className="min-w-0">

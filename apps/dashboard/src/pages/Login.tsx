@@ -39,7 +39,7 @@ export default function LoginPage({ passwordLogin, onSignedIn }: { passwordLogin
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }} className="w-full max-w-[360px]">
         <div className="mb-8 flex flex-col items-center text-center">
           <LogoMark className="size-11" />
-          <h1 className="mt-5 text-[19px] font-semibold tracking-[-0.015em]">Sign in to MeetMind AI</h1>
+          <h1 className="mt-5 text-[19px] font-semibold tracking-[-0.015em]">Sign in to Lumi</h1>
           <p className="mt-1.5 text-[13px] text-muted">This server is protected. {mode === "password" ? "Enter the admin password." : "Paste an API token."}</p>
         </div>
         <form onSubmit={submit} className="space-y-4 rounded-lg border border-line bg-surface-1 p-5">

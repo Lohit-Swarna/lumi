@@ -80,7 +80,7 @@ def _loop(app):
 def test_bot_joins_listens_answers_and_speaks(server, platform):
     base, app = server
     c = httpx.Client(base_url=base, timeout=30)
-    meeting = c.post("/api/meetings/test", params={"platform": platform, "bot_name": "Nova"}).json()
+    meeting = c.post("/api/meetings/test", params={"platform": platform, "bot_name": "Lumi"}).json()
     mid = meeting["id"]
 
     def detail():
@@ -96,11 +96,11 @@ def test_bot_joins_listens_answers_and_speaks(server, platform):
     loop = session._tasks and next(iter(session._tasks)).get_loop()
     app.state._loop = loop
 
-    stats = wait(lambda: (s := page_stats(app, mid)) and s["joinedName"] == "Nova" and s)
-    wait(lambda: any("Hi, I'm Nova" in m["text"] for m in page_stats(app, mid)["chats"]))  # greeting in chat
+    stats = wait(lambda: (s := page_stats(app, mid)) and s["joinedName"] == "Lumi" and s)
+    wait(lambda: any("Hi, I'm Lumi" in m["text"] for m in page_stats(app, mid)["chats"]))  # greeting in chat
 
     # a participant speaks; the bot hears it through the WebRTC tap
-    r = c.post(f"/api/meetings/{mid}/simulate", json={"say": "Hey Nova, what is the capital of France?"})
+    r = c.post(f"/api/meetings/{mid}/simulate", json={"say": "Hey Lumi, what is the capital of France?"})
     assert r.status_code == 200, r.text
     d = wait(lambda: (x := detail())["interactions"] and x)
     it = d["interactions"][0]

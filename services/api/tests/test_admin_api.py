@@ -94,7 +94,7 @@ def test_model_pull_error_is_reported(client, services):
 
 # ------------------------------------------------------------------ history, stats, sources
 def test_stats_sources_memory_and_data_deletion(client, services):
-    services.stt.push("Hey Nova, what is the capital of France?")
+    services.stt.push("Hey Lumi, what is the capital of France?")
     mid = client.post("/api/meetings", json={"url": MEET}).json()["id"]
     assert poll(lambda: client.get(f"/api/meetings/{mid}").json()["meeting"]["status"] == "in_meeting")
     client.portal.call(FakeBot.instances[-1].say_something)

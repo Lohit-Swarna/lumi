@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# MeetMind AI marketing website: static build served by Caddy.
+# Lumi marketing website: static build served by Caddy.
 FROM node:22-bookworm-slim AS build
 WORKDIR /src/apps/website
 COPY packages/ui /src/packages/ui

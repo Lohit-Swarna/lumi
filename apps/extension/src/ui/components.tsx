@@ -9,8 +9,9 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
-export function Logo({ size = 22 }: { size?: number }) {
-  return <img src="/logo.svg" width={size} height={size} alt="" className="block shrink-0" draggable={false} />;
+/** Lumi, the companion orb (packages/ui/mascot.svg). `asking` makes it hop, as in the "Can I join in?" prompt. */
+export function Logo({ size = 22, asking = false }: { size?: number; asking?: boolean }) {
+  return <img src="/mascot.svg" width={size} height={size} alt="" className={cx("block shrink-0 scale-[1.14]", asking && "lumi-hop")} draggable={false} />;
 }
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";

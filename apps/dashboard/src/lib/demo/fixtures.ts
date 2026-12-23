@@ -4,6 +4,7 @@
  */
 import type {
   Activity,
+  Detection,
   Health,
   Interaction,
   Meeting,
@@ -11,6 +12,7 @@ import type {
   Models,
   SearchRecord,
   Segment,
+  SetupStatus,
   Source,
   Summary,
 } from "../types";
@@ -62,7 +64,7 @@ function base(partial: Partial<Meeting> & Pick<Meeting, "id" | "title" | "platfo
   return {
     url: partial.platform === "teams" ? "https://teams.microsoft.com/l/meetup-join/19%3ameeting" : `https://meet.google.com/${partial.id.slice(0, 3)}-wqxz-${partial.id.slice(-3)}`,
     mode: "bot",
-    bot_name: "Nova",
+    bot_name: "Lumi",
     status_detail: "",
     language: "en",
     translate_to: "",
@@ -82,7 +84,7 @@ function base(partial: Partial<Meeting> & Pick<Meeting, "id" | "title" | "platfo
 const ROADMAP_SUMMARY: Summary = {
   title: "Q1 roadmap review",
   overview:
-    "The team agreed the Q1 scope: ship the Chrome extension as the default way to use MeetMind, move live events to Redis Streams, and add semantic memory across meetings. Self-hosting on a single 8 GB machine stays a hard requirement, so the default model remains qwen3:4b and large models stay optional.",
+    "The team agreed the Q1 scope: ship the Chrome extension as the default way to use Lumi, move live events to Redis Streams, and add semantic memory across meetings. Self-hosting on a single 8 GB machine stays a hard requirement, so the default model remains qwen3:4b and large models stay optional.",
   key_points: [
     "Extension mode removes the need for a bot account and works in meetings that block anonymous joins.",
     "Redis Streams replaces in-process pub/sub so several API workers can share live events.",
@@ -186,13 +188,13 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
         ["Priya Raman", "Okay, let's get started. Three things today: vector search, the event bus, and the extension."],
         ["Sam Okafor", "On vector search, we're at about two million transcript chunks across the pilot workspaces."],
         ["Sam Okafor", "IVFFlat is fine for recall but the index needs a rebuild every time the distribution shifts."],
-        ["Priya Raman", "Hey Nova, does pgvector support HNSW indexes on Postgres 16?"],
-        ["Nova", "Yes. pgvector added HNSW indexes in version 0.5.0. They build slower than IVFFlat but give a better speed and recall trade-off. My take: for two million chunks HNSW is the better default.", { source: "assistant" }],
+        ["Priya Raman", "Hey Lumi, does pgvector support HNSW indexes on Postgres 16?"],
+        ["Lumi", "Yes. pgvector added HNSW indexes in version 0.5.0. They build slower than IVFFlat but give a better speed and recall trade-off. My take: for two million chunks HNSW is the better default.", { source: "assistant" }],
         ["Sam Okafor", "Good, that matches what I saw. I'll run the benchmark with m sixteen and ef construction sixty-four."],
         ["Lena Fischer", "For the event bus, I want to move off in-process pub/sub before we run more than one API worker."],
         ["Diego Alvarez", "¿Y si usamos Redis Streams en lugar de pub/sub?", { language: "es", translation: "What if we use Redis Streams instead of pub/sub?" }],
-        ["Lena Fischer", "@Nova what's the practical difference between Redis Streams and pub/sub for fan-out?", { source: "chat" }],
-        ["Nova", "Pub/Sub delivers a message only to subscribers that are connected at that moment. Streams persist messages and support consumer groups, so a worker that reconnects can resume. My take: Streams fit the dashboard and extension fan-out better.", { source: "assistant" }],
+        ["Lena Fischer", "@Lumi what's the practical difference between Redis Streams and pub/sub for fan-out?", { source: "chat" }],
+        ["Lumi", "Pub/Sub delivers a message only to subscribers that are connected at that moment. Streams persist messages and support consumer groups, so a worker that reconnects can resume. My take: Streams fit the dashboard and extension fan-out better.", { source: "assistant" }],
         ["Lena Fischer", "Right, that's the reason. If a dashboard tab reconnects it should catch up on what it missed."],
         ["Diego Alvarez", "Perfecto. Entonces lo dejamos para el próximo sprint.", { language: "es", translation: "Perfect. Then we leave it for the next sprint." }],
         ["Priya Raman", "Last thing, the extension. Lena, you looked into audio capture?"],
@@ -253,15 +255,15 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
       notes: "",
       lines: [
         ["Priya Raman", "Welcome everyone. The goal today is to lock the Q1 scope so we can plan sprints next week."],
-        ["Priya Raman", "I'd like to start with the extension, since it changes how most people will use MeetMind."],
+        ["Priya Raman", "I'd like to start with the extension, since it changes how most people will use Lumi."],
         ["Lena Fischer", "The extension prototype works in Meet. It reads captions and chat, and streams tab audio to the server."],
         ["Lena Fischer", "The big win is that nobody needs a bot account, and it works in meetings that block anonymous joins."],
         ["Sam Okafor", "What about Teams? Their web client changes the DOM every few weeks."],
         ["Lena Fischer", "Teams is phase two. We start with Meet and keep the content script small so it's easy to patch."],
         ["Diego Alvarez", "From the privacy side, I need a visible consent notice before any audio leaves the browser."],
         ["Priya Raman", "Agreed, that's non-negotiable. Let's make require consent the default."],
-        ["Sam Okafor", "Hey Nova, how much faster is whisper large-v3-turbo than large-v3?"],
-        ["Nova", "Large-v3-turbo has 4 decoder layers instead of 32, which makes it several times faster with a small quality drop. My take: offer it as the GPU default.", { source: "assistant" }],
+        ["Sam Okafor", "Hey Lumi, how much faster is whisper large-v3-turbo than large-v3?"],
+        ["Lumi", "Large-v3-turbo has 4 decoder layers instead of 32, which makes it several times faster with a small quality drop. My take: offer it as the GPU default.", { source: "assistant" }],
         ["Sam Okafor", "Then small stays the CPU default, and turbo is what we recommend on a GPU."],
         ["Priya Raman", "Next, the event bus. Lena?"],
         ["Lena Fischer", "Today live events go through in-process pub/sub, so we can't run more than one API worker."],
@@ -318,8 +320,8 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
         ["Priya Raman", "Then extension mode is the right fit; it runs inside your own browser session."],
         ["Hanna Berg", "Legal needs a consent notice before recording. Is that configurable?"],
         ["Priya Raman", "Yes, require consent is on by default and shows a notice in the meeting chat."],
-        ["Marcus Lee", "@Nova does GDPR require consent for meeting transcription, or is legitimate interest enough?", { source: "chat" }],
-        ["Nova", "GDPR allows several lawful bases, including consent and legitimate interest. My take: ask your DPO; consent is the safer default.", { source: "assistant" }],
+        ["Marcus Lee", "@Lumi does GDPR require consent for meeting transcription, or is legitimate interest enough?", { source: "chat" }],
+        ["Lumi", "GDPR allows several lawful bases, including consent and legitimate interest. My take: ask your DPO; consent is the safer default.", { source: "assistant" }],
         ["Hanna Berg", "We'll go with consent and 90-day retention for the pilot."],
       ],
       interactions: [
@@ -356,8 +358,8 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
       lines: [
         ["Lena Fischer", "Let's look at step two, connecting the extension.", { translation: "Schauen wir uns Schritt zwei an, die Verbindung der Erweiterung." }],
         ["Jonas Weber", "Testers paused here. The token instructions feel technical.", { translation: "Die Tester haben hier gezögert. Die Token-Anleitung wirkt technisch." }],
-        ["Sam Okafor", "Hey Nova, what contrast ratio does WCAG AA require for body text?"],
-        ["Nova", "WCAG AA requires at least 4.5 to 1 for normal text and 3 to 1 for large text.", { source: "assistant" }],
+        ["Sam Okafor", "Hey Lumi, what contrast ratio does WCAG AA require for body text?"],
+        ["Lumi", "WCAG AA requires at least 4.5 to 1 for normal text and 3 to 1 for large text.", { source: "assistant" }],
         ["Lena Fischer", "Then our faint helper text fails on dark surfaces. Let's lighten it.", { translation: "Dann fällt unser blasser Hilfetext auf dunklen Flächen durch. Machen wir ihn heller." }],
       ],
       interactions: [
@@ -392,8 +394,8 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
       lines: [
         ["Diego Alvarez", "Timeline first: latency jumped at 14:05, right after the deploy."],
         ["Lena Fischer", "The deploy flushed the search cache, so every question went to SearXNG."],
-        ["Priya Raman", "Hey Nova, how do I enable the JSON format in SearXNG?"],
-        ["Nova", "Add json to search.formats in settings.yml and restart SearXNG.", { source: "assistant" }],
+        ["Priya Raman", "Hey Lumi, how do I enable the JSON format in SearXNG?"],
+        ["Lumi", "Add json to search.formats in settings.yml and restart SearXNG.", { source: "assistant" }],
         ["Diego Alvarez", "And one engine was holding connections for the full ten seconds."],
       ],
       interactions: [
@@ -426,8 +428,8 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
       pace: 30,
       notes: "",
       lines: [
-        ["Alex", "Hey Nova, what is the capital of France?"],
-        ["Nova", "Paris is the capital of France.", { source: "assistant" }],
+        ["Alex", "Hey Lumi, what is the capital of France?"],
+        ["Lumi", "Paris is the capital of France.", { source: "assistant" }],
       ],
       interactions: [
         {
@@ -655,8 +657,46 @@ export function buildHealth(active: number): Health {
     stt: { ok: true, backend: "faster-whisper", model: "small", loaded: true, device: "cpu", compute_type: "int8" },
     vad: { ok: true, backend: "silero", threshold_db: -42 },
     tts: { ok: true, backend: "piper", voice: "en_US-ljspeech-medium" },
-    database: { ok: true, backend: "sqlite", detail: "data/meetmind.db · 48.2 MB" },
+    database: { ok: true, backend: "sqlite", detail: "data/lumi.db · 48.2 MB" },
     redis: { ok: false, url: "redis://redis:6379/0", error: "Connection refused (redis:6379). Falling back to the in-process event bus." },
     bots: { active, limit: 4 },
+  };
+}
+
+// ------------------------------------------------------------------ companion (v2)
+
+/** Recent meetings Lumi noticed, newest first. The first one is still waiting for an answer. */
+export function buildDetections(now = Date.now()): Detection[] {
+  const at = (msAgo: number) => iso(now - msAgo);
+  return [
+    { id: "det-7c1e", app: "google_meet", source: "extension", title: "Customer call: Northwind onboarding", url: "https://meet.google.com/kfp-qwzt-rvn", decision: "ask", reason: "Your default: always ask", created_at: at(40_000), expires_at: iso(now + 20 * MIN), status: "pending", meeting_id: null },
+    { id: "det-5a90", app: "teams", source: "calendar", title: "Design review", url: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_design", decision: "join", reason: "On your calendar", created_at: at(2 * HOUR + 4 * MIN), expires_at: at(2 * HOUR + 3 * MIN), status: "joined", meeting_id: null },
+    { id: "det-3b24", app: "zoom", source: "desktop", title: "1:1 with Sam", url: "", decision: "ask", reason: "Your default: always ask", created_at: at(5 * HOUR), expires_at: at(5 * HOUR - 45_000), status: "declined", meeting_id: null },
+    { id: "det-1f6d", app: "slack", source: "desktop", title: "Huddle in #release", url: "", decision: "ignore", reason: "Your setting for Slack huddles: never join", created_at: at(DAY + 2 * HOUR), expires_at: at(DAY + 2 * HOUR), status: "declined", meeting_id: null },
+    { id: "det-0e88", app: "google_meet", source: "desktop", title: "Q1 roadmap review", url: "https://meet.google.com/abc-defg-hij", decision: "quiet", reason: "Joined quietly while you were presenting", created_at: at(DAY + 5 * HOUR), expires_at: at(DAY + 5 * HOUR), status: "joined", meeting_id: null },
+  ];
+}
+
+/** A detection that the demo "notices" a few seconds after the dashboard opens, to show the live prompt. */
+export function demoIncomingDetection(now = Date.now()): Detection {
+  return { id: `det-${Math.random().toString(16).slice(2, 6)}`, app: "zoom", source: "desktop", title: "Weekly product sync", url: "", decision: "ask", reason: "Your default: always ask", created_at: iso(now), expires_at: iso(now + 45_000), status: "pending", meeting_id: null };
+}
+
+/** First-run setup. `ready: false` shows the setup banner (open the demo with `&setup=1`). */
+export function buildSetup(ready: boolean, profile: "standard" | "light" = "standard"): SetupStatus {
+  const light = profile === "light";
+  const comps: SetupStatus["components"] = [
+    { id: "runtime", name: "Lumi engine", description: "Runs everything on this computer", size_bytes: 38_000_000, status: "ready", downloaded_bytes: 38_000_000 },
+    { id: "llm", name: "Language model", description: "Understands questions and writes answers and notes", size_bytes: light ? 1_280_000_000 : 2_500_000_000, status: "missing", downloaded_bytes: 0 },
+    { id: "whisper", name: "Speech recognition", description: "Turns what people say into text", size_bytes: light ? 148_000_000 : 488_000_000, status: "missing", downloaded_bytes: 0 },
+    { id: "embedding", name: "Meeting memory", description: "Finds things said in earlier meetings", size_bytes: 140_000_000, status: "missing", downloaded_bytes: 0 },
+    { id: "voice", name: "Voice", description: "Lets Lumi answer out loud", size_bytes: 63_000_000, status: "missing", downloaded_bytes: 0 },
+    { id: "vad", name: "Speech detection", description: "Notices when someone starts and stops talking", size_bytes: 2_300_000, status: "ready", downloaded_bytes: 2_300_000 },
+  ];
+  return {
+    ready,
+    profile,
+    disk_free_bytes: 118_400_000_000,
+    components: ready ? comps.map((c) => ({ ...c, status: "ready", downloaded_bytes: c.size_bytes })) : comps,
   };
 }

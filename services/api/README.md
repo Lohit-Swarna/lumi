@@ -1,13 +1,18 @@
-# MeetMind AI — backend (`services/api`)
+# Lumi — backend (`services/api`)
 
-FastAPI service that runs the meeting assistant: meeting bots (Playwright, Google Meet / Teams),
-the extension stream (Mode A, the user's own browser), voice activity detection (Silero or energy),
-speech-to-text (faster-whisper), text-to-speech (Piper / espeak-ng), web research (SearXNG +
-page reader), the specialist agents, semantic meeting memory and the REST/WebSocket API used by
-the dashboard, the Chrome extension and the desktop app.
+FastAPI service that runs Lumi, the meeting companion: meeting bots (Playwright, Google Meet / Teams),
+the extension stream (Mode A, the user's own browser) and the desktop app's local listening sessions,
+voice activity detection (Silero or energy), speech-to-text (faster-whisper), text-to-speech (Piper /
+espeak-ng), the language model (a bundled llama.cpp `llama-server` in the desktop app, Ollama on
+servers), web research (built-in DuckDuckGo + Wikipedia search, or SearXNG, + page reader), the
+specialist agents, semantic meeting memory, the companion's join policy and calendar watcher, the
+first-run model downloads and the REST/WebSocket API used by the dashboard, the Chrome extension
+and the desktop app.
 
 Endpoint reference: [`docs/architecture/api.md`](../../docs/architecture/api.md). The contract
 shared with the other apps: [`docs/architecture/interfaces.md`](../../docs/architecture/interfaces.md).
+The desktop runtime (llama.cpp, model downloads, mirrors, licences):
+[`docs/architecture/runtime.md`](../../docs/architecture/runtime.md).
 
 ## Run it
 
@@ -19,9 +24,22 @@ playwright install chromium        # or set MA_BROWSER_EXECUTABLE to a system Ch
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Needs a local [Ollama](https://ollama.com) (`ollama pull qwen3:4b` and `ollama pull nomic-embed-text`)
-and a [SearXNG](https://docs.searxng.org) instance with the JSON format enabled. Without models you
-can try everything with `MA_LLM_BACKEND=fake MA_STT_BACKEND=fake MA_TTS_BACKEND=fake`.
+As a server it needs a local [Ollama](https://ollama.com) (`ollama pull qwen3:4b` and
+`ollama pull nomic-embed-text`) and a [SearXNG](https://docs.searxng.org) instance with the JSON
+format enabled (or `MA_SEARCH_BACKEND=builtin`). Without models you can try everything with
+`MA_LLM_BACKEND=fake MA_STT_BACKEND=fake MA_TTS_BACKEND=fake`.
+
+Like the desktop app runs it (no Ollama, no SearXNG; models downloaded through the API):
+
+```bash
+../../apps/desktop/scripts/fetch-llama-server.sh    # llama.cpp b13000 -> apps/desktop/src-tauri/binaries/
+B=$PWD/../../apps/desktop/src-tauri/binaries
+MA_DESKTOP=1 MA_DATA_DIR=./data-desktop \
+MA_LLAMA_SERVER_BINARY=$B/llama-server-x86_64-unknown-linux-gnu MA_LLAMA_LIB_DIR=$B/llama-libs-x86_64-unknown-linux-gnu \
+  uvicorn app.main:app --port 8000
+curl -X POST localhost:8000/api/setup/install -H 'content-type: application/json' -d '{"profile": "light"}'
+curl localhost:8000/api/setup/status
+```
 
 The database schema is created and upgraded automatically at start-up (Alembic, `app/migrations`).
 A 1.0 database (created before Alembic) is detected and upgraded in place. For manual work:
@@ -37,6 +55,7 @@ Some tests use real local services when they are available and skip otherwise:
 
 | What | Needs | Override |
 |---|---|---|
+| The real llama.cpp `llama-server` with a tiny random-weight model (`tests/test_llamacpp_real.py`) | a `llama-server` binary and a `ggml-vocab-*.gguf` from the llama.cpp repository (the test builds the model with the `gguf` package) | `MA_TEST_LLAMA_SERVER`, `MA_TEST_LLAMA_LIB_DIR`, `MA_TEST_LLAMA_VOCAB` or `MA_TEST_LLAMA_MODEL` (see the test's docstring) |
 | PostgreSQL run of the main API flow, pgvector store | PostgreSQL on localhost:5432 (user/password `postgres`), `pgvector` extension for the vector test | `MA_TEST_PG_URL` (an admin URL; a throwaway database is created and dropped) |
 | Redis search cache | `redis-server` on localhost:6379 (uses db 15, flushed) | `MA_TEST_REDIS_URL` |
 | Silero VAD and the extension end-to-end test on real speech | `espeak-ng` and `faster-whisper` + `onnxruntime` | |
@@ -47,6 +66,34 @@ Some tests use real local services when they are available and skip otherwise:
 Every setting is an environment variable with the `MA_` prefix (or a line in `.env`). Settings
 marked *runtime* have a counterpart in `GET/PUT /api/settings`: the environment gives the default,
 changes made in the dashboard are stored in the database and win from then on.
+
+### Added in 2.0 (Lumi desktop)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MA_DESKTOP` | `false` | Desktop sidecar mode: data in the per-user folder, `llamacpp`, `builtin` search, Silero VAD, no Redis (see runtime.md) |
+| `MA_LLM_BACKEND` | `llamacpp` (desktop) / `ollama` | also `openai` (`MA_OPENAI_BASE_URL`, `MA_OPENAI_MODEL`, `MA_OPENAI_API_KEY`) and `fake` |
+| `MA_LLAMA_SERVER_BINARY` | `llama-server` on PATH | The llama.cpp server (the desktop app's sidecar) |
+| `MA_LLAMA_LIB_DIR` | empty | Folder of llama.cpp's shared libraries when they are not next to the binary |
+| `MA_LLAMA_MODEL_PATH` / `MA_LLAMA_EMBEDDING_MODEL_PATH` | the downloaded files | GGUF files to use instead of the setup's downloads |
+| `MA_LLAMA_CTX_SIZE` | `8192` | Context size of the chat server |
+| `MA_LLAMA_THREADS` / `MA_LLAMA_GPU_LAYERS` | `0` / `-1` | `-t` / `-ngl` for llama-server (0 / -1 = its defaults) |
+| `MA_LLAMA_EXTRA_ARGS` | empty | More llama-server arguments (shell-style) |
+| `MA_LLAMA_START_TIMEOUT_S` / `MA_LLAMA_MAX_RESTARTS` | `180` / `5` | Load timeout; crashes in a row before giving up |
+| `MA_MODEL_PROFILE` | remembered, else by RAM | `standard` or `light` |
+| `MA_MODEL_MIRROR` | empty | Replaces `https://huggingface.co` in the model manifest (corporate mirrors) |
+| `MA_DOWNLOAD_CONCURRENCY` | `2` | Files downloaded at once |
+| `MA_SEARCH_BACKEND` | `builtin` (desktop) / `searxng` | `builtin` = DuckDuckGo HTML + Wikipedia API, no key; `none` disables web search |
+| `MA_SEARCH_MIN_INTERVAL_S` | `1.0` | Built-in search: at most one request per source per interval |
+| `MA_PIPER_BINARY` | `piper` | The Piper executable (the desktop app's sidecar); missing Piper or voice falls back to espeak-ng |
+| `MA_PIPER_VOICE` | the downloaded voice (desktop) | Piper voice `.onnx` |
+| `MA_CALENDAR_REFRESH_S` / `MA_CALENDAR_CHECK_S` / `MA_CALENDAR_LEAD_S` | `600` / `60` / `180` | Calendar fetch period, check period, how early a meeting is reported |
+| `MA_DETECTION_DEDUPE_S` | `600` | Reports of the same meeting within this window are one detection |
+
+Renamed defaults: `MA_DEFAULT_BOT_NAME` is `Lumi` (wake phrases "hey lumi", "ok lumi", "lumi", plus
+common mis-transcriptions such as "loomi", "lumy", "lou me"), `MA_APP_NAME` is `Lumi`,
+`MA_USER_AGENT` is `Lumi/1.0 (+open-source meeting companion)`. Runtime settings gained the
+`companion` section (join policy).
 
 ### Added in 1.1
 
@@ -103,9 +150,12 @@ coordinator (route: search / answer / summarize / translate) ◄─────�
 Every step writes an `activity` row and publishes an `activity` event (the dashboard's agent monitor).
 
 * `app/agent/` — coordinator (`agent.py`), specialists, activity log, semantic memory, wake-word detection
-* `app/search/` — SearXNG client, ranking, cache, research pipeline, page reader/renderer
+* `app/llm/` — Ollama, the llama.cpp runtime supervisor (`llamacpp.py`), the OpenAI-compatible client, the fake LLM
+* `app/search/` — built-in search (DuckDuckGo + Wikipedia), SearXNG client, ranking, cache, research pipeline, page reader/renderer
 * `app/speech/` — audio helpers, VAD (Silero + energy), STT, TTS
-* `app/meetings/` — Meet/Teams bots, the extension bridge, mock meetings
+* `app/meetings/` — Meet/Teams bots, the extension bridge (also used by local desktop sessions), mock meetings
+* `app/companion/` — join policy, detections, calendar (ICS) watcher
+* `app/setup/` — model manifest (`models.json`) and the resumable, verified downloader
 * `app/services/` — sessions, manager, container, retention
 * `app/api/` — REST + WebSocket routes
 * `app/migrations/` — Alembic
@@ -113,7 +163,9 @@ Every step writes an `activity` row and publishes an `activity` event (the dashb
 ## Privacy
 
 Audio, transcripts and embeddings never leave your machine: speech recognition, the LLM and
-the embedding model run locally (Ollama), and there is no telemetry. Only search queries go to
-your SearXNG instance (which forwards them to the search engines you configured there), and the
-pages of search results are fetched to read them. The search cache (memory or your Redis) holds
-search results and page text keyed by a hash of the query.
+the embedding model run locally (llama.cpp or Ollama), and there is no telemetry. Only search
+queries leave the machine: to DuckDuckGo and Wikipedia (built-in search) or to your SearXNG
+instance, and the pages of search results are fetched to read them. Model files are downloaded
+once from Hugging Face (or `MA_MODEL_MIRROR`); calendar links are fetched only from the URLs you
+configure and are never logged. The search cache (memory or your Redis) holds search results and
+page text keyed by a hash of the query.

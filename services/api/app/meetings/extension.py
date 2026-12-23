@@ -1,4 +1,5 @@
-"""Mode A: the user's own browser (the MeetMind Chrome extension) captures the meeting tab.
+"""Mode A: the user's own browser (the Lumi Chrome extension) captures the meeting tab; the Lumi
+desktop app's ``listen_local`` sessions (system audio + microphone) use the same bridge.
 
 ``ExtensionBridge`` implements the :class:`MeetingBot` interface for a
 :class:`~app.services.session.MeetingSession`, so the same VAD/STT/agent pipeline runs whether the

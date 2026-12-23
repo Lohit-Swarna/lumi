@@ -1,4 +1,7 @@
-"""Extension mode (Mode A): the Chrome extension streams the meeting tab's audio and chat."""
+"""Extension mode (Mode A): the Chrome extension streams the meeting tab's audio and chat.
+
+The desktop companion's ``listen_local`` sessions (``mode: "local"``) use the same stream protocol.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -109,7 +112,7 @@ async def extension_stream(ws: WebSocket, meeting_id: str) -> None:
         return
     mgr: SessionManager = ws.app.state.manager
     session: MeetingSession | None = mgr.sessions.get(meeting_id)
-    if session is None or session.mode != "extension":
+    if session is None or session.mode not in ("extension", "local"):
         await ws.close(code=4404)
         return
     for _ in range(250):  # the session creates its bridge as soon as it starts running

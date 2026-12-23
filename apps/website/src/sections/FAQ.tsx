@@ -3,50 +3,49 @@ import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Reveal } from "../components/ui/Reveal";
 import { Section, SectionHeader } from "../components/ui/Section";
-import { ISSUES_URL, LIMITATIONS_URL } from "../config";
-
-const ext = { target: "_blank", rel: "noopener noreferrer", className: "text-fg underline underline-offset-4" } as const;
+import { ISSUES_URL } from "../config";
 
 const FAQS: { q: string; a: ReactNode }[] = [
   {
+    q: "Does Lumi join meetings without asking?",
+    a: "Not unless you tell it to. Out of the box Lumi asks \u201cHey, can I join in?\u201d every time, and stays out if you say no or ignore it. You can also let it join on its own, join the meetings on your calendar and ask about the rest, join quietly just to take notes, or never join. Each app can have its own rule, and you can pause Lumi for an hour or until tomorrow.",
+  },
+  {
+    q: "Does anything leave my computer?",
+    a: "Your meetings don't. Listening, transcription, answers, translation and notes all happen on your computer, and nothing is recorded to the cloud. The one exception is when you ask a question that needs the web: then only the search words are sent, never audio or the transcript. You can turn web answers off. The first time you open Lumi it downloads what it needs to work, once.",
+  },
+  {
+    q: "Which meeting apps does it work with?",
+    a: "Google Meet, Microsoft Teams and Zoom, and any other meeting app on your computer. Lumi can join Google Meet and Microsoft Teams as a visible participant with its own name. For every other app, Zoom included, it listens on your computer to the call you're in.",
+  },
+  {
+    q: "Do I need an account?",
+    a: "No. There is no sign-up, no login and no email address to give. Download it, open it, done.",
+  },
+  {
     q: "Is it really free?",
-    a: "Yes. The code is Apache-2.0 and there is no paid tier, no account and no usage limit. The default models are under permissive licenses too. Your only costs are the computer it runs on and its electricity.",
+    a: "Yes. Lumi is free and open source, with no paid plan, no trial and no limit on meetings. It runs on your own computer, so there is nothing for us to charge you for.",
   },
   {
-    q: "Does audio leave my machine?",
-    a: "No. Audio is transcribed by Whisper on your server and the language model runs in Ollama on the same machine. The only thing that goes out is a web search query, through your own SearXNG instance, when a question needs current information. You can turn web search off.",
-  },
-  {
-    q: "Which models does it use?",
-    a: "Qwen3 4B through Ollama by default (Apache-2.0), Whisper \u201csmall\u201d through faster-whisper for transcription, Silero for voice activity detection and a Piper voice for speech. You can pick any Ollama model, such as qwen3:1.7b for small machines or qwen3:14b on a GPU, and any Whisper size up to large-v3.",
-  },
-  {
-    q: "Can it join a meeting without being admitted?",
-    a: "No. In participant mode Nova asks to join like any guest and waits in the lobby until a host admits it. It never bypasses waiting rooms, admission or meeting restrictions. With the Chrome extension there is no separate participant at all: it works inside the call you already joined.",
-  },
-  {
-    q: "Does it work with Microsoft Teams?",
+    q: "Will other people know Lumi is there?",
     a: (
       <>
-        Experimentally. The organizer's tenant has to allow anonymous joins, guest chat may be disabled, and the Teams web
-        client changes often, so expect rough edges. Google Meet is the primary target. See the{" "}
-        <a href={LIMITATIONS_URL} {...ext}>
-          platform limitations
-        </a>
-        .
+        When Lumi joins as a participant, yes: it appears under its own name and introduces itself as an AI assistant. When
+        it only listens on your computer, nobody else can see it, so tell people you're taking AI notes. Recording and
+        consent laws differ between countries and states, and some require everyone's agreement.
       </>
     ),
   },
   {
-    q: "Do I need a GPU?",
-    a: "No. It runs on a CPU with 8 GB of RAM (16 GB recommended); answers then take a few seconds longer. An NVIDIA GPU makes transcription and answers much faster and lets you use larger models.",
+    q: "Will it run on my computer?",
+    a: "Most likely. Lumi needs a Mac or PC from the last few years with 8 GB of memory (16 GB is better) and about 5 GB of free space. It works on macOS, Windows and Linux.",
   },
   {
-    q: "Is it affiliated with Google, Microsoft or Botato?",
+    q: "Is Lumi affiliated with Google, Microsoft, Zoom or Botato?",
     a: (
       <>
-        No. MeetMind AI is an independent open-source project. Questions and bug reports are welcome on{" "}
-        <a href={ISSUES_URL} {...ext}>
+        No. Lumi is an independent open-source project. Questions and bug reports are welcome on{" "}
+        <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer" className="text-fg underline underline-offset-4">
           GitHub
         </a>
         .

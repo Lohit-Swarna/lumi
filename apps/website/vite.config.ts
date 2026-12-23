@@ -5,8 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 /**
  * Content Security Policy for the production build only (the dev server needs inline scripts for
- * React Refresh). The site makes no third-party requests: the only allowed cross-origin connection is
- * the optional "Try with my local server" check against the visitor's own backend on localhost:8000.
+ * hot reload). The site makes no third-party requests at all.
  */
 const CSP = [
   "default-src 'self'",
@@ -14,7 +13,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self' http://localhost:8000 http://127.0.0.1:8000",
+  "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'none'",
@@ -22,7 +21,7 @@ const CSP = [
 
 function cspPlugin(): Plugin {
   return {
-    name: "meetmind-csp",
+    name: "lumi-csp",
     apply: "build",
     transformIndexHtml: {
       order: "pre",

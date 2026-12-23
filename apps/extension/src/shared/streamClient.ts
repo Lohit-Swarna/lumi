@@ -224,7 +224,7 @@ export class StreamClient {
       this.opts.probe!().then(
         (result) => {
           if (this.stopped) return;
-          if (result === "auth") return this.fatal("auth", "The backend rejected the API token. Set the token in MeetMind settings.");
+          if (result === "auth") return this.fatal("auth", "The backend rejected the API token. Set the token in Lumi settings.");
           if (result === "not_found") return this.fatal("not_found", "The backend no longer knows this session.");
           this.setState("reconnecting", { ...info, backendDown: result === "down" });
         },

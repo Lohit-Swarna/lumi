@@ -57,7 +57,7 @@ ok(`audio reached the pipeline: ${heard.data.agent} ${heard.data.action}`);
 
 // 2. a chat question -> suggestion (policy "suggest")
 ws.send(JSON.stringify({ type: "participants", names: ["Priya", "Sam"] }));
-ws.send(JSON.stringify({ type: "chat", sender: "Priya", text: "@Nova what is the capital of France?" }));
+ws.send(JSON.stringify({ type: "chat", sender: "Priya", text: "@Lumi what is the capital of France?" }));
 await waitFor((e) => e.type === "segment" && e.data.source === "chat", "chat segment").catch((e) => fail(e.message));
 ok("chat line stored as a segment");
 const sug = await waitFor((e) => e.type === "suggestion", "suggestion").catch((e) => fail(e.message));

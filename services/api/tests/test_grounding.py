@@ -26,7 +26,7 @@ def test_grounded_requires_citation_on_every_factual_sentence():
 
 def make_agent(handler):
     return MeetingAgent(FakeLLM(handler), SearxngClient("http://s", transport=searx_transport()),
-                        PageReader(transport=page_transport(), allow_private=True), name="Nova")
+                        PageReader(transport=page_transport(), allow_private=True), name="Lumi")
 
 
 async def test_answer_prompt_asks_for_citations_and_my_take():
@@ -71,14 +71,14 @@ def test_question_types():
 
 def test_intent_dedupes_and_ignores_fragments():
     now = [0.0]
-    intent = IntentAgent("Nova", followup_window_s=8, duplicate_window_s=30, clock=lambda: now[0])
-    assert intent.on_utterance("Hey Nova, what's the weather in Paris?").action == "answer"
+    intent = IntentAgent("Lumi", followup_window_s=8, duplicate_window_s=30, clock=lambda: now[0])
+    assert intent.on_utterance("Hey Lumi, what's the weather in Paris?").action == "answer"
     assert not intent.is_duplicate("what's the weather in Paris?")
     now[0] = 10
     assert intent.is_duplicate("What's the weather in Paris")
     now[0] = 45
     assert not intent.is_duplicate("what's the weather in Paris?")
-    assert intent.on_utterance("Hey Nova").action == "ack"
+    assert intent.on_utterance("Hey Lumi").action == "ack"
     assert intent.on_utterance("um").action == "ignore"  # fragment: keeps waiting for the question
     assert intent.on_utterance("what time is it in Tokyo").action == "answer"
-    assert intent.on_utterance("Nova is a nice name").action == "ignore"
+    assert intent.on_utterance("Lumi is a nice name").action == "ignore"

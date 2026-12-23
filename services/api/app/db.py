@@ -213,6 +213,16 @@ class MemoryChunk(Base):
     embedding: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
 
 
+class DetectionRow(Base):
+    """A meeting the desktop companion, the extension or the calendar watcher noticed."""
+
+    __tablename__ = "detections"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
 def _source(s: dict[str, Any]) -> dict[str, Any]:
     out = dict(s)
     out.setdefault("score", 0.0)
@@ -361,7 +371,7 @@ class Database:
     def delete_everything(self) -> int:
         with self.session() as s:
             n = s.scalar(select(func.count()).select_from(Meeting)) or 0
-            for model in (Interaction, Segment, MemoryChunk, SearchRecord, Activity, Meeting):
+            for model in (Interaction, Segment, MemoryChunk, SearchRecord, Activity, DetectionRow, Meeting):
                 s.execute(delete(model))
             return int(n)
 
@@ -472,6 +482,25 @@ class Database:
                 else:
                     row.value = value
                     row.updated_at = utcnow()
+
+    # ---- companion detections ---------------------------------------------------
+    def save_detection(self, detection: dict[str, Any]) -> None:
+        with self.session() as s:
+            row = s.get(DetectionRow, detection["id"])
+            if row is None:
+                created = datetime.fromisoformat(detection["created_at"]) if detection.get("created_at") else utcnow()
+                s.add(DetectionRow(id=detection["id"], created_at=created, data=dict(detection)))
+            else:
+                row.data = dict(detection)
+
+    def recent_detections(self, since: datetime, limit: int = 500) -> list[dict[str, Any]]:
+        with self.session() as s:
+            q = select(DetectionRow).where(DetectionRow.created_at >= since).order_by(DetectionRow.created_at).limit(limit)
+            return [dict(r.data) for r in s.scalars(q)]
+
+    def delete_detections_older_than(self, cutoff: datetime) -> None:
+        with self.session() as s:
+            s.execute(delete(DetectionRow).where(DetectionRow.created_at < cutoff))
 
     # ---- semantic memory -------------------------------------------------------
     def clear_memory(self, meeting_id: str) -> None:

@@ -1,6 +1,6 @@
-# Contributing to MeetMind AI
+# Contributing to Lumi
 
-Thanks for helping! MeetMind AI is Apache-2.0 licensed; by contributing you agree your work is released
+Thanks for helping! Lumi is Apache-2.0 licensed; by contributing you agree your work is released
 under the same license.
 
 ## Ground rules

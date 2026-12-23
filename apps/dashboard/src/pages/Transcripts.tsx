@@ -143,7 +143,7 @@ export default function TranscriptsPage() {
     return (
       <Page>
         <PageHeader title="Transcripts" />
-        <Card><EmptyState icon={<ScrollText />} title="No transcripts yet" action={<Link to="/meetings" className={buttonVariants({ variant: "outline" })}>Go to meetings</Link>}>Transcripts appear here once the assistant has joined a meeting.</EmptyState></Card>
+        <Card><EmptyState icon={<ScrollText />} title="No transcripts yet" action={<Link to="/meetings" className={buttonVariants({ variant: "outline" })}>Go to meetings</Link>}>Transcripts appear here once Lumi has joined a meeting.</EmptyState></Card>
       </Page>
     );
 
@@ -238,7 +238,7 @@ export default function TranscriptsPage() {
               {loading || !id ? (
                 <SkeletonRows rows={10} />
               ) : segments.length === 0 ? (
-                <EmptyState icon={<ScrollText />} title="This meeting has no transcript">Nothing was captured, or the assistant never got into the call.</EmptyState>
+                <EmptyState icon={<ScrollText />} title="This meeting has no transcript">Nothing was captured, or Lumi never got into the call.</EmptyState>
               ) : visible.length === 0 ? (
                 <EmptyState icon={<SearchX />} title="Every speaker is hidden" action={<Button size="sm" variant="outline" onClick={() => setHidden(new Set())}>Show everyone</Button>} />
               ) : (

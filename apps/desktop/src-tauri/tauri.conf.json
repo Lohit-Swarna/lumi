@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MeetMind AI",
-  "mainBinaryName": "meetmind-ai",
+  "productName": "Lumi",
+  "mainBinaryName": "lumi",
   "version": "1.0.0",
-  "identifier": "ai.meetmind.desktop",
+  "identifier": "ai.lumi.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -15,14 +15,33 @@
     "windows": [
       {
         "label": "main",
-        "title": "MeetMind AI",
-        "width": 1280,
-        "height": 820,
+        "title": "Lumi",
+        "url": "index.html",
+        "width": 1200,
+        "height": 800,
         "minWidth": 900,
         "minHeight": 600,
         "visible": false,
         "center": true,
         "backgroundColor": "#0b0b0e"
+      },
+      {
+        "label": "companion",
+        "title": "Lumi",
+        "url": "companion.html",
+        "width": 96,
+        "height": 96,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "shadow": false,
+        "focus": false,
+        "visibleOnAllWorkspaces": true,
+        "maximizable": false,
+        "minimizable": false
       }
     ],
     "security": {
@@ -33,15 +52,16 @@
         "style-src": "'self' 'unsafe-inline'",
         "script-src": "'self'"
       }
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "shortDescription": "Self-hosted AI meeting assistant",
-    "longDescription": "MeetMind AI runs a private meeting assistant on your own computer: transcription, answers with sources, summaries. Desktop app for the local backend, Ollama and the dashboard.",
-    "copyright": "MeetMind AI contributors, Apache-2.0",
+    "shortDescription": "Your meeting companion. Private by design.",
+    "longDescription": "Lumi is a small companion on the edge of your screen. It notices when a meeting starts, asks before it joins, and takes notes, answers questions and translates for you. Everything runs on this computer.",
+    "copyright": "Lumi contributors, Apache-2.0",
     "license": "Apache-2.0",
     "icon": [
       "icons/32x32.png",
@@ -50,13 +70,20 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": ["binaries/meetmind-api"],
+    "externalBin": [
+      "binaries/lumi-api",
+      "binaries/llama-server"
+    ],
     "resources": {
-      "resources/dashboard/": "dashboard/"
+      "resources/dashboard/": "dashboard/",
+      "resources/llama/": "llama/",
+      "resources/piper/": "piper/"
     },
     "linux": {
       "deb": {
-        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libayatana-appindicator3-1"]
+        "depends": [
+          "libpulse0"
+        ]
       },
       "appimage": {
         "bundleMediaFramework": false
@@ -65,10 +92,13 @@
     "macOS": {
       "minimumSystemVersion": "11.0",
       "entitlements": "entitlements.plist",
-      "hardenedRuntime": true
+      "hardenedRuntime": true,
+      "infoPlist": "Info.plist"
     },
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" }
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
     }
   },
   "plugins": {}

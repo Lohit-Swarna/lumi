@@ -1,6 +1,6 @@
 # Google Meet: the Chrome extension (Mode A)
 
-MeetMind can join a Google Meet call in two ways:
+Lumi can join a Google Meet call in two ways (and, with the desktop app, listen on the computer itself):
 
 - **Mode A: the Chrome extension** (`apps/extension`). The assistant runs inside the user's own Meet tab.
   It listens to what that tab plays and works through the user's own account. This document covers it.
@@ -21,6 +21,36 @@ Because others cannot see that the meeting is transcribed, the extension asks th
 the first capture in each meeting, that they have told the participants. The checkbox is never pre-ticked.
 While capturing, the toolbar badge reads `REC` and a small indicator with a Stop button is shown in the Meet
 page (to the user only).
+
+## "Hey, can I join in?" (join permissions)
+
+The extension also reports Meet calls to the backend so that Lumi's join permission levels
+(`settings.companion`, see `docs/architecture/interfaces.md`, "v2: Lumi desktop companion") apply in the
+browser too:
+
+1. When the content script sees a call start (Leave button visible) and no session runs in that tab, the
+   service worker sends `POST /api/companion/detections` with `{"source": "extension", "app": "google_meet",
+   "url", "title"}`, once per meeting code and tab. An older backend answers 404 and nothing changes.
+2. The backend decides (`ask`, `join`, `quiet` or `ignore`). The desktop app, if it runs, shows its own prompt.
+3. After a short grace period (4 s) the extension re-reads the detection (`GET /api/companion/detections`).
+   If nobody answered it (no `status` other than `pending`, no `meeting_id`):
+   - `ask`: the toolbar badge shows `?` and the popup and side panel show "Hey, can I join in?" with the
+     consent checkbox, **Join** and **Not now**. The prompt goes away when it expires, when you leave the
+     call, or when another client answered (checked whenever the popup or side panel opens).
+   - `join` / `quiet`: the extension starts capturing by itself **only** if you already confirmed, in this
+     browser session, that participants of this meeting were told. Otherwise it shows the same prompt. If
+     Chrome refuses the capture (no recent click on the toolbar icon in that tab), it shows the prompt with a
+     note instead. `quiet` sessions use the `silent` response policy.
+   - `ignore`: nothing.
+4. **Join** answers `POST /api/companion/detections/{id}/respond` with `{"action": "join", "mode":
+   "listen_local"}` and streams to the session the backend created for it (`stream_url`, same protocol as an
+   extension session, only accepted when it points at the configured backend). If the backend cannot answer
+   (expired, already answered, older server), the extension falls back to `POST /api/extension/sessions`.
+   **Not now** answers `{"action": "decline"}`. Pressing Start while a prompt is open also answers it.
+
+Without WebSocket subscription outside a session, the extension does not see `detection_updated` live; the
+grace-period re-check and the re-check when you open the popup or side panel are what keep it in step with
+the desktop app.
 
 ## How it works
 
@@ -119,7 +149,7 @@ page (to the user only).
 | Downsampling, PCM16 conversion, framing | vitest with sine waves (48 kHz and 44.1 kHz to 16 kHz, levels, chunk invariance) | unit |
 | Protocol builders/parsers, feed reducer, settings, REST client, backoff, WebSocket client (buffering, reconnect, close codes, probe) | vitest with mocks | unit |
 | Meet chat parsing and typing | vitest + jsdom against a copy of the backend's Meet mock page | unit |
-| Whole extension flow | `tests/e2e/run.mjs`: built test extension + fake backend in real Chromium. Each extension context runs as a page with a fake `chrome.*` runtime because the available Chromium is chrome-headless-shell, which cannot load extensions. Covers: call detection on the Meet mock page, consent gating, session POST body, AudioWorklet frames over a real WebSocket (synthetic tone in place of tab capture), chat forwarding, suggestion approval, `send_chat` typing + `chat_sent`, ask, `speak`, reconnect after a dropped connection, stop + summary, tab close, rejected token, backend down, speak-into-call registration | real code, simulated extension runtime |
+| Whole extension flow | `tests/e2e/run.mjs`: built test extension + fake backend in real Chromium. Each extension context runs as a page with a fake `chrome.*` runtime because the available Chromium is chrome-headless-shell, which cannot load extensions. Covers: call detection on the Meet mock page, consent gating, session POST body, AudioWorklet frames over a real WebSocket (synthetic tone in place of tab capture), chat forwarding, suggestion approval, `send_chat` typing + `chat_sent`, ask, `speak`, reconnect after a dropped connection, stop + summary, tab close, rejected token, backend down, speak-into-call registration; and the join prompt: detection report, `?` badge after the grace period, prompt in popup and side panel, Join (respond + capture flow, streaming to the backend-created session), desktop app answering first, automatic start for `join` only with earlier consent, Not now | real code, simulated extension runtime |
 | Manifest and bundles | `tests/e2e/smoke.mjs` static checks; real unpacked load runs when `CHROMIUM` points to a full Chromium | static here; real load skipped in this sandbox |
 | `chrome.tabCapture`, offscreen document as a real extension context, microphone grant, MAIN-world hook on real Meet, real meet.google.com DOM | manual | **not verified automatically** |
 
@@ -130,7 +160,9 @@ click) is part of the manual checklist below.
 ### Manual test checklist (real Chrome + real Meet)
 
 1. Load `dist/` unpacked, set the backend URL/token, Test connection.
-2. Join a test meeting with a second account or device. Badge shows `MEET`; popup shows "In call".
+2. Join a test meeting with a second account or device. Badge shows `MEET`; popup shows "In call". With a
+   v2 backend and no desktop app running, the badge turns to `?` after a few seconds and the popup asks
+   "Hey, can I join in?"; Join (after the checkbox) starts the session.
 3. Tick consent, Start. Check: badge `REC`, in-page indicator, you still hear the other side, transcript
    segments arrive in the side panel.
 4. From the other account, post a question in the chat. It appears as a chat segment; with Suggest a card

@@ -1,30 +1,32 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import {
   AudioLines,
-  Captions,
   Check,
   CircleDashed,
+  Ear,
+  Globe,
+  Hand,
+  ListChecks,
   MessageSquareText,
   Minus,
   Pause,
   Play,
   RotateCcw,
-  Route,
   Search,
   SkipForward,
-  Volume2,
   type LucideIcon,
 } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LogoMark } from "../components/Logo";
+import { AskButtons, Bubble } from "../components/Bubble";
+import { Mascot } from "../components/Mascot";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { cn } from "../lib/cn";
 import { useReducedMotion } from "../lib/useReducedMotion";
-import { LocalConsole } from "./LocalConsole";
 import { CitedText, SourceCard } from "./parts";
 import {
+  MEETING,
   PRESET_LIST,
   SPEAKERS,
   STAGES,
@@ -32,6 +34,7 @@ import {
   currentSpeaker,
   formatOffset,
   initialState,
+  lumiMood,
   stateAt,
   visibleAnswer,
   type DemoState,
@@ -42,12 +45,12 @@ import {
 import { usePlayer } from "./usePlayer";
 
 const STAGE_ICONS: Record<StageId, LucideIcon> = {
-  listening: AudioLines,
-  transcription: Captions,
-  intent: Route,
-  research: Search,
+  ask: Hand,
+  listen: AudioLines,
+  wake: Ear,
+  research: Globe,
   answer: MessageSquareText,
-  voice: Volume2,
+  notes: ListChecks,
 };
 
 const LANGS: { id: Lang; label: string; lang?: string }[] = [
@@ -97,31 +100,6 @@ function Segmented<T extends string>({
   );
 }
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <label className="inline-flex cursor-pointer items-center gap-2.5 text-[12.5px] text-muted select-none">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          "relative h-5 w-9 shrink-0 rounded-full border transition-colors duration-200",
-          checked ? "border-violet/50 bg-violet/80" : "border-line-strong bg-surface-3",
-        )}
-      >
-        <span
-          className={cn(
-            "absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-fg transition-[left] duration-200 ease-[var(--mm-ease)]",
-            checked ? "left-[18px] bg-white" : "left-[2px]",
-          )}
-        />
-      </button>
-      <span className={checked ? "text-fg" : undefined}>{label}</span>
-    </label>
-  );
-}
-
 function StatusDot({ status }: { status: StageStatus }) {
   if (status === "done") return <Check size={11} strokeWidth={2.5} />;
   if (status === "skipped") return <Minus size={11} strokeWidth={2.5} />;
@@ -131,7 +109,7 @@ function StatusDot({ status }: { status: StageStatus }) {
 
 function Pipeline({ stages }: { stages: DemoState["stages"] }) {
   return (
-    <ol aria-label="Agent pipeline" className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-6">
+    <ol aria-label="What Lumi is doing" className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-6">
       {STAGES.map((s) => {
         const st = stages[s.id];
         const Icon = STAGE_ICONS[s.id];
@@ -175,7 +153,7 @@ function Pipeline({ stages }: { stages: DemoState["stages"] }) {
                 <StatusDot status={st.status} />
               </span>
             </div>
-            <div className="mt-1.5 truncate font-mono text-[11px] text-faint">{st.detail || s.tech}</div>
+            <div className="mt-1.5 truncate text-[11.5px] text-faint">{st.detail || s.hint}</div>
           </li>
         );
       })}
@@ -183,14 +161,14 @@ function Pipeline({ stages }: { stages: DemoState["stages"] }) {
   );
 }
 
-function Avatar({ name, speaking }: { name: string; speaking: boolean }) {
+function Avatar({ name, speaking, mood }: { name: string; speaking: boolean; mood?: ReturnType<typeof lumiMood> }) {
   const sp = SPEAKERS[name]!;
   return (
     <div className="flex flex-col items-center gap-1.5">
       <span
         className={cn(
           "relative inline-flex h-10 w-10 items-center justify-center rounded-full text-[12px] font-medium text-fg transition-shadow duration-300",
-          speaking ? "shadow-[0_0_0_2px_var(--mm-bg),0_0_0_4px_var(--mm-violet)]" : "",
+          speaking && !sp.ai ? "shadow-[0_0_0_2px_var(--mm-bg),0_0_0_4px_var(--mm-violet)]" : "",
         )}
         style={
           sp.ai
@@ -202,7 +180,7 @@ function Avatar({ name, speaking }: { name: string; speaking: boolean }) {
         }
         aria-hidden
       >
-        {sp.ai ? <LogoMark size={40} /> : sp.initials}
+        {sp.ai ? <Mascot size={40} glow={false} state={mood ?? "listening"} /> : sp.initials}
       </span>
       <span className={cn("text-[11.5px]", speaking ? "text-fg" : "text-muted")}>
         {sp.name}
@@ -218,9 +196,9 @@ export default function DemoApp() {
   const reduced = useReducedMotion();
   const [presetId, setPresetId] = useState(PRESET_LIST[0]!.id);
   const [lang, setLang] = useState<Lang>("off");
-  const [local, setLocal] = useState(false);
   const [tab, setTab] = useState<Tab>("research");
   const [selectedSource, setSelectedSource] = useState<number | null>(null);
+  const [declined, setDeclined] = useState(false);
 
   const script = useMemo(() => buildScript(presetId), [presetId]);
   const player = usePlayer(script.duration);
@@ -230,6 +208,7 @@ export default function DemoApp() {
   );
   const answer = visibleAnswer(state, player.t);
   const speaker = player.status === "idle" ? null : currentSpeaker(script, player.t);
+  const mood = player.status === "idle" ? "idle" : lumiMood(script, player.t);
 
   // Changing the question restarts the scripted call.
   const first = useRef(true);
@@ -239,18 +218,14 @@ export default function DemoApp() {
       return;
     }
     setSelectedSource(null);
+    setDeclined(false);
     player.restart();
   }, [presetId]);
 
-  // Follow the pipeline with the right-hand tab while it plays.
+  // Follow Lumi with the right-hand tab while it plays.
   useEffect(() => {
     if (player.status === "playing" || player.status === "finished") setTab(state.focus);
   }, [state.focus, player.status]);
-
-  // Pause the scripted call when switching to the local server.
-  useEffect(() => {
-    if (local) player.pause();
-  }, [local]);
 
   // Keep the newest transcript line in view, inside the transcript box only (never scroll the page).
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -274,256 +249,301 @@ export default function DemoApp() {
     card?.focus({ preventScroll: true });
   };
 
+  const play = () => {
+    setDeclined(false);
+    player.play();
+  };
+  const join = () => player.seek(script.joinAt);
+  const decline = () => {
+    player.reset();
+    setDeclined(true);
+  };
+
   const playing = player.status === "playing";
   const progress = script.duration ? player.t / script.duration : 0;
   const preset = script.preset;
+  const asking = player.status !== "idle" && state.presence === "asking";
 
   return (
     <div className="card overflow-hidden shadow-[var(--mm-shadow)]">
       {/* toolbar */}
       <div className="flex flex-col gap-3 border-b border-line px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          {!local && (
-            <>
-              <Button
-                size="sm"
-                onClick={playing ? player.pause : player.play}
-                aria-label={playing ? "Pause the simulated call" : player.status === "finished" ? "Replay the simulated call" : "Play the simulated call"}
-                className="min-w-[92px]"
-              >
-                {playing ? <Pause size={14} strokeWidth={2} /> : <Play size={14} strokeWidth={2} />}
-                {playing ? "Pause" : player.status === "finished" ? "Replay" : player.status === "paused" ? "Resume" : "Play"}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={player.restart} aria-label="Restart from the beginning" title="Restart">
-                <RotateCcw size={14} strokeWidth={1.75} />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={player.skipToEnd}
-                aria-label="Skip to the end"
-                title="Skip to the end"
-                disabled={player.status === "finished"}
-              >
-                <SkipForward size={14} strokeWidth={1.75} />
-              </Button>
-              <span aria-hidden className="mx-1 hidden h-5 w-px bg-line sm:block" />
-            </>
-          )}
-          <Switch checked={local} onChange={setLocal} label="Try with my local server" />
+          <Button
+            size="sm"
+            onClick={playing ? player.pause : play}
+            aria-label={playing ? "Pause the simulated call" : player.status === "finished" ? "Replay the simulated call" : "Play the simulated call"}
+            className="min-w-[92px]"
+          >
+            {playing ? <Pause size={14} strokeWidth={2} /> : <Play size={14} strokeWidth={2} />}
+            {playing ? "Pause" : player.status === "finished" ? "Replay" : player.status === "paused" ? "Resume" : "Play"}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setDeclined(false);
+              player.restart();
+            }}
+            aria-label="Restart from the beginning"
+            title="Restart"
+          >
+            <RotateCcw size={14} strokeWidth={1.75} />
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={player.skipToEnd}
+            aria-label="Skip to the end"
+            title="Skip to the end"
+            disabled={player.status === "finished"}
+          >
+            <SkipForward size={14} strokeWidth={1.75} />
+          </Button>
         </div>
-        {!local && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] text-faint">
-              Translate transcript
-            </span>
-            <Segmented label="Translate transcript" value={lang} options={LANGS} onChange={setLang} />
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[12px] text-faint">Translate transcript</span>
+          <Segmented label="Translate transcript" value={lang} options={LANGS} onChange={setLang} />
+        </div>
       </div>
 
-      {local ? (
-        <LocalConsole />
-      ) : (
-        <>
-          {/* presets */}
-          <div className="flex items-center gap-3 overflow-x-auto border-b border-line px-4 py-2.5 scrollbar-thin">
-            <span className="shrink-0 text-[12px] text-faint">Question</span>
-            <div role="group" aria-label="Choose the question asked in the call" className="flex gap-1.5">
-              {PRESET_LIST.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  aria-pressed={p.id === presetId}
-                  onClick={() => setPresetId(p.id)}
-                  className={cn(
-                    "h-7 shrink-0 rounded-sm border px-2.5 text-[12.5px] transition-colors duration-150",
-                    p.id === presetId
-                      ? "border-violet/40 bg-violet-soft text-fg"
-                      : "border-line text-muted hover:border-line-strong hover:text-fg",
-                  )}
-                >
-                  {p.label}
-                </button>
-              ))}
+      {/* presets */}
+      <div className="flex items-center gap-3 overflow-x-auto border-b border-line px-4 py-2.5 scrollbar-thin">
+        <span className="shrink-0 text-[12px] text-faint">Question</span>
+        <div role="group" aria-label="Choose the question asked in the call" className="flex gap-1.5">
+          {PRESET_LIST.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={p.id === presetId}
+              onClick={() => setPresetId(p.id)}
+              className={cn(
+                "h-7 shrink-0 rounded-sm border px-2.5 text-[12.5px] transition-colors duration-150",
+                p.id === presetId ? "border-violet/40 bg-violet-soft text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg",
+              )}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="border-b border-line">
+        <Pipeline stages={state.stages} />
+      </div>
+
+      <div className="grid lg:grid-cols-[1.05fr_1fr]">
+        {/* call */}
+        <div className="flex min-w-0 flex-col border-b border-line lg:border-b-0 lg:border-r">
+          <div className="flex items-center justify-between gap-3 px-5 pt-4">
+            <div className="min-w-0">
+              <div className="truncate text-[13.5px] font-medium text-fg">
+                {MEETING.title} <span className="font-normal text-faint">· {MEETING.app}</span>
+              </div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
+                <span
+                  className={cn("h-1.5 w-1.5 rounded-full", playing && state.presence === "joined" ? "bg-violet animate-pulse-soft" : "bg-line-strong")}
+                  aria-hidden
+                />
+                {player.status === "idle"
+                  ? declined
+                    ? "Lumi stayed out of this meeting"
+                    : "Press Play to start the simulated call"
+                  : player.status === "finished"
+                    ? "Meeting ended"
+                    : state.presence === "asking"
+                      ? "Lumi is asking to join"
+                      : "Lumi is listening and taking notes"}
+              </div>
             </div>
+            <Badge tone="neutral" className="shrink-0">
+              Simulated
+            </Badge>
           </div>
-
-          <div className="border-b border-line">
-            <Pipeline stages={state.stages} />
-          </div>
-
-          <div className="grid lg:grid-cols-[1.05fr_1fr]">
-            {/* call */}
-            <div className="flex min-w-0 flex-col border-b border-line lg:border-b-0 lg:border-r">
-              <div className="flex items-center justify-between gap-3 px-5 pt-4">
-                <div className="min-w-0">
-                  <div className="truncate text-[13.5px] font-medium text-fg">Weekly product sync</div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
-                    <span
-                      className={cn("h-1.5 w-1.5 rounded-full", playing ? "bg-bad animate-pulse-soft" : "bg-line-strong")}
-                      aria-hidden
-                    />
-                    {player.status === "idle"
-                      ? "Press Play to start the simulated call"
-                      : player.status === "finished"
-                        ? "Meeting ended"
-                        : "Transcribing (simulated)"}
-                  </div>
+          <div className="flex justify-between gap-2 px-5 pb-4 pt-5 sm:justify-start sm:gap-6">
+            {Object.keys(SPEAKERS).map((n) =>
+              SPEAKERS[n]!.ai && state.presence !== "joined" ? (
+                <div key={n} className="flex flex-col items-center gap-1.5" aria-hidden>
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-line-strong" />
+                  <span className="text-[11.5px] text-faint">Not in call</span>
                 </div>
-                <Badge tone="neutral" className="shrink-0">
-                  Simulated
-                </Badge>
-              </div>
-              <div className="flex justify-between gap-2 px-5 pb-4 pt-5 sm:justify-start sm:gap-6">
-                {Object.keys(SPEAKERS).map((n) => (
-                  <Avatar key={n} name={n} speaking={speaker === n} />
-                ))}
-              </div>
-              <div
-                ref={transcriptRef}
-                className="scrollbar-thin h-[300px] overflow-y-auto border-t border-line px-5 py-4 [mask-image:linear-gradient(to_bottom,transparent,black_20px)] sm:h-[340px]"
-                aria-live="polite"
-                aria-label="Simulated transcript"
-                tabIndex={0}
-              >
-                {state.segments.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-                    <p className="max-w-[300px] text-[13.5px] text-muted">
-                      A scripted four-person call. Press Play and watch Nova handle{" "}
+              ) : (
+                <Avatar key={n} name={n} speaking={speaker === n} mood={mood} />
+              ),
+            )}
+          </div>
+          <div
+            ref={transcriptRef}
+            className="scrollbar-thin relative h-[320px] overflow-y-auto border-t border-line px-5 py-4 [mask-image:linear-gradient(to_bottom,transparent,black_20px)] sm:h-[350px]"
+            aria-live="polite"
+            aria-label="Simulated transcript"
+            tabIndex={0}
+          >
+            {player.status === "idle" ? (
+              <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+                <Mascot size={56} state="idle" />
+                <p className="max-w-[320px] text-[13.5px] leading-relaxed text-muted">
+                  {declined ? (
+                    <>Okay, Lumi stayed out of this one. Nothing was heard or saved.</>
+                  ) : (
+                    <>
+                      A scripted call. Lumi notices the meeting, asks to join, then handles{" "}
                       <span className="text-fg">&ldquo;{preset.question}&rdquo;</span>
-                    </p>
-                    <Button size="sm" variant="secondary" onClick={player.play}>
-                      <Play size={14} strokeWidth={2} /> Play
-                    </Button>
-                  </div>
+                    </>
+                  )}
+                </p>
+                <Button size="sm" variant="secondary" onClick={play}>
+                  <Play size={14} strokeWidth={2} /> {declined ? "Play again" : "Play"}
+                </Button>
+              </div>
+            ) : asking ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3">
+                <div className="flex items-end gap-3">
+                  <m.div
+                    initial={reduced ? false : { opacity: 0, y: 8, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <Bubble tail="right" className="w-[236px] p-3.5">
+                      <p className="text-[14px] font-medium tracking-[-0.01em] text-fg">Hey, can I join in?</p>
+                      <p className="mt-1 text-[11.5px] text-muted">
+                        {MEETING.title} · {MEETING.app}
+                      </p>
+                      <div className="mt-3">
+                        <AskButtons size="sm" onJoin={join} onDecline={decline} />
+                      </div>
+                    </Bubble>
+                  </m.div>
+                  <Mascot size={60} state="asking" className="mb-1" />
+                </div>
+                <p className="text-[12px] text-faint">Choose, or the demo presses Join for you.</p>
+              </div>
+            ) : (
+              <ul className="space-y-3.5">
+                <AnimatePresence initial={false}>
+                  {state.segments.map((s) => {
+                    const sp = SPEAKERS[s.speaker]!;
+                    const translation = lang !== "off" ? s.translations[lang] : null;
+                    return (
+                      <m.li
+                        key={s.id}
+                        initial={reduced ? false : { opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                        className="grid grid-cols-[44px_1fr] gap-x-3"
+                      >
+                        <span className="pt-[3px] font-mono text-[11px] text-faint">{formatOffset(s.offset)}</span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                            <span className={cn("font-medium", sp.ai ? "text-violet" : "text-fg")}>{sp.name}</span>
+                            {s.addressed && <Badge tone="violet">asked Lumi</Badge>}
+                            {s.intro && <span className="text-faint">introduces itself</span>}
+                            {sp.ai && !s.intro && <span className="text-faint">spoken reply</span>}
+                          </div>
+                          <p className={cn("mt-0.5 text-[14px] leading-relaxed", s.addressed || sp.ai ? "text-fg" : "text-muted")}>
+                            {s.text}
+                          </p>
+                          {translation && (
+                            <p lang={lang} className="mt-1 border-l border-line-strong pl-2.5 text-[13px] leading-relaxed text-muted">
+                              <span className="mr-1.5 font-mono text-[10.5px] uppercase text-faint">{lang}</span>
+                              {translation}
+                            </p>
+                          )}
+                        </div>
+                      </m.li>
+                    );
+                  })}
+                </AnimatePresence>
+              </ul>
+            )}
+          </div>
+        </div>
+
+        {/* Lumi's panel */}
+        <Tabs.Root value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex min-w-0 flex-col">
+          <Tabs.List aria-label="What Lumi shows you" className="flex items-center gap-5 border-b border-line px-5">
+            {(
+              [
+                ["research", "Look-up"],
+                ["answer", "Answer"],
+                ["summary", "Notes"],
+              ] as const
+            ).map(([id, label]) => (
+              <Tabs.Trigger
+                key={id}
+                value={id}
+                className={cn(
+                  "-mb-px border-b py-3 text-[13px] transition-colors duration-150",
+                  "data-[state=active]:border-fg data-[state=active]:text-fg data-[state=inactive]:border-transparent data-[state=inactive]:text-muted hover:text-fg",
+                )}
+              >
+                {label}
+                {id === "summary" && state.summary && <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-violet align-middle" />}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+
+          <div className="relative h-[420px] sm:h-[472px]">
+            <Tabs.Content value="research" className="scrollbar-thin absolute inset-0 overflow-y-auto p-5 outline-none" data-scroll>
+              <ResearchPanel state={state} />
+            </Tabs.Content>
+            <Tabs.Content value="answer" className="scrollbar-thin absolute inset-0 overflow-y-auto p-5 outline-none" data-scroll>
+              <div ref={sourcesRef}>
+                {!state.answer ? (
+                  <Empty>The answer appears here once Lumi has what it needs.</Empty>
                 ) : (
-                  <ul className="space-y-3.5">
-                    <AnimatePresence initial={false}>
-                      {state.segments.map((s) => {
-                        const sp = SPEAKERS[s.speaker]!;
-                        const translation = lang !== "off" ? s.translations[lang] : null;
-                        return (
-                          <m.li
-                            key={s.id}
-                            initial={reduced ? false : { opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                            className="grid grid-cols-[44px_1fr] gap-x-3"
-                          >
-                            <span className="pt-[3px] font-mono text-[11px] text-faint">{formatOffset(s.offset)}</span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 text-[12px]">
-                                <span className={cn("font-medium", sp.ai ? "text-violet" : "text-fg")}>{sp.name}</span>
-                                {s.addressed && <Badge tone="violet">addressed Nova</Badge>}
-                                {sp.ai && <span className="text-faint">spoken reply</span>}
-                              </div>
-                              <p className={cn("mt-0.5 text-[14px] leading-relaxed", s.addressed || sp.ai ? "text-fg" : "text-muted")}>
-                                {s.text}
-                              </p>
-                              {translation && (
-                                <p lang={lang} className="mt-1 border-l border-line-strong pl-2.5 text-[13px] leading-relaxed text-muted">
-                                  <span className="mr-1.5 font-mono text-[10.5px] uppercase text-faint">{lang}</span>
-                                  {translation}
-                                </p>
-                              )}
-                            </div>
-                          </m.li>
-                        );
-                      })}
-                    </AnimatePresence>
-                  </ul>
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="flex items-center gap-2 text-[13px] font-medium text-fg">
+                        <Mascot size={20} glow={false} state={answer.done ? "idle" : "thinking"} /> Lumi
+                      </span>
+                      {answer.done && state.answer.sources.length > 0 && (
+                        <Badge tone="ok">{state.answer.sources.length} sources</Badge>
+                      )}
+                      {answer.done && state.answer.sources.length === 0 && <Badge>From the meeting</Badge>}
+                      {state.posted && <Badge tone="blue">Posted in the chat</Badge>}
+                    </div>
+                    <p className="mt-3 text-[15px] leading-relaxed text-fg">
+                      <CitedText text={answer.text} onCite={selectSource} available={state.answer.sources.map((s) => s.index)} />
+                      {!answer.done && <span aria-hidden className="ml-0.5 inline-block h-4 w-[2px] translate-y-[3px] bg-violet animate-blink" />}
+                    </p>
+                    {answer.done && state.answer.sources.length > 0 && (
+                      <div className="mt-6 space-y-2">
+                        <div className="text-[12px] text-faint">Sources (click a number above to jump to it)</div>
+                        {state.answer.sources.map((s) => (
+                          <SourceCard key={s.index} source={s} selected={selectedSource === s.index} />
+                        ))}
+                      </div>
+                    )}
+                    {answer.done && (
+                      <p className="mt-5 text-[11.5px] leading-relaxed text-faint">
+                        Scripted example. In a real meeting Lumi looks things up at the moment you ask, so answers and
+                        sources reflect that day.
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
-            </div>
-
-            {/* assistant */}
-            <Tabs.Root value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex min-w-0 flex-col">
-              <Tabs.List aria-label="Assistant output" className="flex items-center gap-5 border-b border-line px-5">
-                {(
-                  [
-                    ["research", "Research"],
-                    ["answer", "Answer"],
-                    ["summary", "Minutes"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <Tabs.Trigger
-                    key={id}
-                    value={id}
-                    className={cn(
-                      "-mb-px border-b py-3 text-[13px] transition-colors duration-150",
-                      "data-[state=active]:border-fg data-[state=active]:text-fg data-[state=inactive]:border-transparent data-[state=inactive]:text-muted hover:text-fg",
-                    )}
-                  >
-                    {label}
-                    {id === "summary" && state.summary && <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-violet align-middle" />}
-                  </Tabs.Trigger>
-                ))}
-              </Tabs.List>
-
-              <div className="relative h-[420px] sm:h-[452px]">
-                <Tabs.Content value="research" className="scrollbar-thin absolute inset-0 overflow-y-auto p-5 outline-none" data-scroll>
-                  <ResearchPanel state={state} />
-                </Tabs.Content>
-                <Tabs.Content value="answer" className="scrollbar-thin absolute inset-0 overflow-y-auto p-5 outline-none" data-scroll>
-                  <div ref={sourcesRef}>
-                    {!state.answer ? (
-                      <Empty>The answer streams here once Nova has what it needs.</Empty>
-                    ) : (
-                      <>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="flex items-center gap-2 text-[13px] font-medium text-fg">
-                            <LogoMark size={18} /> Nova
-                          </span>
-                          {answer.done && state.answer.sources.length > 0 && (
-                            <Badge tone="ok">Grounded, {state.answer.sources.length} sources</Badge>
-                          )}
-                          {answer.done && state.answer.sources.length === 0 && <Badge>No web search needed</Badge>}
-                          {state.posted && <Badge tone="blue">Posted to chat</Badge>}
-                        </div>
-                        <p className="mt-3 text-[15px] leading-relaxed text-fg">
-                          <CitedText text={answer.text} onCite={selectSource} available={state.answer.sources.map((s) => s.index)} />
-                          {!answer.done && <span aria-hidden className="ml-0.5 inline-block h-4 w-[2px] translate-y-[3px] bg-violet animate-blink" />}
-                        </p>
-                        {answer.done && state.answer.sources.length > 0 && (
-                          <div className="mt-6 space-y-2">
-                            <div className="text-[12px] text-faint">Sources (click a number above to jump to it)</div>
-                            {state.answer.sources.map((s) => (
-                              <SourceCard key={s.index} source={s} selected={selectedSource === s.index} />
-                            ))}
-                          </div>
-                        )}
-                        {answer.done && (
-                          <p className="mt-5 text-[11.5px] leading-relaxed text-faint">
-                            Scripted example. A real run searches the web at the moment you ask, so its answer and sources
-                            reflect that day.
-                          </p>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </Tabs.Content>
-                <Tabs.Content value="summary" className="scrollbar-thin absolute inset-0 overflow-y-auto p-5 outline-none" data-scroll>
-                  <SummaryPanel state={state} />
-                </Tabs.Content>
-              </div>
-            </Tabs.Root>
+            </Tabs.Content>
+            <Tabs.Content value="summary" className="scrollbar-thin absolute inset-0 overflow-y-auto p-5 outline-none" data-scroll>
+              <SummaryPanel state={state} />
+            </Tabs.Content>
           </div>
+        </Tabs.Root>
+      </div>
 
-          {/* footer: honesty label + progress */}
-          <div className="relative flex flex-col gap-1 border-t border-line px-4 py-3 text-[12px] text-muted sm:flex-row sm:items-center sm:justify-between">
-            <span>Simulated demo. No audio leaves your browser, and nothing is recorded.</span>
-            <span className="font-mono text-faint">
-              {(player.t / 1000).toFixed(1)}s / {(script.duration / 1000).toFixed(1)}s
-            </span>
-            <span
-              aria-hidden
-              className="absolute left-0 top-[-1px] h-px bg-violet transition-[width] duration-100 ease-linear"
-              style={{ width: `${progress * 100}%` }}
-            />
-          </div>
-        </>
-      )}
+      {/* footer: honesty label + progress */}
+      <div className="relative flex flex-col gap-1 border-t border-line px-4 py-3 text-[12px] text-muted sm:flex-row sm:items-center sm:justify-between">
+        <span>Simulated demo. Nothing is recorded and no audio leaves your browser.</span>
+        <span className="font-mono text-faint">
+          {(player.t / 1000).toFixed(1)}s / {(script.duration / 1000).toFixed(1)}s
+        </span>
+        <span
+          aria-hidden
+          className="absolute left-0 top-[-1px] h-px bg-violet transition-[width] duration-100 ease-linear"
+          style={{ width: `${progress * 100}%` }}
+        />
+      </div>
     </div>
   );
 }
@@ -538,18 +558,18 @@ function ResearchPanel({ state }: { state: DemoState }) {
     return (
       <Empty>
         <span className="max-w-[320px]">
-          No web search for this one. The router classified it as{" "}
-          <span className="text-fg">{state.stages.intent.detail}</span>, so Nova answers from the meeting itself.
+          No web search for this one. Lumi heard{" "}
+          <span className="text-fg">{state.stages.wake.detail}</span>, so it answers from the meeting itself.
         </span>
       </Empty>
     );
-  if (!state.query) return <Empty>Searches appear here when a question needs current information.</Empty>;
+  if (!state.query) return <Empty>When a question needs the web, Lumi's search shows up here.</Empty>;
   return (
     <div>
       <div className="flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2">
         <Search size={14} strokeWidth={1.75} className="shrink-0 text-faint" />
-        <span className="min-w-0 truncate font-mono text-[12.5px] text-fg">{state.query}</span>
-        <span className="ml-auto shrink-0 text-[11px] text-faint">your SearXNG</span>
+        <span className="min-w-0 truncate text-[13px] text-fg">{state.query}</span>
+        <span className="ml-auto shrink-0 text-[11px] text-faint">web search</span>
       </div>
       {state.results.length === 0 ? (
         <div className="mt-4 space-y-2" aria-label="Searching">
@@ -558,7 +578,7 @@ function ResearchPanel({ state }: { state: DemoState }) {
           ))}
         </div>
       ) : (
-        <ol className="mt-4 space-y-1.5" aria-label="Ranked search results">
+        <ol className="mt-4 space-y-1.5" aria-label="Search results, most relevant first">
           {state.results.map((r, i) => (
             <m.li
               key={r.title}
@@ -577,7 +597,6 @@ function ResearchPanel({ state }: { state: DemoState }) {
                   <div className="h-full rounded-full bg-blue" style={{ width: `${r.score * 100}%` }} />
                 </div>
               </div>
-              <span className="w-8 shrink-0 text-right font-mono text-[11px] text-muted">{r.score.toFixed(2)}</span>
               {r.read && state.stages.research.status === "done" ? (
                 <Badge tone="violet" className="w-11 justify-center">read</Badge>
               ) : (
@@ -589,7 +608,7 @@ function ResearchPanel({ state }: { state: DemoState }) {
       )}
       {research.status === "done" && (
         <p className="mt-4 text-[12px] text-faint">
-          The top pages are fetched and read on your server; their text, not just the snippets, grounds the answer.
+          Lumi opens and reads the best pages, not just the snippets, and answers from what they say.
         </p>
       )}
     </div>
@@ -598,7 +617,7 @@ function ResearchPanel({ state }: { state: DemoState }) {
 
 function SummaryPanel({ state }: { state: DemoState }) {
   const s = state.summary;
-  if (!s) return <Empty>Minutes, decisions and action items are written when the meeting ends.</Empty>;
+  if (!s) return <Empty>A summary, decisions and action items appear here when the meeting ends.</Empty>;
   return (
     <div className="space-y-5 text-[13.5px]">
       <div>
@@ -647,7 +666,7 @@ function SummaryPanel({ state }: { state: DemoState }) {
           </ul>
         </div>
       )}
-      <p className="text-[11.5px] text-faint">Exports: Markdown, plain text, SRT subtitles, JSON.</p>
+      <p className="text-[11.5px] text-faint">Copy or export the notes any time, or ask Lumi about them later.</p>
     </div>
   );
 }

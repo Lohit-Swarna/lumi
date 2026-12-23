@@ -17,6 +17,8 @@ from .session import ACTIVE, BotFactory, MeetingSession
 log = logging.getLogger(__name__)
 
 EXTENSION_PLATFORMS = {"google_meet", "teams", "mock_meet", "mock_teams"}
+LOCAL_PLATFORMS = {"google_meet", "teams", "zoom", "webex", "slack", "other", "mock_meet", "mock_teams"}
+STREAM_MODES = ("extension", "local")  # sessions fed through the extension stream protocol
 
 
 class CapacityError(RuntimeError):
@@ -38,8 +40,9 @@ class SessionManager:
                                          ended_at=datetime.now(timezone.utc))
 
     def active_count(self, mode: str = "bot") -> int:
+        modes = STREAM_MODES if mode in STREAM_MODES else (mode,)
         return sum(1 for mid, t in self.tasks.items()
-                   if not t.done() and (s := self.sessions.get(mid)) is not None and s.mode == mode)
+                   if not t.done() and (s := self.sessions.get(mid)) is not None and s.mode in modes)
 
     def live_count(self) -> int:
         return sum(1 for t in self.tasks.values() if not t.done())
@@ -51,13 +54,18 @@ class SessionManager:
         rt = self.s.runtime.current()
         if mode == "bot" and self.active_count("bot") >= self.s.settings.max_concurrent_bots:
             raise CapacityError(f"Already running {self.active_count('bot')} bots (limit {self.s.settings.max_concurrent_bots})")
-        if mode == "extension" and self.active_count("extension") >= self.s.settings.max_extension_sessions:
-            raise CapacityError(f"Already running {self.active_count('extension')} extension sessions "
+        if mode in STREAM_MODES and self.active_count(mode) >= self.s.settings.max_extension_sessions:
+            raise CapacityError(f"Already running {self.active_count(mode)} listening sessions "
                                 f"(limit {self.s.settings.max_extension_sessions})")
-        url = normalize_meet_url(url)
-        platform = platform or detect_platform(url)
-        if platform == "unknown" or (mode == "extension" and platform not in EXTENSION_PLATFORMS):
-            raise ValueError("Unrecognised meeting link. Paste a Google Meet or Microsoft Teams link.")
+        if mode == "local":  # the desktop app listens on this computer: any app, the link is optional
+            url = normalize_meet_url(url) if url else ""
+            detected = detect_platform(url) if url else "unknown"
+            platform = detected if detected != "unknown" else (platform if platform in LOCAL_PLATFORMS else "other")
+        else:
+            url = normalize_meet_url(url)
+            platform = platform or detect_platform(url)
+            if platform == "unknown" or (mode == "extension" and platform not in EXTENSION_PLATFORMS):
+                raise ValueError("Unrecognised meeting link. Paste a Google Meet or Microsoft Teams link.")
         now = datetime.now(timezone.utc)
         fields: dict[str, Any] = dict(
             url=url, platform=platform, mode=mode, bot_name=bot_name or rt.assistant.bot_name,
@@ -70,6 +78,8 @@ class SessionManager:
             title=title or _default_title(platform, mode), participants=[])
         if mode == "extension":  # the user is already in the call
             fields.update(status="in_meeting", status_detail="Listening through the browser extension", started_at=now)
+        elif mode == "local":
+            fields.update(status="in_meeting", status_detail="Listening on this computer", started_at=now)
         m = self.s.db.create_meeting(**fields)
         session = MeetingSession(m.id, self.s, self.bot_factory)
         self.sessions[m.id] = session
@@ -180,5 +190,6 @@ def _answer_dict(ans: Any) -> dict[str, Any]:
 
 def _default_title(platform: str, mode: str = "bot") -> str:
     label = {"google_meet": "Google Meet", "teams": "Teams meeting", "mock_meet": "Test meeting",
-             "mock_teams": "Test Teams meeting"}.get(platform, "Meeting")
+             "mock_teams": "Test Teams meeting", "zoom": "Zoom meeting", "webex": "Webex meeting",
+             "slack": "Slack huddle"}.get(platform, "Meeting")
     return f"{label} · {datetime.now().strftime('%b %d, %H:%M')}"

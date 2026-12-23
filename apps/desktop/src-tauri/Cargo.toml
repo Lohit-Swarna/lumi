@@ -1,28 +1,29 @@
 [package]
-name = "meetmind-desktop"
+name = "lumi-desktop"
 version = "1.0.0"
-description = "MeetMind AI desktop app: local service manager and dashboard shell"
-authors = ["MeetMind AI contributors"]
+description = "Lumi: an on-device meeting companion (desktop app)"
+authors = ["Lumi contributors"]
 license = "Apache-2.0"
 edition = "2021"
 rust-version = "1.77"
 
 [lib]
-name = "meetmind_desktop_lib"
+name = "lumi_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-shell = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "io-util", "net"] }
 # Local HTTP only (backend, Ollama); no TLS stack is compiled in.
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
 futures-util = "0.3"
@@ -30,9 +31,23 @@ url = "2"
 which = "7"
 cpal = "0.15"
 log = "0.4"
+# meeting detection: running processes and total RAM
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+# backend event stream and the audio stream (plain ws:// to the local backend; no TLS stack)
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+base64 = "0.22"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# window titles (browser meetings) over the X11 protocol, no C library needed
+x11rb = { version = "0.14", default-features = false }
+# libpulse-simple is loaded at run time (PulseAudio / PipeWire capture of the speaker monitor)
+libloading = "0.8"
+# native notification with Join / Not now buttons (XDG notifications)
+notify-rust = { version = "4", default-features = false, features = ["z"] }
 
 [dev-dependencies]
 tempfile = "3"

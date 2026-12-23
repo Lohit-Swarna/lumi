@@ -2,7 +2,7 @@
 
 ## Quick start (any Linux/macOS/Windows host with Docker)
 ```bash
-git clone https://github.com/meetmind-ai/meetmind-ai && cd meetmind-ai
+git clone https://github.com/lumi-ai/lumi-ai && cd lumi-ai
 cp .env.example .env        # set MA_ADMIN_PASSWORD, MA_API_TOKEN, POSTGRES_PASSWORD, SEARXNG_SECRET
 docker compose up -d
 ```
@@ -34,11 +34,11 @@ TLS-intercepting corporate proxy pass its CA with `--secret id=extra_ca,src=ca.p
 ## Backups
 ```bash
 # database (meetings, transcripts, settings, memory)
-docker compose exec -T postgres pg_dump -U meetmind -Fc meetmind > meetmind-$(date +%F).dump
+docker compose exec -T postgres pg_dump -U lumi -Fc lumi > lumi-$(date +%F).dump
 # restore
-docker compose exec -T postgres pg_restore -U meetmind -d meetmind --clean < meetmind-YYYY-MM-DD.dump
+docker compose exec -T postgres pg_restore -U lumi -d lumi --clean < lumi-YYYY-MM-DD.dump
 # app data (browser profiles for signed-in bots, generated session key)
-docker run --rm -v meetmind_app-data:/d -v "$PWD":/b alpine tar czf /b/app-data.tgz -C /d .
+docker run --rm -v lumi_app-data:/d -v "$PWD":/b alpine tar czf /b/app-data.tgz -C /d .
 ```
 Models (`ollama`, `models` volumes) can be re-downloaded and don't need backups.
 

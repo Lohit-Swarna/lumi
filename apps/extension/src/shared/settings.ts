@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   backendUrl: "http://localhost:8000",
   apiToken: "",
   dashboardUrl: "",
-  botName: "Nova",
+  botName: "Lumi",
   responsePolicy: "suggest",
   voiceReplies: false,
   chatReplies: true,
@@ -81,6 +81,28 @@ export function sanitizeSettings(raw: unknown): Settings {
     translateTo: str("translateTo", 20).trim(),
     theme,
   };
+}
+
+/** Assistant name that older versions saved as the default, before the product was renamed to Lumi. */
+export const LEGACY_DEFAULT_BOT_NAME = "Nova";
+
+/**
+ * One-time migration for settings saved by older versions: the old default assistant name becomes "Lumi"
+ * (a name the user picked themselves is kept). Returns the migrated object, or null when nothing changes.
+ */
+export function migrateSettings(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const s = raw as Record<string, unknown>;
+  if (s.botName === LEGACY_DEFAULT_BOT_NAME) return { ...s, botName: DEFAULT_SETTINGS.botName };
+  return null;
+}
+
+export async function migrateStoredSettings(storage: chrome.storage.StorageArea = chrome.storage.local): Promise<boolean> {
+  const got = await storage.get(SETTINGS_KEY);
+  const next = migrateSettings(got[SETTINGS_KEY]);
+  if (!next) return false;
+  await storage.set({ [SETTINGS_KEY]: next });
+  return true;
 }
 
 export async function loadSettings(storage: chrome.storage.StorageArea = chrome.storage.local): Promise<Settings> {

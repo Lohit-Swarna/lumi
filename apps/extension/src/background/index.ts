@@ -6,10 +6,17 @@
 
 import { build } from "../shared/protocol";
 import type { ClientMessage, ServerEvent } from "../shared/protocol";
-import { BackendError, createSession, sessionBody, stopMeeting, streamUrl, approveInteraction, dismissInteraction } from "../shared/backend";
+import {
+  BackendError, createSession, sessionBody, stopMeeting, streamUrl, approveInteraction, dismissInteraction,
+  listDetections, reportDetection, respondDetection, wsUrlFor, type Conn,
+} from "../shared/backend";
+import {
+  ASK_GRACE_MS, PROMPTS_KEY, REPORTED_KEY, answered, badgeFor, isPromptLive, makePrompt, planFor, type JoinPrompt,
+} from "../shared/companion";
+import type { Detection, Meeting } from "../shared/types";
 import { applyEvent, emptyFeed, setInteractionStatus, type Feed } from "../shared/feed";
 import { isFor, type OffscreenStartConfig, type Reply, type ToContent, type ToOffscreen, type ToWorker } from "../shared/messages";
-import { isLocalUrl, loadSettings, meetingDashboardUrl, originPattern, SETTINGS_KEY, type Settings } from "../shared/settings";
+import { isLocalUrl, loadSettings, meetingDashboardUrl, migrateStoredSettings, originPattern, SETTINGS_KEY, type Settings } from "../shared/settings";
 import {
   CONSENT_KEY, FEED_KEY, IDLE_SESSION, isActive, isMeetPageUrl, MEET_TABS_KEY, SESSION_KEY, canonicalMeetUrl, meetingCodeFromUrl,
   type ErrorKind, type MeetState, type SessionState,
@@ -21,7 +28,6 @@ const TEST_BUILD = typeof __MEETMIND_TEST__ !== "undefined" && __MEETMIND_TEST__
 const OFFSCREEN_URL = "offscreen.html";
 const MAIN_HOOK_ID = "meetmind-speak-into-call";
 const REC_COLOR = "#dc2626";
-const MEET_COLOR = "#6d43ec";
 
 // ------------------------------------------------------------------ state (memory cache + storage.session)
 
@@ -29,9 +35,17 @@ let session: SessionState = { ...IDLE_SESSION };
 let feed: Feed = emptyFeed();
 let meetTabs: Record<string, MeetState> = {};
 let consented: Record<string, boolean> = {};
+/** Lumi's open "Can I join in?" prompts, by tab id. */
+let prompts: Record<string, JoinPrompt> = {};
+/** Meetings already reported to the backend, by tab id (one report per meeting code). */
+let reported: Record<string, { code: string; detectionId: string | null }> = {};
+/** Test builds use a shorter grace period before the extension shows its own prompt. */
+let graceMs = TEST_BUILD ? 500 : ASK_GRACE_MS;
 
 const ready: Promise<void> = (async () => {
-  const got = await chrome.storage.session.get([SESSION_KEY, FEED_KEY, MEET_TABS_KEY, CONSENT_KEY]);
+  const got = await chrome.storage.session.get([SESSION_KEY, FEED_KEY, MEET_TABS_KEY, CONSENT_KEY, PROMPTS_KEY, REPORTED_KEY]);
+  prompts = (got[PROMPTS_KEY] as Record<string, JoinPrompt> | undefined) ?? {};
+  reported = (got[REPORTED_KEY] as typeof reported | undefined) ?? {};
   session = { ...IDLE_SESSION, ...(got[SESSION_KEY] as Partial<SessionState> | undefined) };
   feed = (got[FEED_KEY] as Feed | undefined) ?? emptyFeed();
   meetTabs = (got[MEET_TABS_KEY] as Record<string, MeetState> | undefined) ?? {};
@@ -61,6 +75,14 @@ function saveFeedSoon(immediate = false): void {
 
 function saveMeetTabs(): Promise<void> {
   return chrome.storage.session.set({ [MEET_TABS_KEY]: meetTabs });
+}
+
+function savePrompts(): Promise<void> {
+  return chrome.storage.session.set({ [PROMPTS_KEY]: prompts });
+}
+
+function saveReported(): Promise<void> {
+  return chrome.storage.session.set({ [REPORTED_KEY]: reported });
 }
 
 /** After a worker restart: if a session was active, make sure its offscreen document still exists. */
@@ -116,7 +138,7 @@ async function ensureOffscreen(): Promise<void> {
     .createDocument({
       url: OFFSCREEN_URL,
       reasons: [chrome.offscreen.Reason.USER_MEDIA],
-      justification: "Capture the Google Meet tab audio the user asked MeetMind to transcribe, and stream it to the user's own backend.",
+      justification: "Capture the Google Meet tab audio the user asked Lumi to transcribe, and stream it to the user's own backend.",
     })
     .finally(() => {
       creatingOffscreen = null;
@@ -148,9 +170,12 @@ async function setBadge(tabId: number | undefined, text: string, color: string):
 }
 
 async function refreshBadge(tabId: number): Promise<void> {
-  if (isActive(session) && session.tabId === tabId) return setBadge(tabId, "REC", REC_COLOR);
-  const m = meetTabs[String(tabId)];
-  return setBadge(tabId, m?.inCall ? "MEET" : "", MEET_COLOR);
+  const b = badgeFor({
+    recording: isActive(session) && session.tabId === tabId,
+    prompt: isPromptLive(prompts[String(tabId)]),
+    inCall: !!meetTabs[String(tabId)]?.inCall,
+  });
+  return setBadge(tabId, b.text, b.color);
 }
 
 async function refreshAllBadges(): Promise<void> {
@@ -178,11 +203,23 @@ async function hasBackendPermission(s: Settings): Promise<boolean> {
   return chrome.permissions.contains({ origins: [pattern] });
 }
 
-async function startSession(tabId: number, consent: boolean, opts: { synthetic?: boolean } = {}): Promise<Reply> {
+function connOf(s: Settings): Conn {
+  return { backendUrl: s.backendUrl, apiToken: s.apiToken };
+}
+
+interface StartOpts {
+  synthetic?: boolean;
+  /** Answer this detection with "join" and use the session the backend creates for it. */
+  detectionId?: string | null;
+  /** Join quietly: only listen and take notes (response policy "silent"). */
+  quiet?: boolean;
+}
+
+async function startSession(tabId: number, consent: boolean, opts: StartOpts = {}): Promise<Reply> {
   await ready;
   if (isActive(session)) {
     if (session.tabId === tabId) return { ok: true, already: true };
-    return { ok: false, errorKind: "busy", error: "MeetMind is already transcribing another tab. Stop it first." };
+    return { ok: false, errorKind: "busy", error: "Lumi is already transcribing another tab. Stop it first." };
   }
   const settings = await loadSettings();
   let tab: chrome.tabs.Tab;
@@ -200,10 +237,14 @@ async function startSession(tabId: number, consent: boolean, opts: { synthetic?:
     return { ok: false, errorKind: "consent", error: "Confirm that you have told participants this meeting is transcribed." };
   }
   if (!(await hasBackendPermission(settings))) {
-    return { ok: false, errorKind: "permission", error: `MeetMind needs permission to reach ${settings.backendUrl}. Open Settings and save the backend URL to grant it.` };
+    return { ok: false, errorKind: "permission", error: `Lumi needs permission to reach ${settings.backendUrl}. Open Settings and save the backend URL to grant it.` };
   }
   consented[code] = true;
   await chrome.storage.session.set({ [CONSENT_KEY]: consented });
+  // A start while Lumi is asking (or from the prompt itself) answers that detection.
+  const prompt = prompts[String(tabId)];
+  const detectionId = opts.detectionId !== undefined ? opts.detectionId : prompt?.meetingCode === code ? prompt.detectionId : null;
+  const quiet = opts.quiet ?? (prompt?.meetingCode === code && prompt.decision === "quiet");
 
   const meet = meetTabs[String(tabId)];
   const title = meet?.title || tab.title?.replace(/^Meet\s*[-–]\s*/, "") || "";
@@ -220,10 +261,29 @@ async function startSession(tabId: number, consent: boolean, opts: { synthetic?:
     includeMic: settings.includeMic,
   });
 
-  const conn = { backendUrl: settings.backendUrl, apiToken: settings.apiToken };
+  const conn = connOf(settings);
   let meetingId: string;
+  let wsUrl: string | null = null;
   try {
-    const meeting = await createSession(conn, sessionBody(settings, session.meetingUrl, session.title || undefined));
+    let meeting: Meeting | undefined;
+    if (detectionId) {
+      // The backend creates the session for an answered detection (mode "local", same stream protocol).
+      try {
+        const r = await respondDetection(conn, detectionId, { action: "join", mode: "listen_local" });
+        if (r?.meeting?.id) {
+          meeting = r.meeting;
+          wsUrl = r.stream_url ? wsUrlFor(conn, r.stream_url) : null;
+        }
+      } catch (e) {
+        if (e instanceof BackendError && (e.kind === "auth" || e.kind === "network")) throw e;
+        // expired / already answered / older backend: fall back to a plain extension session
+      }
+      await clearPrompt(tabId);
+    }
+    if (!meeting) {
+      const body = sessionBody(quiet ? { ...settings, responsePolicy: "silent" } : settings, session.meetingUrl, session.title || undefined);
+      meeting = await createSession(conn, body);
+    }
     meetingId = meeting.id;
     feed = { ...emptyFeed(meeting.id), meeting };
     saveFeedSoon(true);
@@ -240,14 +300,14 @@ async function startSession(tabId: number, consent: boolean, opts: { synthetic?:
     else streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
   } catch (e) {
     void stopMeeting(conn, meetingId).catch(() => undefined);
-    const message = `Chrome refused to capture this tab (${(e as Error).message}). Click the MeetMind toolbar icon while the Meet tab is active, then press Start.`;
+    const message = `Chrome refused to capture this tab (${(e as Error).message}). Click the Lumi toolbar icon while the Meet tab is active, then press Start.`;
     await failSession("capture", message);
     return { ok: false, errorKind: "capture", error: message };
   }
 
   const config: OffscreenStartConfig = {
     meetingId,
-    wsUrl: streamUrl(conn, meetingId),
+    wsUrl: wsUrl ?? streamUrl(conn, meetingId),
     backendUrl: settings.backendUrl,
     apiToken: settings.apiToken,
     streamId,
@@ -264,6 +324,9 @@ async function startSession(tabId: number, consent: boolean, opts: { synthetic?:
   }
 
   await setSession({ status: "live", startedAt: Date.now(), conn: "connecting" });
+  reported[String(tabId)] = { code, detectionId: detectionId ?? reported[String(tabId)]?.detectionId ?? null };
+  await saveReported();
+  await clearPrompt(tabId);
   await refreshAllBadges();
   await toContent(tabId, { target: "content", kind: "content/session", active: true, botName: settings.botName });
   return { ok: true, meetingId };
@@ -375,8 +438,133 @@ async function onMeetState(tabId: number, state: Omit<MeetState, "tabId" | "upda
       if (state.title && state.title !== session.title) await setSession({ title: state.title });
     }
   }
+  if (state.inCall && !mine) void maybeReportMeeting(tabId);
+  const prompt = prompts[String(tabId)];
+  if (prompt && state.meetingCode !== prompt.meetingCode) await clearPrompt(tabId);
+  else if (prompt && !state.inCall) schedulePromptLeave(tabId);
   const settings = await loadSettings();
   return { ok: true, sessionActive: isActive(session) && session.tabId === tabId && session.status !== "stopping", botName: settings.botName, speakIntoCall: settings.speakIntoCall };
+}
+
+// ------------------------------------------------------------------ "Can I join in?" (companion detections)
+
+async function clearPrompt(tabId: number): Promise<void> {
+  if (!prompts[String(tabId)]) return;
+  delete prompts[String(tabId)];
+  await savePrompts();
+  await refreshBadge(tabId);
+}
+
+async function setPrompt(p: JoinPrompt): Promise<void> {
+  prompts[String(p.tabId)] = p;
+  await savePrompts();
+  await refreshBadge(p.tabId);
+  setTimeout(() => {
+    const cur = prompts[String(p.tabId)];
+    if (cur && cur.detectionId === p.detectionId && !isPromptLive(cur)) void clearPrompt(p.tabId);
+  }, Math.max(0, p.expiresAt - Date.now()) + 200);
+}
+
+const promptLeaveTimers = new Map<number, ReturnType<typeof setTimeout>>();
+/** The call controls vanished: drop the prompt if the call is still gone a few seconds later. */
+function schedulePromptLeave(tabId: number): void {
+  if (promptLeaveTimers.has(tabId)) return;
+  promptLeaveTimers.set(
+    tabId,
+    setTimeout(() => {
+      promptLeaveTimers.delete(tabId);
+      if (!meetTabs[String(tabId)]?.inCall) void clearPrompt(tabId);
+    }, 5000),
+  );
+}
+
+/**
+ * Report a Meet call to the backend once per meeting (POST /api/companion/detections, source "extension") so the
+ * desktop app can ask "Can I join in?". If nobody answered after a short grace period (no desktop app), the
+ * extension follows the decision itself: a prompt for "ask", or, for "join" / "quiet", an automatic start only
+ * when the user already confirmed consent for this meeting in this browser session.
+ */
+async function maybeReportMeeting(tabId: number): Promise<void> {
+  await ready;
+  const key = String(tabId);
+  const m = meetTabs[key];
+  const code = m?.meetingCode;
+  if (!m?.inCall || !code || reported[key]?.code === code) return;
+  if (isActive(session) && session.tabId === tabId) return;
+  reported[key] = { code, detectionId: null };
+  await saveReported();
+  const settings = await loadSettings();
+  if (!(await hasBackendPermission(settings))) return;
+  const conn = connOf(settings);
+  let d: Detection;
+  try {
+    d = await reportDetection(conn, { source: "extension", app: "google_meet", url: canonicalMeetUrl(m.url), ...(m.title ? { title: m.title } : {}), started_at: new Date().toISOString() });
+  } catch {
+    return; // older backend without companion endpoints, or offline: the manual Start flow is unchanged
+  }
+  if (!d?.id || reported[key]?.code !== code) return;
+  reported[key] = { code, detectionId: d.id };
+  await saveReported();
+  if (d.decision === "ignore") return;
+  setTimeout(() => void afterGrace(tabId, code, d, conn), graceMs);
+}
+
+async function afterGrace(tabId: number, code: string, d: Detection, conn: Conn): Promise<void> {
+  await ready;
+  if (meetTabs[String(tabId)]?.meetingCode !== code) return;
+  if (isActive(session) && session.tabId === tabId) return;
+  let current = d;
+  try {
+    const found = (await listDetections(conn)).find((x) => x.id === d.id);
+    if (found) current = { ...d, ...found };
+  } catch {
+    /* list not available: act on the original decision */
+  }
+  if (answered(current)) return;
+  const plan = planFor(current, { consented: !!consented[code] });
+  const title = meetTabs[String(tabId)]?.title ?? "";
+  if (plan === "prompt") return setPrompt(makePrompt(tabId, code, title, current));
+  if (plan === "autostart") {
+    const r = await startSession(tabId, false, { detectionId: current.id, quiet: current.decision === "quiet" });
+    if (!r.ok && r.errorKind !== "busy")
+      await setPrompt(makePrompt(tabId, code, title, { ...current, decision: current.decision }, Date.now(), "Lumi couldn't start on its own here. Press Join to start it."));
+  }
+}
+
+async function answerPrompt(tabId: number, action: "join" | "decline", consent: boolean, opts: { synthetic?: boolean } = {}): Promise<Reply> {
+  await ready;
+  const p = prompts[String(tabId)];
+  if (action === "decline") {
+    await clearPrompt(tabId);
+    if (p) {
+      const s = await loadSettings();
+      void respondDetection(connOf(s), p.detectionId, { action: "decline" }).catch(() => undefined);
+    }
+    return { ok: true };
+  }
+  return startSession(tabId, consent, { ...opts, detectionId: p?.detectionId ?? null, quiet: p?.decision === "quiet" });
+}
+
+/** Drop the prompt if someone else (desktop app, dashboard) answered meanwhile, or it expired. */
+async function refreshPrompt(tabId: number): Promise<Reply> {
+  await ready;
+  const p = prompts[String(tabId)];
+  if (!p) return { ok: true, prompt: false };
+  if (!isPromptLive(p)) {
+    await clearPrompt(tabId);
+    return { ok: true, prompt: false };
+  }
+  try {
+    const s = await loadSettings();
+    const found = (await listDetections(connOf(s))).find((x) => x.id === p.detectionId);
+    if (found && answered(found)) {
+      await clearPrompt(tabId);
+      return { ok: true, prompt: false };
+    }
+  } catch {
+    /* keep it */
+  }
+  return { ok: true, prompt: true };
 }
 
 function sendToStream(msg: ClientMessage): void {
@@ -440,6 +628,10 @@ async function handle(msg: ToWorker, sender: chrome.runtime.MessageSender): Prom
       saveFeedSoon(true);
       return { ok: true };
     }
+    case "prompt/answer":
+      return answerPrompt(msg.tabId, msg.action, msg.consent);
+    case "prompt/refresh":
+      return refreshPrompt(msg.tabId);
     case "session/reset":
       if (isActive(session)) return { ok: false, error: "A session is running" };
       await setSession({ ...IDLE_SESSION });
@@ -505,6 +697,14 @@ chrome.tabs.onRemoved.addListener((tabId) => {
       delete meetTabs[String(tabId)];
       await saveMeetTabs();
     }
+    if (reported[String(tabId)]) {
+      delete reported[String(tabId)];
+      await saveReported();
+    }
+    if (prompts[String(tabId)]) {
+      delete prompts[String(tabId)];
+      await savePrompts();
+    }
   })();
 });
 
@@ -521,6 +721,7 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
       await saveMeetTabs();
       await refreshBadge(tabId);
     }
+    if (prompts[String(tabId)] && prompts[String(tabId)].meetingCode !== code) await clearPrompt(tabId);
   })();
 });
 
@@ -564,8 +765,9 @@ async function injectIntoOpenMeetTabs(): Promise<void> {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
+  if (details?.reason === "update") void migrateStoredSettings().catch(() => undefined);
   void syncMainWorldHook();
   void injectIntoOpenMeetTabs();
 });
@@ -579,10 +781,12 @@ chrome.runtime.onStartup.addListener(() => {
 if (TEST_BUILD) {
   (self as unknown as { __meetmindTest: unknown }).__meetmindTest = {
     startSession: (tabId: number, consent = true) => startSession(tabId, consent, { synthetic: true }),
+    answerPrompt: (tabId: number, action: "join" | "decline", consent = false) => answerPrompt(tabId, action, consent, { synthetic: true }),
+    setGraceMs: (ms: number) => void (graceMs = ms),
     stopSession: () => stopSession(),
     state: async () => {
       await ready;
-      return { session, feed, meetTabs };
+      return { session, feed, meetTabs, prompts, reported };
     },
   };
 }

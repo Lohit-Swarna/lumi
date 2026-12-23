@@ -165,7 +165,7 @@ function AskBox({ id, live, botName, onAnswered }: { id: string; live: boolean; 
       setQ("");
       onAnswered(r.interaction);
     } catch (err) {
-      toast.error("Couldn't ask the assistant", err);
+      toast.error("Couldn't ask Lumi", err);
     } finally {
       setBusy(false);
     }
@@ -249,7 +249,7 @@ function NotesView({ detail }: { detail: MeetingDetail }) {
             ))}
           </ul>
         ) : (
-          <EmptyState compact icon={<NotebookPen />} title="No notes yet">The assistant keeps short running notes as the meeting goes on.</EmptyState>
+          <EmptyState compact icon={<NotebookPen />} title="No notes yet">Lumi keeps short running notes as the meeting goes on.</EmptyState>
         )}
       </Card>
     </div>
@@ -289,7 +289,7 @@ export default function LiveMeetingPage() {
   const connected = useEvents(id, (event) => {
     dispatch({ type: "event", event });
     if (event.type === "status") upsert(event.data);
-    if (event.type === "error") toast.error("The assistant hit a problem", event.data.message);
+    if (event.type === "error") toast.error("Lumi hit a problem", event.data.message);
   });
 
   // Reload once when the stream reconnects, to catch up on anything missed.
@@ -516,7 +516,7 @@ export default function LiveMeetingPage() {
         onOpenChange={setLeaveOpen}
         danger
         title={`Remove ${m.bot_name} from the meeting?`}
-        description="The assistant leaves the call and writes the minutes. The transcript so far is kept."
+        description="Lumi leaves the call and writes the minutes. The transcript so far is kept."
         confirmLabel="Leave meeting"
         onConfirm={async () => {
           try {

@@ -1,4 +1,9 @@
-"""The meeting agent: decides what to do with a request, searches, reads, answers with sources."""
+"""The coordinator: routes a request to the specialist agents and assembles the answer.
+
+``MeetingAgent`` keeps the public API it always had (``answer``, ``route``, ``research``,
+``translate``, ``recap``, ``update_notes``, ``summarize_meeting``) and delegates the work to the
+specialists in :mod:`app.agent.specialists`, each of which records its steps in the activity log.
+"""
 from __future__ import annotations
 
 import logging
@@ -9,18 +14,21 @@ from datetime import date
 from typing import Any, Awaitable, Callable
 
 from ..llm.base import LLM, LLMError, parse_json
+from ..search.cache import MemoryCache
+from ..search.pipeline import Recorder, ResearchPipeline
 from ..search.reader import PageReader
 from ..search.searxng import SearchError, SearchResult, SearxngClient
 from ..speech.tts import speakable
 from . import prompts as P
+from .activity import ActivityLog
 from .memory import MeetingMemory
+from .semantic import SemanticMemory
+from .specialists import (SEARCH_HINT, SUMMARY_HINT, SUMMARY_SCOPE, TRANSLATE_HINT, AnswerAgent, ContextAgent,
+                          IntentAgent, ResearchAgent, SummaryAgent, TranslationAgent, cited_sources, sources_block)
 
 log = logging.getLogger(__name__)
 
-_SEARCH_HINT = re.compile(
-    r"\b(latest|today|tonight|yesterday|tomorrow|this (week|month|year)|current(ly)?|news|price|cost|stock|weather|"
-    r"score|release|version|who (is|was)|what is|define|look (it )?up|search|google|find|statistics?|population|ceo|"
-    r"founded|when (did|was|is)|where is|how (much|many))\b", re.I)
+_SEARCH_HINT = SEARCH_HINT  # kept for backwards compatibility
 
 
 @dataclass
@@ -39,18 +47,31 @@ class Answer:
     action: str = "answer"
     latency_ms: int = 0
     error: str | None = None
+    grounded: bool = False
+    question_type: str = "chat"
+    interaction_id: int | None = None
+    status: str = "answered"
 
     def chat_text(self, include_sources: bool = True) -> str:
-        if not include_sources or not self.sources:
-            return self.text
-        refs = "\n".join(f"[{s['index']}] {s['title'][:80]} - {s['url']}" for s in self.sources)
-        return f"{self.text}\n\nSources:\n{refs}"
+        return chat_text(self.text, self.sources if include_sources else [])
+
+
+def chat_text(text: str, sources: list[dict[str, Any]]) -> str:
+    if not sources:
+        return text
+    refs = "\n".join(f"[{s['index']}] {str(s.get('title', ''))[:80]} - {s['url']}" for s in sources)
+    return f"{text}\n\nSources:\n{refs}"
 
 
 class MeetingAgent:
+    """Coordinator of the reasoning specialists for one meeting (or the playground)."""
+
     def __init__(self, llm: LLM, search: SearxngClient | None, reader: PageReader | None, *, name: str = "Nova",
                  memory: MeetingMemory | None = None, search_results: int = 6, pages_to_read: int = 3,
-                 max_spoken_chars: int = 450, context_chars: int = 12000):
+                 max_spoken_chars: int = 450, context_chars: int = 12000, activity: ActivityLog | None = None,
+                 pipeline: ResearchPipeline | None = None, semantic: SemanticMemory | None = None,
+                 record_search: Recorder | None = None, search_options: Callable[[], dict[str, Any]] | None = None,
+                 memory_top_k: int = 3):
         self.llm = llm
         self.search = search
         self.reader = reader
@@ -60,16 +81,40 @@ class MeetingAgent:
         self.pages_to_read = pages_to_read
         self.max_spoken_chars = max_spoken_chars
         self.context_chars = context_chars
+        self.activity = activity or ActivityLog()
+        self.pipeline = pipeline or (ResearchPipeline(search, reader, MemoryCache()) if search is not None else None)
+        self.semantic = semantic
+        self.record_search = record_search
+        self._search_options = search_options
+        self.memory_top_k = memory_top_k
+        # specialists
+        self.context_agent = ContextAgent(self)
+        self.research_agent = ResearchAgent(self)
+        self.answer_agent = AnswerAgent(self)
+        self.translation_agent = TranslationAgent(self)
+        self.summary_agent = SummaryAgent(self)
 
-    # ---------------------------------------------------------------- routing
+    def search_options(self) -> dict[str, Any]:
+        opts = {"results": self.search_results, "pages_to_read": self.pages_to_read, "safe_search": 1, "cache_ttl_s": 3600}
+        if self._search_options is not None:
+            opts.update(self._search_options())
+        return opts
+
+    # ---------------------------------------------------------------- routing (coordinator)
     async def route(self, question: str) -> Route:
         q = question.strip()
-        low = q.lower()
-        if re.search(r"\b(summari[sz]e|recap|sum up|summary)\b", low) and re.search(r"\b(meeting|call|discussion|so far|we|this)\b", low):
-            return Route("summarize")
-        m = re.search(r"\btranslate\b.*?\b(?:to|into)\s+([A-Za-z]+)", q, re.I)
+        t0 = time.perf_counter()
+        route, how = await self._route(q)
+        self.activity.record("coordinator", "route", f"{route.action}{f' ({route.query[:80]})' if route.action == 'search' else ''}"
+                             f" via {how}", int((time.perf_counter() - t0) * 1000))
+        return route
+
+    async def _route(self, q: str) -> tuple[Route, str]:
+        if SUMMARY_HINT.search(q) and SUMMARY_SCOPE.search(q):
+            return Route("summarize"), "rule"
+        m = TRANSLATE_HINT.search(q)
         if m:
-            return Route("translate", target_language=_lang_code(m.group(1)))
+            return Route("translate", target_language=_lang_code(m.group(1))), "rule"
         try:
             raw = await self.llm.chat([
                 {"role": "system", "content": P.ROUTE_SYSTEM.format(name=self.name, today=date.today().isoformat())},
@@ -79,39 +124,21 @@ class MeetingAgent:
             action = str(data.get("action", "answer")).lower()
             if action not in {"search", "answer", "summarize", "translate"}:
                 action = "answer"
-            route = Route(action, str(data.get("query") or q), _lang_code(str(data.get("target_language") or "")))
+            route, how = Route(action, str(data.get("query") or q), _lang_code(str(data.get("target_language") or ""))), "llm"
         except (LLMError, AttributeError, ValueError) as e:
             log.info("router fell back to heuristics: %s", e)
-            route = Route("search" if _SEARCH_HINT.search(q) else "answer", q)
-        if route.action == "search" and not self.search:
+            route, how = Route("search" if SEARCH_HINT.search(q) else "answer", q), "heuristics"
+        if route.action == "search" and self.pipeline is None:
             route.action = "answer"
-        return route
+        return route, how
 
     # ---------------------------------------------------------------- research
     async def research(self, query: str, language: str = "auto") -> list[SearchResult]:
-        assert self.search is not None
-        resp = await self.search.search(query, limit=self.search_results, language=language)
-        results = resp.results
-        if self.reader and results:
-            pages = await self.reader.read_many([r.url for r in results[: self.pages_to_read]])
-            for r in results:
-                page = pages.get(r.url)
-                if page:
-                    r.content = page.text
-                    if page.title and len(r.title) < 8:
-                        r.title = page.title
-        extra = [*resp.answers, resp.infobox]
-        if any(extra) and results:
-            results[0].snippet = (" ".join(e for e in extra if e) + " " + results[0].snippet).strip()
-        return results
+        return (await self.research_agent.run(query, language)).results
 
     @staticmethod
     def _sources_block(results: list[SearchResult], per_source: int = 1800) -> str:
-        lines = ["Web sources:"]
-        for i, r in enumerate(results, 1):
-            body = (r.content or r.snippet or "")[:per_source].replace("\n", " ")
-            lines.append(f"[{i}] {r.title}\n{r.url}\n{body}")
-        return "\n".join(lines) + "\n\n"
+        return sources_block(results, per_source)
 
     # ---------------------------------------------------------------- main entry
     async def answer(self, question: str, *, asker: str = "a participant", language: str = "",
@@ -120,6 +147,8 @@ class MeetingAgent:
         question = question.strip()
         if not question:
             return Answer("Yes? What can I help with?", "Yes? What can I help with?")
+        qtype = IntentAgent.question_type(question)
+        self.activity.record("intent", "classify", f"question type: {qtype}")
         route = Route("search", question) if force_search else await self.route(question)
         try:
             if route.action == "summarize":
@@ -130,16 +159,17 @@ class MeetingAgent:
                 text = await self.translate(source_text, route.target_language or "en")
                 ans = Answer(text, speakable(text, self.max_spoken_chars), action="translate")
             else:
-                ans = await self._answer(question, route, asker, language, progress)
+                ans = await self._answer(question, route, asker, language, qtype, progress)
         except LLMError as e:
             log.warning("LLM failure: %s", e)
             msg = "Sorry, my language model isn't reachable right now."
             ans = Answer(msg, msg, error=str(e))
+        ans.question_type = qtype
         ans.latency_ms = int((time.perf_counter() - t0) * 1000)
         self.memory.add_qa(question, ans.text)
         return ans
 
-    async def _answer(self, question: str, route: Route, asker: str, language: str,
+    async def _answer(self, question: str, route: Route, asker: str, language: str, qtype: str,
                       progress: Callable[[str], Awaitable[None]] | None = None) -> Answer:
         results: list[SearchResult] = []
         error = None
@@ -147,77 +177,37 @@ class MeetingAgent:
             if progress:
                 await progress(f"Searching the web for: {route.query or question}")
             try:
-                results = await self.research(route.query or question, language or "auto")
+                results = (await self.research_agent.run(route.query or question, language or "auto")).results
             except SearchError as e:
                 error = str(e)
                 log.warning("search failed: %s", e)
-        sources_block = self._sources_block(results) if results else (
-            "(Web search was unavailable; answer from general knowledge and say it may be out of date.)\n\n" if error else "")
-        messages = [
-            {"role": "system", "content": P.ANSWER_SYSTEM.format(name=self.name, language=P.language_name(language),
-                                                                   today=date.today().isoformat())},
-            {"role": "user", "content": P.ANSWER_USER.format(context=self.memory.context(self.context_chars // 2),
-                                                               sources_block=sources_block, asker=asker, question=question)},
-        ]
-        text = (await self.llm.chat(messages, max_tokens=400)).strip() or "Sorry, I couldn't come up with an answer."
-        sources = _cited_sources(text, results)
-        return Answer(text=text, spoken=speakable(text, self.max_spoken_chars), sources=sources,
-                      used_search=bool(results), action=route.action, error=error)
+        else:
+            self.activity.record("research", "search", "not needed for this question", 0, "skipped")
+        context = await self.context_agent.build(question, qtype, self.context_chars // 2)
+        drafted = await self.answer_agent.draft(question, asker=asker, language=language, context=context,
+                                                results=results, search_error=error)
+        return Answer(text=drafted.text, spoken=speakable(drafted.text, self.max_spoken_chars), sources=drafted.sources,
+                      used_search=bool(results), action=route.action, error=error, grounded=drafted.grounded)
 
     # ---------------------------------------------------------------- utilities
     async def translate(self, text: str, target: str) -> str:
-        target = _lang_code(target) or target
-        out = await self.llm.chat([
-            {"role": "system", "content": P.TRANSLATE_SYSTEM.format(target_name=P.language_name(target), target=target)},
-            {"role": "user", "content": P.TRANSLATE_USER.format(text=text)},
-        ], temperature=0.1, max_tokens=max(64, len(text)))
-        return out.strip().strip('"')
+        return await self.translation_agent.translate(text, target)
 
     async def recap(self) -> str:
         if not self.memory.lines:
             return "Nothing has been discussed yet."
-        notes = await self.update_notes(force=True)
-        return notes
+        return await self.update_notes(force=True)
 
     async def update_notes(self, force: bool = False) -> str:
         """Fold the transcript into the rolling notes kept in memory."""
-        if not force and self.memory.lines_since_notes == 0:
-            return self.memory.notes
-        transcript = self.memory.recent(self.context_chars // 2)
-        out = await self.llm.chat([
-            {"role": "system", "content": P.ROLLING_SUMMARY_SYSTEM},
-            {"role": "user", "content": P.ROLLING_SUMMARY_USER.format(previous=self.memory.notes or "(none)", transcript=transcript)},
-        ], temperature=0.2, max_tokens=350)
-        self.memory.notes = out.strip()
-        self.memory.lines_since_notes = 0
-        return self.memory.notes
+        return await self.summary_agent.update_notes(force)
 
     async def summarize_meeting(self, transcript: str, language: str = "") -> dict[str, Any]:
         """Final minutes. Long transcripts are condensed chunk by chunk first (map-reduce)."""
-        if not transcript.strip():
-            return {"title": "Empty meeting", "overview": "No speech was captured.", "key_points": [], "decisions": [],
-                    "action_items": [], "open_questions": []}
-        budget = self.context_chars
-        if len(transcript) > budget:
-            chunks = [transcript[i:i + budget] for i in range(0, len(transcript), budget)]
-            notes = []
-            for c in chunks:
-                notes.append(await self.llm.chat([
-                    {"role": "system", "content": P.CHUNK_NOTES_SYSTEM},
-                    {"role": "user", "content": c},
-                ], temperature=0.2, max_tokens=300))
-            transcript = "\n\n".join(f"Part {i + 1} notes:\n{n}" for i, n in enumerate(notes))
-        raw = await self.llm.chat([
-            {"role": "system", "content": P.SUMMARY_SYSTEM.format(language=P.language_name(language) if language else "English")},
-            {"role": "user", "content": P.SUMMARY_USER.format(transcript=transcript)},
-        ], json_mode=True, temperature=0.2, max_tokens=900)
-        try:
-            data = parse_json(raw)
-            if not isinstance(data, dict):
-                raise LLMError("summary is not an object")
-        except LLMError:
-            data = {"title": "Meeting summary", "overview": raw.strip()}
-        return _normalize_summary(data)
+        return await self.summary_agent.minutes(transcript, language)
+
+
+Coordinator = MeetingAgent
 
 
 def _normalize_summary(data: dict[str, Any]) -> dict[str, Any]:
@@ -239,15 +229,12 @@ def _normalize_summary(data: dict[str, Any]) -> dict[str, Any]:
         "decisions": str_list(data.get("decisions")),
         "action_items": items,
         "open_questions": str_list(data.get("open_questions")),
+        "topics": str_list(data.get("topics")),
     }
 
 
 def _cited_sources(text: str, results: list[SearchResult]) -> list[dict[str, Any]]:
-    if not results:
-        return []
-    cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text) if 1 <= int(n) <= len(results)})
-    indices = cited or list(range(1, min(3, len(results)) + 1))
-    return [results[i - 1].to_source(i) for i in indices]
+    return cited_sources(text, results)
 
 
 def _quoted(text: str) -> str:

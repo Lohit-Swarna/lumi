@@ -1,6 +1,8 @@
-# Third-party components and model licenses
+# Third-party components and licenses
 
-OpenMeet Assistant's own code is licensed under **Apache-2.0** (see `LICENSE`). It talks to the
+Models: see MODELS.md. Voices: see VOICES.md. Machine-readable SBOMs: `sbom/`.
+
+MeetMind AI's own code is licensed under **Apache-2.0** (see `LICENSE`). It talks to the
 components below as separate programs or network services, or imports them as libraries.
 This file records each license and anything that needs care when you redistribute.
 It is a summary to help you, not legal advice; check each upstream license for your use case.
@@ -46,6 +48,25 @@ It is a summary to help you, not legal advice; check each upstream license for y
 | FFmpeg (Debian package) | LGPL-2.1+ / GPL (Debian build) | Used only as a command-line tool to convert uploaded audio. |
 | Xvfb | MIT/X11 | Virtual display for the headed browser. |
 
+## Notes from the SBOM scan (docs/licensing/sbom)
+
+- No GPL/AGPL package appears in any npm SBOM or in the Python package metadata.
+- `flatbuffers` (via onnxruntime) declares no license in its metadata; upstream is Apache-2.0.
+- `certifi` and `tqdm` are MPL-2.0 (file-level copyleft; used unmodified).
+- **PyAV (`av`, pulled in by faster-whisper)** is BSD-3-Clause, but its PyPI wheels bundle FFmpeg
+  libraries that include GPL components (e.g. libx264). The API Docker image therefore contains GPL
+  code, like espeak-ng: when you redistribute the image, offer the corresponding FFmpeg source. The
+  desktop sidecar replaces PyAV with a stub by default to avoid this.
+
+## Additional services (MeetMind stack)
+
+| Component | License | How it is used |
+|---|---|---|
+| PostgreSQL 16 (`pgvector/pgvector` image) | PostgreSQL License | Database (separate container) |
+| pgvector | PostgreSQL License | Vector search for meeting memory |
+| Valkey 8 | BSD-3-Clause | Redis-protocol search cache (separate container). Redis 7.4+ is not OSI-licensed, so Valkey is the default |
+| Caddy 2 | Apache-2.0 | Static website server and HTTPS reverse proxy |
+
 ## Python libraries
 
 | Library | License |
@@ -62,9 +83,42 @@ It is a summary to help you, not legal advice; check each upstream license for y
 | faster-whisper | MIT |
 | CTranslate2 | MIT |
 | python-multipart | Apache-2.0 |
+| Alembic (+ Mako, MarkupSafe) | MIT, MIT, BSD-3-Clause |
+| pg8000 (+ scramp, asn1crypto) | BSD-3-Clause, MIT-0, MIT | Chosen over psycopg (LGPL-3.0) |
+| redis-py | MIT |
+| trafilatura (+ courlan, htmldate, dateparser, regex, tzlocal) | Apache-2.0, Apache-2.0, Apache-2.0, BSD-3-Clause, Apache-2.0 AND CNRI-Python, MIT |
+| onnxruntime (Silero VAD) | MIT |
+| certifi | MPL-2.0 (file-level copyleft; unmodified) |
 | pytest, pytest-asyncio (dev) | MIT, Apache-2.0 |
 
-## JavaScript libraries (dashboard)
+## JavaScript libraries (website, dashboard, extension, desktop shell)
+
+| Library | License |
+|---|---|
+| React, React DOM, scheduler | MIT |
+| React Router | MIT |
+| motion (Framer Motion) | MIT |
+| Radix UI primitives (dialog, dropdown-menu, tabs, switch, select, tooltip, toast, accordion) | MIT |
+| cmdk, clsx, tailwind-merge | MIT |
+| lucide-react | ISC |
+| @fontsource-variable/inter, @fontsource-variable/jetbrains-mono | SIL OFL 1.1 (fonts) |
+| @tauri-apps/api, @tauri-apps/cli | Apache-2.0 OR MIT |
+| Build/test only: Vite, Tailwind CSS, Vitest, jsdom, Testing Library, ws, fflate, playwright-core, TypeScript | MIT / Apache-2.0 |
+| Build-only transitive: lightningcss (MPL-2.0), graceful-fs / lru-cache (BlueOak-1.0.0) | not shipped in builds |
+
+## Desktop app (Rust, Tauri v2)
+
+Tauri 2 and plugins (shell, single-instance, autostart, opener), serde, tokio, reqwest, cpal, which, url:
+MIT / Apache-2.0. Across the 348-crate tree: MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, and MPL-2.0
+(cssparser, selectors, dtoa-short, option-ext, via Tauri). No GPL crates.
+
+- **PyInstaller** (GPL-2.0-or-later with bootloader exception) builds the backend sidecar; the exception
+  permits distributing the frozen app under Apache-2.0.
+- **PyAV** wheels bundle FFmpeg with libx264 (GPL). The sidecar build replaces PyAV with a stub by default
+  (faster-whisper only uses it to decode files); `--with-pyav` bundles the real one and makes the sidecar GPL.
+- **AppImage** bundles LGPL WebKitGTK/GTK/libayatana-appindicator; the .deb/.rpm use system libraries.
+
+## Original dashboard list (kept for reference)
 
 | Library | License |
 |---|---|

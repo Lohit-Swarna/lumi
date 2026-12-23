@@ -1,0 +1,156 @@
+@import "tailwindcss";
+@import "../../../packages/ui/tokens.css";
+@import "../../../packages/ui/tailwind-theme.css";
+
+/*
+ * Contrast adjustments for WCAG AA on the marketing site (small text on every surface).
+ * The shared "faint" gray (and the light theme's accents on their soft tints) measure below 4.5:1,
+ * so the website nudges them here instead of editing packages/ui. Candidates to upstream.
+ */
+:root {
+  --mm-text-faint: #807e8a; /* was #5f5d68: 3.0:1 -> 4.9:1 on bg */
+}
+:root.light {
+  --mm-text-muted: #5f5d69; /* keeps a step between muted and faint */
+  --mm-text-faint: #706e7a; /* was #9a98a3: 2.7:1 -> 4.8:1 */
+  --mm-violet: #6a45e6; /* was #7c5cf0: 4.1:1 -> 5.0:1 on violet-soft */
+  --mm-blue: #3563cf;
+  --mm-green: #0f7a4a;
+  --mm-amber: #8f5d12;
+  --mm-red: #c42f2f;
+}
+
+/* Theme switching is class based (".light" on <html>), not media-query based. */
+@custom-variant light (&:where(.light, .light *));
+
+@theme {
+  --text-display: clamp(2.5rem, 1.1rem + 4.6vw, 4.6rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.045em;
+  --text-title: clamp(2rem, 1.25rem + 2.6vw, 3.25rem);
+  --text-title--line-height: 1.06;
+  --text-title--letter-spacing: -0.035em;
+  --container-page: 1180px;
+  --animate-blink: blink 1s steps(2, start) infinite;
+  --animate-pulse-soft: pulse-soft 1.6s var(--mm-ease) infinite;
+
+  @keyframes blink {
+    to {
+      visibility: hidden;
+    }
+  }
+  @keyframes pulse-soft {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--mm-bg);
+    color: var(--mm-text);
+    color-scheme: dark;
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  html.light {
+    color-scheme: light;
+  }
+  body {
+    font-family: var(--mm-font-sans);
+    font-feature-settings: "cv11", "ss01", "ss03";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-width: 320px;
+    overflow-x: hidden;
+  }
+  ::selection {
+    background: var(--mm-violet-soft);
+    color: var(--mm-text);
+  }
+  :focus-visible {
+    outline: 2px solid var(--mm-violet);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  code,
+  kbd,
+  pre {
+    font-family: var(--mm-font-mono);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+@layer components {
+  .page {
+    width: 100%;
+    max-width: var(--container-page);
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+  @media (min-width: 640px) {
+    .page {
+      padding-inline: 2rem;
+    }
+  }
+  /* Hairline card: layered surface + 1px border, no glass, no heavy shadow. */
+  .card {
+    background: var(--mm-surface-1);
+    border: 1px solid var(--mm-border);
+    border-radius: var(--mm-radius-lg);
+  }
+  .eyebrow {
+    font-family: var(--mm-font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    color: var(--mm-text-muted);
+  }
+  /* A faint dotted grid used behind product visuals. */
+  .dot-grid {
+    background-image: radial-gradient(color-mix(in oklab, var(--mm-text) 9%, transparent) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--mm-border-strong) transparent;
+  }
+}
+
+@keyframes accordion-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+}
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}

@@ -1,5 +1,5 @@
 /*
- * OpenMeet Assistant - in-page bridge, injected before any meeting page script runs.
+ * MeetMind AI - in-page bridge, injected before any meeting page script runs.
  *
  *  - Gives the meeting a synthetic microphone (and an avatar camera) that the assistant speaks into.
  *  - Taps the audio of remote participants from RTCPeerConnection and streams 16 kHz PCM to the
@@ -85,7 +85,8 @@
       g.beginPath(); g.arc(320, 160, 70, 0, Math.PI * 2); g.fillStyle = "#6366f1"; g.fill();
       g.fillStyle = "#fff"; g.font = "bold 64px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
       g.fillText(BOT_NAME.slice(0, 1).toUpperCase(), 320, 164);
-      g.font = "600 26px sans-serif"; g.fillText(BOT_NAME + " (AI assistant)", 320, 290);
+      g.font = "600 26px sans-serif"; g.fillText(BOT_NAME + " (AI assistant)", 320, 284);
+      g.font = "500 16px sans-serif"; g.fillStyle = "rgba(255,255,255,0.75)"; g.fillText("MeetMind AI", 320, 318);
     }
     draw();
     setInterval(draw, 200);
@@ -115,9 +116,9 @@
       ? navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices) : null;
     navigator.mediaDevices.enumerateDevices = async () => {
       const fake = [
-        { deviceId: "openmeet-mic", groupId: "openmeet", kind: "audioinput", label: "OpenMeet Virtual Microphone" },
-        { deviceId: "openmeet-cam", groupId: "openmeet", kind: "videoinput", label: "OpenMeet Avatar Camera" },
-        { deviceId: "openmeet-out", groupId: "openmeet", kind: "audiooutput", label: "OpenMeet Virtual Speaker" },
+        { deviceId: "meetmind-mic", groupId: "meetmind", kind: "audioinput", label: "MeetMind AI Virtual Microphone" },
+        { deviceId: "meetmind-cam", groupId: "meetmind", kind: "videoinput", label: "MeetMind AI Avatar Camera" },
+        { deviceId: "meetmind-out", groupId: "meetmind", kind: "audiooutput", label: "MeetMind AI Virtual Speaker" },
       ].map((d) => ({ ...d, toJSON() { return d; } }));
       return fake;
     };

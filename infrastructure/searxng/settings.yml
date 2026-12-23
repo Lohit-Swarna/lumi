@@ -1,8 +1,8 @@
-# SearXNG configuration for OpenMeet Assistant (private instance, reached only by the app).
+# SearXNG configuration for MeetMind AI (private instance, reached only by the app).
 use_default_settings: true
 
 general:
-  instance_name: "OpenMeet search"
+  instance_name: "MeetMind search"
   enable_metrics: false
 
 server:

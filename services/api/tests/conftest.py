@@ -56,7 +56,8 @@ def settings(tmp_path: Path) -> Settings:
     return Settings(data_dir=tmp_path, llm_backend="fake", stt_backend="fake", tts_backend="fake",
                     searxng_url="http://searx.test", browser_profile_dir=tmp_path / "profiles",
                     browser_executable=os.environ.get("MA_BROWSER_EXECUTABLE", ""), followup_window_s=5.0,
-                    summary_refresh_segments=1000)
+                    summary_refresh_segments=1000,
+                    vad_engine="energy")  # the fake bots "speak" sine tones, which Silero rightly ignores
 
 
 @pytest.fixture
@@ -88,3 +89,67 @@ def chromium_path() -> str | None:
 
 
 __all__ = ["SEARX_JSON", "PAGE_HTML", "searx_transport", "page_transport", "chromium_path", "json"]
+
+
+# ---------------------------------------------------------------- optional real services
+PG_ADMIN_URL = os.environ.get("MA_TEST_PG_URL", "postgresql+pg8000://postgres:postgres@localhost:5432/postgres")
+REDIS_TEST_URL = os.environ.get("MA_TEST_REDIS_URL", "redis://localhost:6379/15")
+
+
+@pytest.fixture
+def pg_url():
+    """A throwaway PostgreSQL database; skipped when no server is reachable."""
+    import secrets as _secrets
+
+    from sqlalchemy import create_engine, text
+    try:
+        admin = create_engine(PG_ADMIN_URL, isolation_level="AUTOCOMMIT")
+        with admin.connect() as c:
+            c.execute(text("SELECT 1"))
+    except Exception as e:  # noqa: BLE001
+        pytest.skip(f"PostgreSQL not available: {type(e).__name__}")
+    name = f"meetmind_test_{_secrets.token_hex(4)}"
+    with admin.connect() as c:
+        c.execute(text(f"CREATE DATABASE {name}"))
+    base = PG_ADMIN_URL.rsplit("/", 1)[0]
+    try:
+        yield f"{base}/{name}"
+    finally:
+        with admin.connect() as c:
+            c.execute(text(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+        admin.dispose()
+
+
+@pytest.fixture
+def redis_url():
+    try:
+        import redis
+        r = redis.Redis.from_url(REDIS_TEST_URL, socket_connect_timeout=1)
+        r.ping()
+        r.flushdb()
+        r.close()
+    except Exception as e:  # noqa: BLE001
+        pytest.skip(f"Redis not available: {type(e).__name__}")
+    return REDIS_TEST_URL
+
+
+def espeak_speech(text: str, rate: int = 16000):
+    """Real synthesized speech (espeak-ng) as 16 kHz float32, or None when espeak-ng is missing."""
+    import subprocess
+    import tempfile
+
+    from app.speech.audio import read_wav_bytes, resample
+    exe = shutil.which("espeak-ng")
+    if not exe:
+        return None
+    with tempfile.NamedTemporaryFile(suffix=".wav") as f:
+        subprocess.run([exe, "-v", "en-us", "-s", "160", "-w", f.name, text], check=True, capture_output=True)
+        audio, src = read_wav_bytes(Path(f.name).read_bytes())
+    return resample(audio, src, rate)
+
+
+@pytest.fixture
+def speech():
+    if not shutil.which("espeak-ng"):
+        pytest.skip("espeak-ng not installed")
+    return espeak_speech

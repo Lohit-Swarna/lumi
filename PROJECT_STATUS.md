@@ -1,0 +1,80 @@
+# MeetMind AI: project status
+
+_Last updated: 2026-12-23. "Verified" means it ran in the build environment; "written, untested" means the
+code exists but could not be run there._
+
+The build environment had no GPU, could not download model weights (Hugging Face and the Ollama registry
+were unreachable), could not reach Google Meet, Microsoft Teams or Debian's package mirrors, and could not
+build macOS/Windows binaries. Those gaps are listed explicitly below.
+
+## Test results (latest run)
+| Suite | Command | Result |
+|---|---|---|
+| API unit + API + real-browser e2e (incl. real PostgreSQL 16 + pgvector, Redis, Silero VAD on real speech, Chromium bot in mock Meet/Teams rooms) | `make test-api` | **148 passed** |
+| Website (demo state machine, local-server detection) | `cd apps/website && npm test` | **21 passed** |
+| Dashboard (API client, live reducer, citations, settings) | `cd apps/dashboard && npm test` | **26 passed** |
+| Extension unit (PCM, protocol, stream client, chat DOM, storage) | `cd apps/extension && npm test` | **52 passed** |
+| Extension integration (built code in real Chromium, fake chrome.* runtime, fake backend) | `npm run test:e2e` | **21/21 steps** |
+| Desktop shell + Rust | `npm test`, `cargo test`, `cargo clippy` | **11 + 27 passed, 0 warnings** |
+| Extension protocol against the real backend (local and in Docker) | `tests/integration/extension-protocol.mjs` | **PASS** |
+| All 11 dashboard pages against the real backend (local and in Docker) | `tests/integration/dashboard-pages.mjs` | **PASS** |
+| Production builds: website, dashboard, extension zip, desktop .deb/.rpm/AppImage | `make build`, `tauri build` | **all built** |
+| Docker: website image; API image (Ubuntu variant) with Postgres+pgvector, Valkey, real SearXNG; health checks | `make smoke` | **all healthy** |
+
+## Acceptance criteria
+| # | Criterion | Status |
+|---|---|---|
+| 1 | Beautiful functional website | **Done.** 12 sections, dark/light, labelled simulated demo + live mode against a local server |
+| 2 | Working dashboard | **Done.** 11 pages, verified against the real backend |
+| 3 | Buildable Chrome extension | **Done.** MV3 build + zip. *Not loaded in a real Chrome here* (only a headless shell was available) |
+| 4 | Running backend | **Done.** Locally and in Docker with PostgreSQL/pgvector and Valkey |
+| 5 | Local AI integration (Ollama) | **Written and contract-tested with mocked HTTP.** No real model could be downloaded here |
+| 6 | Local speech recognition | **Partly verified.** Silero VAD ran on real speech; faster-whisper wrapper tested with a stub (no weights) |
+| 7 | Local speech synthesis | **Partly verified.** espeak-ng voice end to end; Piper CLI contract tested with a stub (no voice files) |
+| 8 | SearXNG integration | **Verified** against a real SearXNG container (JSON API, history, cache); its upstream engines were unreachable, so 0 results |
+| 9 | Contextual answers with sources | **Verified with a stand-in model**: ranking, citations, grounding check, "My take:" separation |
+| 10 | Google Meet extension workflow | **Verified up to the browser boundary**: protocol against the real backend, content script against a Meet replica. Real `tabCapture` and meet.google.com untested |
+| 11 | Honest assessment of independent bot participation | **Done**: `docs/integrations/google-meet-bot.md`; bot works in the Meet replica |
+| 12 | Desktop build pipeline | **Linux built and run** (.deb/.rpm/AppImage). macOS/Windows: CI workflow written, untested |
+| 13 | Teams assessment and implementation | **Done as far as supported**: `docs/integrations/teams.md`; guest-join driver tested in a Teams replica only |
+| 14 | Docker deployment | **Done**: Compose with health checks, Caddy HTTPS profile, GPU and smoke overlays |
+| 15 | Automated tests | **Done**: ~300 tests + integration scripts + CI (`.github/workflows/ci.yml`) |
+| 16 | Complete documentation | **Done**: README, deployment/backups, architecture, API, integrations, security |
+| 17 | Open-source licensing docs | **Done**: LICENSE, THIRD_PARTY_LICENSES, MODELS, VOICES, SBOMs (`docs/licensing/sbom`) |
+
+## Completed features
+- Agents: coordinator + listening, transcription, context, intent, research, answer, translation, voice,
+  memory, summary; each step logged to the activity monitor.
+- Response policies: auto, suggest-for-approval, never interrupt; per meeting and in settings.
+- Research: SearXNG, dedupe, ranking, trafilatura extraction, optional JS rendering, cache (memory or
+  Valkey/Redis), search history, never-invented citations.
+- Memory: per-meeting transcript, rolling notes, semantic memory (pgvector or JSON fallback), Q&A,
+  participants, summaries with topics, decisions and action items; deletion and retention controls.
+- Auth: admin password sessions + API token, login rate limit, secrets redacted from logs.
+- Extension: consent gate, REC indicators, offscreen tab capture with playback, PCM16 streaming with
+  reconnect, side panel, chat reading/posting via backend commands, optional speak-into-call.
+- Desktop: tray, sidecar supervision, Ollama start/pull, Docker mode, audio devices, autostart.
+
+## In progress / next tasks
+1. Run on a machine with real models: `docker compose up -d`, then a real Google Meet with the extension
+   (manual checklist in `docs/integrations/google-meet-extension.md`).
+2. Load the extension in a full Chrome/Chromium and exercise `chrome.tabCapture`.
+3. Run the desktop release workflow on GitHub to produce and test macOS and Windows installers; set up
+   signing/notarization secrets.
+4. Build the Debian-based API image on a network that reaches deb.debian.org.
+5. Speaker diarization or caption-based speaker names (currently "Participant").
+6. A supported Teams calling bot (Graph) for tenants that can grant admin consent.
+7. Publish the repository and replace the placeholder GitHub URL in `apps/website/src/config.ts`.
+
+## Blocked here (environment, not code)
+- Model weights (Hugging Face, Ollama registry), Google/Microsoft meeting services, Debian mirrors and
+  Playwright's browser CDN were blocked by the build environment's network policy.
+- No macOS/Windows hosts, no GPU, no audio devices, no system tray host.
+
+## Known limitations
+- The participant bot relies on browser automation: may conflict with platform terms, breaks when the UI
+  changes, needs host admission, may be refused by Google. The extension is not a participant.
+- Extension voice into the call is experimental and must be enabled before joining.
+- No column-level encryption of stored transcripts (use disk encryption on the host).
+- The API Docker image includes GPL components (espeak-ng inside Piper, FFmpeg inside PyAV wheels);
+  offer their source when redistributing the image.

@@ -1,0 +1,49 @@
+import * as D from "@radix-ui/react-dialog";
+import { Menu, Search } from "lucide-react";
+import { useCallback, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
+import { isDemo } from "../../lib/api";
+import { Logo } from "../Logo";
+import { Dot } from "../ui/badge";
+import { CommandPalette, useCommandShortcut } from "./CommandPalette";
+import { Sidebar } from "./Sidebar";
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const [palette, setPalette] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const toggle = useCallback((fn: (o: boolean) => boolean) => setPalette(fn), []);
+  useCommandShortcut(toggle);
+  const loc = useLocation();
+
+  return (
+    <div className="flex h-full">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[90] focus:rounded-sm focus:bg-surface-3 focus:px-3 focus:py-2">Skip to content</a>
+      {/* desktop: full sidebar; tablet: icon rail */}
+      <aside className="hidden shrink-0 border-r border-line lg:block"><Sidebar onSearch={() => setPalette(true)} /></aside>
+      <aside className="hidden shrink-0 border-r border-line md:block lg:hidden"><Sidebar rail onSearch={() => setPalette(true)} /></aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-sidebar px-3 md:hidden">
+          <D.Root open={drawer} onOpenChange={setDrawer}>
+            <D.Trigger className="rounded-sm p-1.5 text-muted hover:bg-hover hover:text-fg" aria-label="Open navigation"><Menu className="size-5" /></D.Trigger>
+            <D.Portal>
+              <D.Overlay className="fixed inset-0 z-50 bg-overlay" />
+              <D.Content className="fixed inset-y-0 left-0 z-50 border-r border-line shadow-elevated outline-none data-[state=open]:animate-[fade-in_160ms_var(--mm-ease)]">
+                <D.Title className="sr-only">Navigation</D.Title>
+                <D.Description className="sr-only">Main navigation</D.Description>
+                <Sidebar onSearch={() => { setDrawer(false); setPalette(true); }} onNavigate={() => setDrawer(false)} />
+              </D.Content>
+            </D.Portal>
+          </D.Root>
+          <Logo />
+          {isDemo() && <span className="ml-2 inline-flex h-5 items-center gap-1 rounded-[5px] border border-dashed border-warn/50 px-1.5 text-[11px] font-medium text-warn"><Dot tone="amber" />Demo</span>}
+          <button type="button" onClick={() => setPalette(true)} className="ml-auto rounded-sm p-1.5 text-muted hover:bg-hover hover:text-fg" aria-label="Search"><Search className="size-5" /></button>
+        </header>
+        <main id="main" key={loc.pathname.split("/")[1]} className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+          {children}
+        </main>
+      </div>
+      <CommandPalette open={palette} onOpenChange={setPalette} />
+    </div>
+  );
+}

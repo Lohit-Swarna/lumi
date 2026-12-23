@@ -1,68 +1,131 @@
-# OpenMeet Assistant - full self-hosted stack.
-#   docker compose up -d            # then open http://localhost:8000
-#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d   # NVIDIA GPU
-name: openmeet
+# MeetMind AI: the full self-hosted stack.
+#   cp .env.example .env && docker compose up -d
+#   dashboard + API: http://localhost:8000     website: http://localhost:3000
+#   NVIDIA GPU:   docker compose -f docker-compose.yml -f infrastructure/docker/gpu.yml up -d
+#   Public HTTPS: docker compose --profile proxy up -d   (set MEETMIND_DOMAIN / WEBSITE_DOMAIN)
+name: meetmind
+
+x-restart: &restart
+  restart: unless-stopped
 
 services:
   app:
-    build: .
-    image: openmeet-assistant:latest
+    <<: *restart
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    image: meetmind-api:latest
     ports:
       - "${MA_PORT:-8000}:8000"
     environment:
+      MA_DATABASE_URL: postgresql://meetmind:${POSTGRES_PASSWORD:-meetmind}@postgres:5432/meetmind
+      MA_REDIS_URL: redis://valkey:6379/0
       MA_OLLAMA_URL: http://ollama:11434
       MA_OLLAMA_MODEL: ${MA_OLLAMA_MODEL:-qwen3:4b}
+      MA_EMBEDDING_MODEL: ${MA_EMBEDDING_MODEL:-nomic-embed-text}
       MA_SEARXNG_URL: http://searxng:8080
       MA_WHISPER_MODEL: ${MA_WHISPER_MODEL:-small}
       MA_WHISPER_DEVICE: ${MA_WHISPER_DEVICE:-auto}
       MA_PIPER_VOICE: ${MA_PIPER_VOICE:-/models/piper/en_US-ljspeech-medium.onnx}
       MA_DEFAULT_BOT_NAME: ${MA_DEFAULT_BOT_NAME:-Nova}
       MA_API_TOKEN: ${MA_API_TOKEN:-}
+      MA_ADMIN_PASSWORD: ${MA_ADMIN_PASSWORD:-}
+      MA_SECRET_KEY: ${MA_SECRET_KEY:-}
       MA_MAX_CONCURRENT_BOTS: ${MA_MAX_CONCURRENT_BOTS:-4}
       MA_BROWSER_HEADLESS: "false"   # headed Chromium on a virtual display (Xvfb) works best with Meet
       MA_PUBLIC_BASE_URL: http://localhost:8000
+      MA_LOG_FORMAT: ${MA_LOG_FORMAT:-json}
       MA_LOG_LEVEL: ${MA_LOG_LEVEL:-INFO}
     volumes:
       - app-data:/data
       - models:/models
     shm_size: 1gb
     depends_on:
-      ollama:
-        condition: service_started
-      searxng:
-        condition: service_started
-    restart: unless-stopped
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+      searxng: { condition: service_started }
+      ollama: { condition: service_started }
+
+  website:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: infrastructure/docker/website.Dockerfile
+    image: meetmind-website:latest
+    ports:
+      - "${WEBSITE_PORT:-3000}:80"
+
+  postgres:
+    <<: *restart
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: meetmind
+      POSTGRES_USER: meetmind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-meetmind}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/10-vector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meetmind -d meetmind"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  valkey:   # Redis-compatible cache (BSD-3-Clause)
+    <<: *restart
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   ollama:
+    <<: *restart
     image: ollama/ollama:latest
     volumes:
       - ollama:/root/.ollama
     environment:
       OLLAMA_KEEP_ALIVE: 30m
-    restart: unless-stopped
 
-  # one-shot job that downloads the language model into the ollama volume
+  # one-shot job that downloads the language and embedding models into the ollama volume
   ollama-pull:
     image: ollama/ollama:latest
-    depends_on:
-      - ollama
+    depends_on: [ollama]
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${MA_OLLAMA_MODEL:-qwen3:4b}"]
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${MA_OLLAMA_MODEL:-qwen3:4b} && ollama pull ${MA_EMBEDDING_MODEL:-nomic-embed-text}"]
     restart: "no"
 
   searxng:
+    <<: *restart
     image: searxng/searxng:latest
     volumes:
-      - ./deploy/searxng:/etc/searxng:rw
+      - ./infrastructure/searxng:/etc/searxng:rw
     environment:
       SEARXNG_BASE_URL: http://searxng:8080/
       SEARXNG_SECRET: ${SEARXNG_SECRET:-change-me-to-a-long-random-string}
+      GRANIAN_HOST: 0.0.0.0   # the image binds to IPv6 "::" by default, which fails on IPv4-only Docker networks
     cap_drop: ["ALL"]
     cap_add: ["CHOWN", "SETGID", "SETUID"]
-    restart: unless-stopped
+
+  caddy:
+    <<: *restart
+    profiles: ["proxy"]
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      MEETMIND_DOMAIN: ${MEETMIND_DOMAIN:-app.localhost}
+      WEBSITE_DOMAIN: ${WEBSITE_DOMAIN:-www.localhost}
+    volumes:
+      - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [app, website]
 
 volumes:
   app-data:
   models:
   ollama:
+  postgres:
+  caddy-data:

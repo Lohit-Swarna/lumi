@@ -1,7 +1,7 @@
 [project]
-name = "openmeet-assistant"
-version = "1.0.0"
-description = "Self-hosted, open-source AI meeting assistant for Google Meet and Microsoft Teams"
+name = "meetmind-api"
+version = "1.1.0"
+description = "MeetMind AI backend: self-hosted, open-source AI meeting assistant for Google Meet and Microsoft Teams"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
@@ -16,10 +16,14 @@ dependencies = [
   "numpy>=1.26",
   "playwright>=1.45",
   "python-multipart>=0.0.9",
+  "alembic>=1.13",          # MIT - schema migrations
+  "pg8000>=1.31",           # BSD-3-Clause - pure-Python PostgreSQL driver (MA_DATABASE_URL=postgresql://...)
+  "redis>=5.0",             # MIT - optional shared search cache (MA_REDIS_URL)
+  "trafilatura>=1.8",       # Apache-2.0 (since 1.8) - main-text extraction from web pages
 ]
 
 [project.optional-dependencies]
-stt = ["faster-whisper>=1.0"]
+stt = ["faster-whisper>=1.0"]  # MIT; also provides the bundled Silero VAD model (onnxruntime, MIT)
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 
 [build-system]
@@ -30,10 +34,11 @@ build-backend = "setuptools.build_meta"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["meetings/js/*.js", "meetings/mock/*.html", "meetings/mock/assets/*"]
+app = ["meetings/js/*.js", "meetings/mock/*.html", "meetings/mock/assets/*", "migrations/script.py.mako"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = ["browser: needs a Chromium browser (Playwright)"]
+filterwarnings = ["ignore:SOCKS support in urllib3:Warning"]

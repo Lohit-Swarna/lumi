@@ -1,158 +1,211 @@
-export type Status =
-  | "pending" | "launching" | "joining" | "waiting_admission" | "in_meeting" | "ending" | "ended" | "failed";
+/**
+ * Typed client for the MeetMind AI REST API (docs/architecture/interfaces.md).
+ *
+ * - Adds `Authorization: Bearer <token>` when a token is stored.
+ * - On 401 it clears nothing by itself but emits `meetmind:unauthorized` so the app can show the login page.
+ * - In demo mode (VITE_DEMO=1 or `?demo=1`) every call is answered by the in-browser fixture server instead.
+ */
+import type {
+  Activity,
+  AskResult,
+  AuthStatus,
+  ExportFormat,
+  Health,
+  Interaction,
+  LoginResult,
+  Meeting,
+  MeetingDetail,
+  Models,
+  PublicConfig,
+  SearchRecord,
+  Settings,
+  SettingsPatch,
+  SourceAggregate,
+  StartMeetingBody,
+  Stats,
+  Summary,
+} from "./types";
 
-export interface Summary {
-  title: string;
-  overview: string;
-  key_points: string[];
-  decisions: string[];
-  action_items: { owner: string; task: string; due: string }[];
-  open_questions: string[];
+export const TOKEN_KEY = "meetmind.token";
+export const DEMO_KEY = "meetmind.demo";
+export const UNAUTHORIZED_EVENT = "meetmind:unauthorized";
+
+export const getToken = (): string => {
+  try {
+    return localStorage.getItem(TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+export const setToken = (t: string): void => {
+  if (t) localStorage.setItem(TOKEN_KEY, t);
+  else localStorage.removeItem(TOKEN_KEY);
+};
+
+/** Demo mode: build-time `VITE_DEMO=1`, or `?demo=1` in the URL (remembered for the tab, `?demo=0` turns it off). */
+export function isDemo(): boolean {
+  if (import.meta.env.VITE_DEMO === "1") return true;
+  if (typeof window === "undefined") return false;
+  const q = new URLSearchParams(window.location.search).get("demo");
+  try {
+    if (q === "1") sessionStorage.setItem(DEMO_KEY, "1");
+    if (q === "0") sessionStorage.removeItem(DEMO_KEY);
+    return sessionStorage.getItem(DEMO_KEY) === "1";
+  } catch {
+    return q === "1";
+  }
 }
-
-export interface Meeting {
-  id: string;
-  title: string;
-  url: string;
-  platform: string;
-  bot_name: string;
-  status: Status;
-  status_detail: string;
-  language: string;
-  translate_to: string;
-  voice_replies: boolean;
-  chat_replies: boolean;
-  post_translations: boolean;
-  created_at: string;
-  started_at: string | null;
-  ended_at: string | null;
-  summary: Summary | null;
-}
-
-export interface Segment {
-  id: number;
-  meeting_id: string;
-  created_at: string;
-  offset_s: number;
-  duration_s: number;
-  speaker: string;
-  source: "audio" | "chat" | "assistant";
-  text: string;
-  language: string;
-  translation: string;
-}
-
-export interface Source { index: number; title: string; url: string; domain: string; snippet: string }
-
-export interface Interaction {
-  id: number;
-  meeting_id: string;
-  created_at: string;
-  channel: string;
-  asked_by: string;
-  question: string;
-  answer: string;
-  sources: Source[];
-  used_search: boolean;
-  latency_ms: number;
-}
-
-export interface MeetingDetail {
-  meeting: Meeting;
-  segments: Segment[];
-  interactions: Interaction[];
-  notes: string;
-  live: boolean;
-  diagnostics: Record<string, unknown> | null;
-}
-
-export interface Health {
-  ok: boolean;
-  llm: { backend: string; ok: boolean; model?: string; error?: string; available_models?: string[] };
-  search: { ok: boolean; url?: string; error?: string };
-  stt: { backend: string; ok: boolean; model?: string; loaded?: boolean; error?: string };
-  tts: { backend: string; ok: boolean; voice?: string; error?: string };
-  bots: { active: number; limit: number };
-  version: string;
-}
-
-export interface AskResult {
-  answer: string;
-  sources: Source[];
-  used_search: boolean;
-  latency_ms: number;
-  spoken?: string;
-  action?: string;
-  error?: string | null;
-}
-
-const TOKEN_KEY = "openmeet.token";
-export const getToken = () => localStorage.getItem(TOKEN_KEY) || "";
-export const setToken = (t: string) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
-  const headers: Record<string, string> = {};
+/** True when the server does not implement the endpoint (older backend). */
+export function isUnsupported(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501);
+}
+
+export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError) return e.message || `Request failed (${e.status})`;
+  if (e instanceof Error) return e.message;
+  return String(e);
+}
+
+type Body = FormData | object | undefined;
+interface RequestOptions {
+  body?: Body;
+  /** Return a Blob instead of parsing JSON. */
+  raw?: boolean;
+  /** Skip the Authorization header (e.g. /api/auth/status). */
+  noAuth?: boolean;
+}
+
+function detailMessage(j: unknown, fallback: string): string {
+  if (j && typeof j === "object" && "detail" in j) {
+    const d = (j as { detail: unknown }).detail;
+    if (typeof d === "string") return d;
+    return JSON.stringify(d);
+  }
+  return fallback;
+}
+
+export async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+  if (isDemo()) {
+    const { demoRequest } = await import("./demo/server");
+    return (await demoRequest(method, path, opts.body)) as T;
+  }
+  const headers: Record<string, string> = { Accept: "application/json" };
   const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (token && !opts.noAuth) headers.Authorization = `Bearer ${token}`;
   let payload: BodyInit | undefined;
-  if (body instanceof FormData) payload = body;
-  else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
-  const res = await fetch(path, { method, headers, body: payload });
+  if (opts.body instanceof FormData) payload = opts.body;
+  else if (opts.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    payload = JSON.stringify(opts.body);
+  }
+  let res: Response;
+  try {
+    res = await fetch(path, { method, headers, body: payload });
+  } catch {
+    throw new ApiError(0, "Cannot reach the MeetMind server. Is the backend running?");
+  }
   if (!res.ok) {
-    let msg = res.statusText;
-    try { const j = await res.json(); msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch { /* not json */ }
-    if (res.status === 401) window.dispatchEvent(new Event("openmeet:auth"));
+    let msg = res.statusText || `HTTP ${res.status}`;
+    try {
+      msg = detailMessage(await res.json(), msg);
+    } catch {
+      /* not JSON */
+    }
+    if (res.status === 401) window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
     throw new ApiError(res.status, msg);
   }
-  return (raw ? res.blob() : res.json()) as Promise<T>;
+  if (opts.raw) return (await res.blob()) as T;
+  if (res.status === 204) return undefined as T;
+  const type = res.headers.get("content-type") ?? "";
+  // A server that serves the SPA for unknown paths answers HTML: treat that as "endpoint not available".
+  if (!type.includes("json")) throw new ApiError(404, `${path} is not available on this server`);
+  return (await res.json()) as T;
 }
 
+function qs(params: Record<string, string | number | boolean | null | undefined>): string {
+  const u = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") u.set(k, String(v));
+  const s = u.toString();
+  return s ? `?${s}` : "";
+}
+
+const enc = encodeURIComponent;
+
 export const api = {
+  // auth
+  authStatus: () => request<AuthStatus>("GET", "/api/auth/status", { noAuth: true }),
+  login: (password: string) => request<LoginResult>("POST", "/api/auth/login", { body: { password }, noAuth: true }),
+
+  // system
   health: () => request<Health>("GET", "/api/health"),
-  config: () => request<{ app_name: string; default_bot_name: string; model: string; whisper_model: string; auth: boolean }>("GET", "/api/config"),
+  config: () => request<PublicConfig>("GET", "/api/config"),
+  stats: () => request<Stats>("GET", "/api/stats"),
+
+  // meetings
   meetings: () => request<Meeting[]>("GET", "/api/meetings"),
-  meeting: (id: string) => request<MeetingDetail>("GET", `/api/meetings/${id}`),
-  detect: (url: string) => request<{ url: string; platform: string }>("GET", `/api/meetings/detect?url=${encodeURIComponent(url)}`),
-  start: (body: Partial<Meeting> & { url: string }) => request<Meeting>("POST", "/api/meetings", body),
-  startTest: (platform: "meet" | "teams", botName: string) =>
-    request<Meeting>("POST", `/api/meetings/test?platform=${platform}&bot_name=${encodeURIComponent(botName)}`),
-  stop: (id: string) => request<{ stopping: boolean }>("POST", `/api/meetings/${id}/stop`),
-  remove: (id: string) => request<{ deleted: boolean }>("DELETE", `/api/meetings/${id}`),
+  meeting: (id: string) => request<MeetingDetail>("GET", `/api/meetings/${enc(id)}`),
+  detect: (url: string) => request<{ url: string; platform: string }>("GET", `/api/meetings/detect${qs({ url })}`),
+  start: (body: StartMeetingBody) => request<Meeting>("POST", "/api/meetings", { body }),
+  startTest: (platform: "meet" | "teams", botName = "") =>
+    request<Meeting>("POST", `/api/meetings/test${qs({ platform, bot_name: botName })}`),
+  stop: (id: string) => request<{ stopping: boolean }>("POST", `/api/meetings/${enc(id)}/stop`),
+  remove: (id: string) => request<{ deleted: boolean }>("DELETE", `/api/meetings/${enc(id)}`),
   ask: (id: string, question: string, broadcast: boolean) =>
-    request<AskResult>("POST", `/api/meetings/${id}/ask`, { question, broadcast }),
+    request<AskResult>("POST", `/api/meetings/${enc(id)}/ask`, { body: { question, broadcast } }),
   simulate: (id: string, body: { say?: string; chat?: string; sender?: string }) =>
-    request<Record<string, unknown>>("POST", `/api/meetings/${id}/simulate`, body),
-  regenerateSummary: (id: string) => request<Summary>("POST", `/api/meetings/${id}/summary`),
-  exportUrl: (id: string, format: string) => {
+    request<Record<string, unknown>>("POST", `/api/meetings/${enc(id)}/simulate`, { body }),
+  regenerateSummary: (id: string) => request<Summary>("POST", `/api/meetings/${enc(id)}/summary`),
+  approve: (id: string, iid: number, opts: { chat: boolean; voice: boolean }) =>
+    request<Interaction>("POST", `/api/meetings/${enc(id)}/interactions/${iid}/approve`, { body: opts }),
+  dismiss: (id: string, iid: number) =>
+    request<Interaction>("POST", `/api/meetings/${enc(id)}/interactions/${iid}/dismiss`),
+  deleteMemory: (id: string) => request<{ deleted: boolean }>("DELETE", `/api/meetings/${enc(id)}/memory`),
+  deleteAllData: () => request<{ deleted_meetings: number }>("DELETE", "/api/data?confirm=true"),
+  exportUrl: (id: string, format: ExportFormat) => {
     const t = getToken();
-    return `/api/meetings/${id}/export?format=${format}${t ? `&token=${encodeURIComponent(t)}` : ""}`;
+    return `/api/meetings/${enc(id)}/export${qs({ format, token: t })}`;
   },
+  exportFile: (id: string, format: ExportFormat) =>
+    request<Blob>("GET", `/api/meetings/${enc(id)}/export${qs({ format })}`, { raw: true }),
+
+  // intelligence
+  searches: (p: { meeting_id?: string; limit?: number } = {}) =>
+    request<SearchRecord[]>("GET", `/api/searches${qs({ limit: 50, ...p })}`),
+  sources: (p: { meeting_id?: string; limit?: number } = {}) =>
+    request<SourceAggregate[]>("GET", `/api/sources${qs({ limit: 100, ...p })}`),
+  activity: (p: { meeting_id?: string; limit?: number } = {}) =>
+    request<Activity[]>("GET", `/api/activity${qs({ limit: 100, ...p })}`),
+
+  // settings & models
+  settings: () => request<Settings>("GET", "/api/settings"),
+  saveSettings: (patch: SettingsPatch) => request<Settings>("PUT", "/api/settings", { body: patch }),
+  models: () => request<Models>("GET", "/api/models"),
+  pullModel: (name: string) => request<{ started: boolean }>("POST", "/api/models/pull", { body: { name } }),
+
+  // playground (existing assistant endpoints)
   playAsk: (question: string, force_search: boolean) =>
-    request<AskResult>("POST", "/api/assistant/ask", { question, force_search }),
-  translate: (text: string, target: string) => request<{ translation: string }>("POST", "/api/assistant/translate", { text, target }),
-  speak: (text: string) => request<Blob>("POST", "/api/assistant/speak", { text }, true),
+    request<AskResult>("POST", "/api/assistant/ask", { body: { question, force_search } }),
+  translate: (text: string, target: string) =>
+    request<{ translation: string }>("POST", "/api/assistant/translate", { body: { text, target } }),
+  speak: (text: string) => request<Blob>("POST", "/api/assistant/speak", { body: { text }, raw: true }),
   transcribe: (file: File) => {
     const fd = new FormData();
     fd.append("file", file);
-    return request<{ text: string; language: string; seconds: number; latency_ms: number }>("POST", "/api/assistant/transcribe", fd);
+    return request<{ text: string; language: string; seconds: number; latency_ms: number }>("POST", "/api/assistant/transcribe", { body: fd });
   },
 };
 
-export function wsUrl(meeting = "*") {
+export function wsUrl(meeting = "*"): string {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const t = getToken();
-  return `${proto}://${location.host}/api/ws?meeting=${encodeURIComponent(meeting)}${t ? `&token=${encodeURIComponent(t)}` : ""}`;
+  return `${proto}://${location.host}/api/ws${qs({ meeting, token: getToken() })}`;
 }
-
-export const ACTIVE: Status[] = ["pending", "launching", "joining", "waiting_admission", "in_meeting", "ending"];
-
-export const LANGUAGES: [string, string][] = [
-  ["", "Auto-detect"], ["en", "English"], ["hi", "Hindi"], ["ta", "Tamil"], ["te", "Telugu"], ["kn", "Kannada"],
-  ["ml", "Malayalam"], ["bn", "Bengali"], ["mr", "Marathi"], ["es", "Spanish"], ["fr", "French"], ["de", "German"],
-  ["it", "Italian"], ["pt", "Portuguese"], ["nl", "Dutch"], ["ja", "Japanese"], ["ko", "Korean"], ["zh", "Chinese"],
-  ["ar", "Arabic"], ["ru", "Russian"], ["tr", "Turkish"], ["id", "Indonesian"], ["vi", "Vietnamese"],
-];

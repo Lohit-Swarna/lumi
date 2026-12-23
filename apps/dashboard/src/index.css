@@ -1,12 +1,99 @@
 @import "tailwindcss";
+@import "../../../packages/ui/tokens.css";
+@import "../../../packages/ui/tailwind-theme.css";
 
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+@custom-variant light (&:where(.light, .light *));
+
+/* Dashboard-only additions to the shared tokens. */
+:root {
+  --mm-hover: rgba(255, 255, 255, 0.035);
+  --mm-active: rgba(255, 255, 255, 0.06);
+  --mm-overlay: rgba(5, 5, 8, 0.66);
+  --mm-sidebar: #0d0d11;
+  --mm-faint-text: #6e6c78; /* slightly lighter than tokens' faint for AA on small labels */
+}
+:root.light {
+  --mm-hover: rgba(23, 22, 27, 0.04);
+  --mm-active: rgba(23, 22, 27, 0.065);
+  --mm-overlay: rgba(23, 22, 27, 0.28);
+  --mm-sidebar: #f4f3f0;
+  --mm-faint-text: #8b8995;
 }
 
-html, body { background: #f6f7fb; color: #18181b; }
-::selection { background: #c7d2fe; }
-.scroll-thin::-webkit-scrollbar { width: 8px; }
-.scroll-thin::-webkit-scrollbar-thumb { background: #d4d4d8; border-radius: 8px; }
-@keyframes pulse-ring { 0% { transform: scale(.9); opacity: .7 } 100% { transform: scale(1.6); opacity: 0 } }
-.live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: currentColor; animation: pulse-ring 1.6s ease-out infinite; }
+@theme inline {
+  --color-hover: var(--mm-hover);
+  --color-active: var(--mm-active);
+  --color-overlay: var(--mm-overlay);
+  --color-sidebar: var(--mm-sidebar);
+  --color-faint: var(--mm-faint-text);
+  --shadow-elevated: var(--mm-shadow);
+  --ease-out-mm: var(--mm-ease);
+  --animate-pulse-soft: pulse-soft 2s var(--mm-ease) infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+@keyframes ring {
+  0% { transform: scale(0.8); opacity: 0.6; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+@keyframes bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    font-feature-settings: "cv11", "ss01", "ss03";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  html.light { color-scheme: light; }
+  body {
+    background: var(--mm-bg);
+    color: var(--mm-text);
+    font-family: var(--mm-font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  ::selection { background: var(--mm-violet-soft); color: var(--mm-text); }
+  :focus-visible { outline: 2px solid var(--mm-ring); outline-offset: 2px; border-radius: 4px; }
+  input, textarea, select, button { font: inherit; }
+  code, kbd, pre { font-family: var(--mm-font-mono); }
+  [data-radix-popper-content-wrapper] { z-index: 60 !important; }
+}
+
+@layer components {
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--mm-border-strong) transparent; }
+  .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: var(--mm-border-strong); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+  .skeleton {
+    background: linear-gradient(90deg, var(--mm-surface-2) 0, var(--mm-surface-3) 50%, var(--mm-surface-2) 100%);
+    background-size: 800px 100%;
+    animation: var(--animate-shimmer);
+  }
+  .live-ring { position: relative; }
+  .live-ring::after { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: currentColor; animation: ring 1.8s var(--mm-ease) infinite; }
+  .eq-bar { transform-origin: bottom; animation: bar 0.9s ease-in-out infinite; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  mark.hit { background: color-mix(in oklab, var(--mm-amber) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+  mark.hit-current { background: color-mix(in oklab, var(--mm-amber) 62%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-in { from { opacity: 0; transform: translate(-50%, 6px) scale(0.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-3px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

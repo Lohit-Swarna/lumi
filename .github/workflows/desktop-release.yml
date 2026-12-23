@@ -1,0 +1,198 @@
+# MeetMind AI desktop: build installers for macOS (arm64 + x86_64), Windows and Linux.
+#
+# Each job builds the dashboard, freezes the backend into the PyInstaller sidecar for its own
+# OS/arch (PyInstaller cannot cross-compile), runs the tests and then `tauri build`.
+# Code signing and notarization are OPTIONAL and run only when the secrets below are set;
+# without them the artefacts are unsigned (fine for testing, Gatekeeper/SmartScreen will warn).
+name: desktop-release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*", "desktop-v*"]
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - "apps/dashboard/**"
+      - "services/api/**"
+      - "packages/ui/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            runner: macos-14
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+          - name: macOS x86_64
+            # GitHub has been retiring the macos-13 image; if jobs stay queued, use macos-15-intel.
+            runner: macos-13
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+          - name: Windows x86_64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: msi,nsis
+          - name: Linux x86_64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage,rpm
+    defaults:
+      run:
+        shell: bash
+    env:
+      # linuxdeploy strips binaries inside the AppImage; stripping the PyInstaller sidecar would
+      # cut off its embedded archive.
+      NO_STRIP: "true"
+      HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            apps/dashboard/package-lock.json
+            apps/desktop/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: ${{ matrix.target }}
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev libgtk-3-dev patchelf libasound2-dev
+
+      - name: Build dashboard
+        working-directory: apps/dashboard
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Build backend sidecar (macOS / Linux)
+        if: runner.os != 'Windows'
+        working-directory: apps/desktop
+        run: bash scripts/build-sidecar.sh --target ${{ matrix.target }} --python python
+
+      - name: Build backend sidecar (Windows)
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        shell: pwsh
+        run: ./scripts/build-sidecar.ps1 -Target ${{ matrix.target }} -Python python
+
+      - name: Tests
+        working-directory: apps/desktop
+        run: |
+          npm test
+          npm run typecheck
+          cd src-tauri && cargo test --target ${{ matrix.target }}
+
+      # ---------------------------------------------------------------- optional: Windows signing
+      # Secrets: WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD.
+      - name: Import Windows code-signing certificate (optional)
+        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERT == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $pw = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pw
+          Remove-Item $pfx
+          $cfg = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = "sha256"; timestampUrl = "http://timestamp.digicert.com" } } } | ConvertTo-Json -Depth 5 -Compress
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP "tauri.sign.json") -Value $cfg
+          "TAURI_SIGN_CONFIG=--config $(Join-Path $env:RUNNER_TEMP 'tauri.sign.json')" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      # ------------------------------------------------------------------------------- build
+      # macOS signing + notarization (optional): when APPLE_CERTIFICATE is set, `tauri build`
+      # imports it, signs the app and the sidecar with the hardened runtime and
+      # src-tauri/entitlements.plist; with APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID it also notarizes.
+      - name: Build app
+        working-directory: apps/desktop
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
+          npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${TAURI_SIGN_CONFIG:-}
+
+      - name: Collect artefacts
+        run: |
+          out="dist-${{ matrix.target }}"
+          mkdir -p "$out"
+          b="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.deb' \
+            -o -name '*.AppImage' -o -name '*.rpm' \) -exec cp {} "$out"/ \;
+          if [ -d "$b/macos" ]; then
+            for app in "$b"/macos/*.app; do
+              name="$(basename "$app" .app)"
+              tar -C "$b/macos" -czf "$GITHUB_WORKSPACE/$out/${name}-${{ matrix.target }}.app.tar.gz" "$(basename "$app")"
+            done
+          fi
+          ls -la "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meetmind-desktop-${{ matrix.target }}
+          path: dist-${{ matrix.target }}/*
+          if-no-files-found: error
+
+  release:
+    name: Draft GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        run: cd artifacts && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" artifacts/* --repo "${GITHUB_REPOSITORY}" --draft \
+            --title "MeetMind AI desktop ${GITHUB_REF_NAME}" \
+            --notes "Desktop installers for macOS, Windows and Linux. Unsigned unless signing secrets are configured."

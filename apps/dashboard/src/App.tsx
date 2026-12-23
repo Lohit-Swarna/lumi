@@ -1,91 +1,118 @@
-import { useEffect, useState } from "react";
-import { NavLink, Route, Routes } from "react-router-dom";
-import { Activity, Github, KeyRound, LayoutGrid, Sparkles } from "lucide-react";
-import { api, setToken, getToken } from "./lib/api";
-import { Button, cx, inputCls } from "./components/ui";
-import MeetingsPage from "./pages/Meetings";
-import MeetingPage from "./pages/Meeting";
-import PlaygroundPage from "./pages/Playground";
-import SystemPage from "./pages/System";
+import { MotionConfig } from "motion/react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Route, Routes } from "react-router-dom";
+import { AppShell } from "./components/layout/AppShell";
+import { LogoMark } from "./components/Logo";
+import { Toaster } from "./components/ui/toast";
+import { TooltipProvider } from "./components/ui/tooltip";
+import { MeetingsProvider } from "./hooks/useMeetings";
+import { api, ApiError, getToken, isUnsupported, UNAUTHORIZED_EVENT } from "./lib/api";
+import LoginPage from "./pages/Login";
+import OverviewPage from "./pages/Overview";
 
-function Logo() {
+const MeetingsPage = lazy(() => import("./pages/Meetings"));
+const LiveMeetingPage = lazy(() => import("./pages/LiveMeeting"));
+const TranscriptsPage = lazy(() => import("./pages/Transcripts"));
+const SummariesPage = lazy(() => import("./pages/Summaries"));
+const SearchesPage = lazy(() => import("./pages/Searches"));
+const SourcesPage = lazy(() => import("./pages/Sources"));
+const ActivityPage = lazy(() => import("./pages/Activity"));
+const SettingsPage = lazy(() => import("./pages/Settings"));
+const HealthPage = lazy(() => import("./pages/Health"));
+const PlaygroundPage = lazy(() => import("./pages/Playground"));
+const NotFoundPage = lazy(() => import("./pages/NotFound"));
+
+type AuthState = { phase: "checking" } | { phase: "login"; passwordLogin: boolean } | { phase: "ready" };
+
+/** Decide whether the login page is needed: /api/auth/status, falling back to /api/config on older servers. */
+async function checkAuth(): Promise<AuthState> {
+  let required = false;
+  let passwordLogin = false;
+  try {
+    const s = await api.authStatus();
+    required = s.auth_required;
+    passwordLogin = s.password_login;
+  } catch (e) {
+    if (isUnsupported(e)) {
+      try {
+        required = (await api.config()).auth;
+      } catch (e2) {
+        if (e2 instanceof ApiError && e2.status === 401) required = true;
+      }
+    }
+  }
+  if (!required) return { phase: "ready" };
+  if (!getToken()) return { phase: "login", passwordLogin };
+  try {
+    await api.meetings();
+    return { phase: "ready" };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return { phase: "login", passwordLogin };
+    return { phase: "ready" };
+  }
+}
+
+function Splash() {
   return (
-    <div className="flex items-center gap-2.5 px-2">
-      <img src="/favicon.svg" alt="" className="size-8" />
-      <div>
-        <div className="text-[15px] font-semibold tracking-tight text-white">OpenMeet</div>
-        <div className="text-[11px] text-zinc-400">Self-hosted meeting AI</div>
-      </div>
+    <div className="flex h-full items-center justify-center" role="status" aria-label="Loading">
+      <LogoMark className="size-9 animate-pulse-soft" />
     </div>
   );
 }
 
-const NAV = [
-  { to: "/", label: "Meetings", icon: LayoutGrid, end: true },
-  { to: "/playground", label: "Playground", icon: Sparkles },
-  { to: "/system", label: "System", icon: Activity },
-];
-
-function TokenGate({ onDone }: { onDone: () => void }) {
-  const [value, setValue] = useState(getToken());
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-sm">
-      <form className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl"
-        onSubmit={(e) => { e.preventDefault(); setToken(value.trim()); onDone(); }}>
-        <div className="mb-4 flex items-center gap-2 font-semibold"><KeyRound className="size-5 text-indigo-600" /> API token required</div>
-        <p className="mb-3 text-sm text-zinc-500">This server is protected. Enter the value of <code>MA_API_TOKEN</code>.</p>
-        <input autoFocus className={inputCls} type="password" value={value} onChange={(e) => setValue(e.target.value)} />
-        <Button className="mt-4 w-full" type="submit">Continue</Button>
-      </form>
-    </div>
-  );
+function PageFallback() {
+  return <div className="h-full" aria-busy="true" />;
 }
 
 export default function App() {
-  const [needToken, setNeedToken] = useState(false);
-  const [model, setModel] = useState("");
+  const [auth, setAuth] = useState<AuthState>({ phase: "checking" });
+  const recheck = useCallback(() => void checkAuth().then(setAuth), []);
+
   useEffect(() => {
-    const h = () => setNeedToken(true);
-    window.addEventListener("openmeet:auth", h);
-    api.config().then((c) => setModel(c.model)).catch(() => {});
-    return () => window.removeEventListener("openmeet:auth", h);
-  }, []);
+    recheck();
+    // A 401 anywhere sends the user back to the login page; the status endpoint tells us if password login exists.
+    const onUnauthorized = () => {
+      setAuth((a) => (a.phase === "login" ? a : { phase: "login", passwordLogin: true }));
+      void api.authStatus().then((s) => setAuth((a) => (a.phase === "login" ? { ...a, passwordLogin: s.password_login } : a))).catch(() => {});
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [recheck]);
 
   return (
-    <div className="flex h-full">
-      <aside className="hidden w-60 shrink-0 flex-col justify-between bg-zinc-950 p-4 md:flex">
-        <div className="space-y-8">
-          <Logo />
-          <nav className="space-y-1">
-            {NAV.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end} className={({ isActive }) => cx(
-                "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition",
-                isActive ? "bg-white/10 text-white" : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200")}>
-                <Icon className="size-4" /> {label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-        <div className="space-y-2 px-2 text-xs text-zinc-500">
-          {model && <div>Model: <span className="text-zinc-300">{model}</span></div>}
-          <div className="flex items-center gap-1.5"><Github className="size-3.5" /> Open source · Apache-2.0</div>
-        </div>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-3 md:hidden">
-          <span className="font-semibold">OpenMeet</span>
-          <nav className="flex gap-3 text-sm">{NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.label}</NavLink>)}</nav>
-        </header>
-        <main className="scroll-thin flex-1 overflow-y-auto">
-          <Routes>
-            <Route path="/" element={<MeetingsPage />} />
-            <Route path="/meetings/:id" element={<MeetingPage />} />
-            <Route path="/playground" element={<PlaygroundPage />} />
-            <Route path="/system" element={<SystemPage />} />
-          </Routes>
-        </main>
-      </div>
-      {needToken && <TokenGate onDone={() => { setNeedToken(false); location.reload(); }} />}
-    </div>
+    <MotionConfig reducedMotion="user">
+      <TooltipProvider delayDuration={300}>
+        {auth.phase === "checking" ? (
+          <Splash />
+        ) : auth.phase === "login" ? (
+          <LoginPage passwordLogin={auth.passwordLogin} onSignedIn={() => setAuth({ phase: "ready" })} />
+        ) : (
+          <MeetingsProvider enabled>
+            <AppShell>
+              <Suspense fallback={<PageFallback />}>
+                <Routes>
+                  <Route path="/" element={<OverviewPage />} />
+                  <Route path="/meetings" element={<MeetingsPage />} />
+                  <Route path="/meetings/:id" element={<LiveMeetingPage />} />
+                  <Route path="/meetings/:id/transcript" element={<TranscriptsPage />} />
+                  <Route path="/transcripts" element={<TranscriptsPage />} />
+                  <Route path="/transcripts/:id" element={<TranscriptsPage />} />
+                  <Route path="/summaries" element={<SummariesPage />} />
+                  <Route path="/summaries/:id" element={<SummariesPage />} />
+                  <Route path="/searches" element={<SearchesPage />} />
+                  <Route path="/sources" element={<SourcesPage />} />
+                  <Route path="/activity" element={<ActivityPage />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/health" element={<HealthPage />} />
+                  <Route path="/playground" element={<PlaygroundPage />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Routes>
+              </Suspense>
+            </AppShell>
+          </MeetingsProvider>
+        )}
+        <Toaster />
+      </TooltipProvider>
+    </MotionConfig>
   );
 }

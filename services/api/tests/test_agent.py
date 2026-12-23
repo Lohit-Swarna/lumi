@@ -75,7 +75,7 @@ async def test_final_summary_shape_and_map_reduce():
     agent.context_chars = 200
     long = "\n".join(f"Speaker {i}: point number {i} about the roadmap" for i in range(40))
     s = await agent.summarize_meeting(long)
-    assert set(s) == {"title", "overview", "key_points", "decisions", "action_items", "open_questions"}
+    assert set(s) == {"title", "overview", "key_points", "decisions", "action_items", "open_questions", "topics"}
     tasks = [c[0]["content"] for c in agent.llm.calls]
     assert sum("### task: rolling_summary" in t for t in tasks) >= 2  # chunk notes first
     empty = await agent.summarize_meeting("")

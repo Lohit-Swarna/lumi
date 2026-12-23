@@ -1,0 +1,13 @@
+# Model-free smoke stack: real PostgreSQL+pgvector, Valkey, SearXNG and the app images, with stand-in AI
+# backends so it starts in seconds on any machine (used by CI and for quick checks).
+#   docker compose -f docker-compose.yml -f infrastructure/docker/smoke.yml up -d app website postgres valkey searxng
+services:
+  app:
+    environment:
+      MA_LLM_BACKEND: fake
+      MA_STT_BACKEND: fake
+      MA_TTS_BACKEND: espeak
+      MA_DOWNLOAD_MODELS: "false"
+    depends_on: !override
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }

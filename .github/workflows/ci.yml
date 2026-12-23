@@ -1,24 +1,59 @@
 name: CI
 on: [push, pull_request]
+permissions:
+  contents: read
+
 jobs:
-  backend:
+  api:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports: ["6379:6379"]
+    env:
+      MA_TEST_PG_URL: postgresql+pg8000://postgres:postgres@localhost:5432/postgres
+      MA_TEST_REDIS_URL: redis://localhost:6379/15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -e "backend[dev]"
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
+      - run: pip install -e "services/api[stt,dev]"
       - run: playwright install --with-deps chromium
-      - run: cd backend && python -m pytest -q
-  web:
+      - run: cd services/api && python -m pytest -q
+
+  web-apps:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [website, dashboard, extension]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
-      - run: cd frontend && npm ci && npm run build
-  docker:
+      - run: cd apps/${{ matrix.app }} && npm ci && npm test && npm run build
+      - if: matrix.app == 'extension'
+        uses: actions/upload-artifact@v4
+        with: { name: meetmind-extension, path: apps/extension/meetmind-extension.zip }
+
+  stack:
     runs-on: ubuntu-latest
+    needs: [api, web-apps]
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose config -q && docker build -t openmeet-assistant:ci .
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
+      - run: docker compose config -q
+      - name: Build and start the model-free stack
+        run: docker compose -f docker-compose.yml -f infrastructure/docker/smoke.yml up -d --build --wait app website postgres valkey searxng
+      - run: cd apps/extension && npm ci && cd ../dashboard && npm ci
+      - run: node tests/integration/extension-protocol.mjs http://127.0.0.1:8000
+      - run: npx --prefix apps/dashboard playwright-core install chromium && CHROMIUM=$(find ~/.cache/ms-playwright -name chrome -type f | head -1) node tests/integration/dashboard-pages.mjs http://127.0.0.1:8000
+      - if: failure()
+        run: docker compose logs --no-color | tail -200

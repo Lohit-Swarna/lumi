@@ -1,0 +1,26 @@
+Metadata-Version: 2.4
+Name: meetmind-api
+Version: 1.1.0
+Summary: MeetMind AI backend: self-hosted, open-source AI meeting assistant for Google Meet and Microsoft Teams
+License-Expression: Apache-2.0
+Requires-Python: >=3.11
+Requires-Dist: fastapi>=0.115
+Requires-Dist: uvicorn[standard]>=0.30
+Requires-Dist: httpx>=0.27
+Requires-Dist: pydantic>=2.7
+Requires-Dist: pydantic-settings>=2.3
+Requires-Dist: sqlalchemy>=2.0
+Requires-Dist: beautifulsoup4>=4.12
+Requires-Dist: lxml>=5.0
+Requires-Dist: numpy>=1.26
+Requires-Dist: playwright>=1.45
+Requires-Dist: python-multipart>=0.0.9
+Requires-Dist: alembic>=1.13
+Requires-Dist: pg8000>=1.31
+Requires-Dist: redis>=5.0
+Requires-Dist: trafilatura>=1.8
+Provides-Extra: stt
+Requires-Dist: faster-whisper>=1.0; extra == "stt"
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.23; extra == "dev"

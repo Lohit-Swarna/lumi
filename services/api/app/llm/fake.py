@@ -37,7 +37,8 @@ class FakeLLM(LLM):
             sources = re.findall(r"^\[(\d+)\] (.+?)\n.*?\n(.+?)$", user, re.M)
             if sources:
                 n, title, snippet = sources[0]
-                return f"{snippet.strip()[:180].rstrip('.')}. [{n}]"
+                first = re.split(r"(?<=[.!?])\s+", snippet.strip())[0]
+                return f"{first[:180].rstrip('.')} [{n}]."
             return "I don't have enough information to answer that yet."
         if task == "translate":
             target = _field(system, "Target language") or "en"

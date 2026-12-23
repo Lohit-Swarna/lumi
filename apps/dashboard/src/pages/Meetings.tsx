@@ -1,168 +1,217 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Download, ExternalLink, FileText, MoreHorizontal, Plus, ScrollText, Search, SearchX, Trash2, Video } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bot, ChevronDown, ChevronRight, FlaskConical, Link2, Mic, MessageSquare, Trash2, Video } from "lucide-react";
-import { ACTIVE, api, LANGUAGES, Meeting } from "../lib/api";
-import { duration, when } from "../lib/format";
-import { useEvents } from "../lib/useEvents";
-import { Button, Card, cx, Empty, Field, inputCls, PlatformIcon, PlatformLabel, StatusPill, Toggle } from "../components/ui";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EXPORTS, downloadExport } from "../components/ExportMenu";
+import { JoinMeetingForm } from "../components/JoinMeeting";
+import { Avatar, ModeBadge, PlatformIcon, StatusBadge } from "../components/meeting-bits";
+import { Page, PageHeader } from "../components/PageHeader";
+import { ErrorState } from "../components/ErrorState";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import { Dialog, DialogContent } from "../components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+  MenuHint,
+} from "../components/ui/dropdown-menu";
+import { EmptyState } from "../components/ui/empty-state";
+import { Input } from "../components/ui/input";
+import { Segmented } from "../components/ui/segmented";
+import { Select } from "../components/ui/select";
+import { SkeletonRows } from "../components/ui/skeleton";
+import { toast } from "../components/ui/toast";
+import { useMeetings } from "../hooks/useMeetings";
+import { api } from "../lib/api";
+import { duration, isActive, meetingTitle, platformLabel, when } from "../lib/format";
+import type { Meeting } from "../lib/types";
 
-function guessPlatform(url: string) {
-  const u = url.toLowerCase();
-  if (/meet\.google\.com|^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(u.trim())) return "google_meet";
-  if (/teams\.(microsoft|live)\.com/.test(u)) return "teams";
-  return "";
+type StatusFilter = "all" | "live" | "ended" | "failed";
+type ModeFilter = "all" | "bot" | "extension";
+
+function matches(m: Meeting, q: string, platform: string, status: StatusFilter, mode: ModeFilter) {
+  if (q) {
+    const hay = `${meetingTitle(m)} ${m.title} ${m.url} ${(m.participants ?? []).join(" ")} ${m.summary?.overview ?? ""}`.toLowerCase();
+    if (!q.toLowerCase().split(/\s+/).every((w) => hay.includes(w))) return false;
+  }
+  if (platform === "test" ? !m.platform.startsWith("mock") : platform && m.platform !== platform) return false;
+  if (status === "live" && !isActive(m.status)) return false;
+  if (status === "ended" && m.status !== "ended") return false;
+  if (status === "failed" && m.status !== "failed") return false;
+  if (mode !== "all" && (m.mode ?? "bot") !== mode) return false;
+  return true;
 }
 
-function StartForm({ onStarted }: { onStarted: (m: Meeting) => void }) {
-  const [url, setUrl] = useState("");
-  const [botName, setBotName] = useState("Nova");
-  const [language, setLanguage] = useState("");
-  const [translateTo, setTranslateTo] = useState("");
-  const [voice, setVoice] = useState(true);
-  const [chat, setChat] = useState(true);
-  const [postTr, setPostTr] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
-  const [busy, setBusy] = useState<"" | "start" | "meet" | "teams">("");
-  const [error, setError] = useState("");
-  const platform = useMemo(() => guessPlatform(url), [url]);
-
-  useEffect(() => { api.config().then((c) => setBotName((n) => (n === "Nova" ? c.default_bot_name : n))).catch(() => {}); }, []);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setError(""); setBusy("start");
-    try {
-      onStarted(await api.start({ url, bot_name: botName, language, translate_to: translateTo, voice_replies: voice,
-        chat_replies: chat, post_translations: postTr }));
-      setUrl("");
-    } catch (err) { setError((err as Error).message); } finally { setBusy(""); }
-  }
-
-  async function test(kind: "meet" | "teams") {
-    setError(""); setBusy(kind);
-    try { onStarted(await api.startTest(kind, botName)); } catch (err) { setError((err as Error).message); } finally { setBusy(""); }
-  }
-
+function Participants({ names }: { names: string[] }) {
+  if (!names.length) return <span className="text-faint">—</span>;
   return (
-    <Card className="overflow-hidden">
-      <div className="bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-600 px-6 py-6 text-white">
-        <h1 className="text-xl font-semibold tracking-tight">Send your AI assistant to a meeting</h1>
-        <p className="mt-1 max-w-2xl text-sm text-indigo-100">
-          It joins as a participant, transcribes the call, answers when someone says
-          “Hey {botName || "Nova"}”, searches the web with sources, and writes the minutes. Everything runs on your own server.
-        </p>
-      </div>
-      <form onSubmit={submit} className="space-y-4 p-6">
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <div className="relative flex-1">
-            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center">
-              {platform ? <PlatformIcon platform={platform} className="size-5" /> : <Link2 className="size-4 text-zinc-400" />}
-            </span>
-            <input className={cx(inputCls, "py-2.5 pl-10")} placeholder="https://meet.google.com/abc-defg-hij  or a Teams meeting link"
-              value={url} onChange={(e) => setUrl(e.target.value)} required />
-          </div>
-          <input className={cx(inputCls, "sm:w-40")} value={botName} maxLength={60} onChange={(e) => setBotName(e.target.value)}
-            aria-label="Assistant name" title="The name people use to call the assistant" />
-          <Button type="submit" loading={busy === "start"} icon={<Bot className="size-4" />} className="py-2.5">Join meeting</Button>
-        </div>
-        {platform === "teams" && (
-          <p className="text-xs text-amber-700">Teams support is experimental: the organizer’s tenant must allow anonymous join.</p>
-        )}
-        <button type="button" onClick={() => setAdvanced(!advanced)} className="flex items-center gap-1 text-sm text-zinc-600 hover:text-zinc-900">
-          {advanced ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />} Options
-        </button>
-        {advanced && (
-          <div className="grid gap-5 rounded-xl bg-zinc-50 p-4 sm:grid-cols-2">
-            <Field label="Spoken language" hint="Auto-detect works for most meetings; fixing it improves accuracy.">
-              <select className={inputCls} value={language} onChange={(e) => setLanguage(e.target.value)}>
-                {LANGUAGES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
-              </select>
-            </Field>
-            <Field label="Live translation" hint="Translates every line of the transcript as it arrives.">
-              <select className={inputCls} value={translateTo} onChange={(e) => setTranslateTo(e.target.value)}>
-                <option value="">Off</option>
-                {LANGUAGES.slice(1).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
-              </select>
-            </Field>
-            <Toggle checked={voice} onChange={setVoice} label="Answer out loud" hint="Speak answers into the call with Piper." />
-            <Toggle checked={chat} onChange={setChat} label="Answer in meeting chat" hint="Post answers with clickable sources." />
-            {translateTo && <Toggle checked={postTr} onChange={setPostTr} label="Post translations to chat" hint="Useful for multilingual calls." />}
-          </div>
-        )}
-        {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-4 text-sm text-zinc-500">
-          <FlaskConical className="size-4" /> No meeting handy? Try the full pipeline in a built-in test room:
-          <Button type="button" variant="outline" loading={busy === "meet"} onClick={() => test("meet")} className="px-3 py-1.5">Meet-style</Button>
-          <Button type="button" variant="outline" loading={busy === "teams"} onClick={() => test("teams")} className="px-3 py-1.5">Teams-style</Button>
-        </div>
-      </form>
-    </Card>
+    <span className="flex items-center" title={names.join(", ")}>
+      {names.slice(0, 4).map((n, i) => (
+        <Avatar key={n} name={n} className={i ? "-ml-1.5 size-6 text-[9.5px] ring-2 ring-[var(--mm-surface-1)]" : "size-6 text-[9.5px] ring-2 ring-[var(--mm-surface-1)]"} />
+      ))}
+      {names.length > 4 && <span className="ml-1.5 text-[11.5px] text-muted">+{names.length - 4}</span>}
+    </span>
   );
 }
 
-function MeetingRow({ m, onDelete }: { m: Meeting; onDelete: (id: string) => void }) {
-  const live = ACTIVE.includes(m.status);
+function RowMenu({ m, onDelete }: { m: Meeting; onDelete: () => void }) {
+  const nav = useNavigate();
   return (
-    <Link to={`/meetings/${m.id}`} className="group flex items-center gap-4 px-5 py-4 transition hover:bg-zinc-50">
-      <PlatformIcon platform={m.platform} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="truncate font-medium text-zinc-900">{m.summary?.title && m.status === "ended" ? m.summary.title : m.title}</span>
-          <StatusPill status={m.status} />
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-zinc-500">
-          <PlatformLabel platform={m.platform} />
-          <span>{when(m.created_at)}</span>
-          {m.started_at && <span>{duration(m.started_at, m.ended_at)}</span>}
-          <span className="inline-flex items-center gap-1"><Bot className="size-3" />{m.bot_name}</span>
-          {m.voice_replies && <Mic className="size-3" />}
-          {m.chat_replies && <MessageSquare className="size-3" />}
-          {m.status === "failed" && <span className="truncate text-rose-600">{m.status_detail}</span>}
-        </div>
-      </div>
-      {!live && (
-        <button onClick={(e) => { e.preventDefault(); if (confirm("Delete this meeting and its transcript?")) onDelete(m.id); }}
-          className="rounded-lg p-2 text-zinc-400 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100" title="Delete">
-          <Trash2 className="size-4" />
-        </button>
-      )}
-      <ChevronRight className="size-4 text-zinc-300 group-hover:text-zinc-500" />
-    </Link>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${meetingTitle(m)}`} onClick={(e) => e.stopPropagation()}><MoreHorizontal /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent onClick={(e) => e.stopPropagation()}>
+        <DropdownMenuItem onSelect={() => nav(`/meetings/${m.id}`)}><Video />Open meeting</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => nav(`/transcripts/${m.id}`)}><ScrollText />Transcript</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => nav(`/summaries/${m.id}`)}><FileText />Summary</DropdownMenuItem>
+        {!m.platform.startsWith("mock") && m.url && (
+          <DropdownMenuItem onSelect={() => window.open(m.url, "_blank", "noopener,noreferrer")}><ExternalLink />Open call link</DropdownMenuItem>
+        )}
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger><Download />Export</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {EXPORTS.map((x) => (
+              <DropdownMenuItem key={x.format} onSelect={() => void downloadExport(m.id, x.format, meetingTitle(m))}>{x.icon}{x.label}<MenuHint>{x.ext}</MenuHint></DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem danger disabled={isActive(m.status)} onSelect={onDelete}><Trash2 />Delete{isActive(m.status) && <MenuHint>live</MenuHint>}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 export default function MeetingsPage() {
-  const [meetings, setMeetings] = useState<Meeting[] | null>(null);
+  const { meetings, error, reload, remove } = useMeetings();
   const nav = useNavigate();
-  const load = () => api.meetings().then(setMeetings).catch(() => setMeetings([]));
-  useEffect(() => { load(); }, []);
-  useEvents("*", (e) => {
-    if (e.type === "status" || e.type === "summary") load();
-  });
+  const [q, setQ] = useState("");
+  const [platform, setPlatform] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("all");
+  const [mode, setMode] = useState<ModeFilter>("all");
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [toDelete, setToDelete] = useState<Meeting | null>(null);
 
-  const live = (meetings ?? []).filter((m) => ACTIVE.includes(m.status));
-  const past = (meetings ?? []).filter((m) => !ACTIVE.includes(m.status));
+  const list = useMemo(() => (meetings ?? []).filter((m) => matches(m, q, platform, status, mode)), [meetings, q, platform, status, mode]);
+  const filtered = q || platform || status !== "all" || mode !== "all";
+  const clear = () => { setQ(""); setPlatform(""); setStatus("all"); setMode("all"); };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 p-4 sm:p-8">
-      <StartForm onStarted={(m) => nav(`/meetings/${m.id}`)} />
-      {live.length > 0 && (
-        <section>
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">Live now</h2>
-          <Card className="divide-y divide-zinc-100">{live.map((m) => <MeetingRow key={m.id} m={m} onDelete={() => {}} />)}</Card>
-        </section>
-      )}
-      <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">History</h2>
-        <Card className="divide-y divide-zinc-100">
-          {meetings === null ? <div className="p-6 text-sm text-zinc-500">Loading…</div>
-            : past.length === 0 ? (
-              <Empty icon={<Video className="size-6" />} title="No meetings yet">
-                Paste a meeting link above. Transcripts, answers and summaries will show up here.
-              </Empty>
-            ) : past.map((m) => <MeetingRow key={m.id} m={m} onDelete={(id) => api.remove(id).then(load)} />)}
-        </Card>
-      </section>
-    </div>
+    <Page>
+      <PageHeader
+        title="Meetings"
+        description="Every meeting the assistant joined, with transcripts, answers and minutes."
+        actions={<Button variant="primary" icon={<Plus />} onClick={() => setJoinOpen(true)}>Join a meeting</Button>}
+      />
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Input icon={<Search />} className="w-full sm:w-72" placeholder="Search titles, people, links…" aria-label="Search meetings" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Select
+          aria-label="Platform"
+          className="w-40"
+          value={platform}
+          onValueChange={setPlatform}
+          options={[{ value: "", label: "All platforms" }, { value: "google_meet", label: "Google Meet" }, { value: "teams", label: "Microsoft Teams" }, { value: "test", label: "Test rooms" }]}
+        />
+        <Select
+          aria-label="Status"
+          className="w-32"
+          value={status}
+          onValueChange={(v) => setStatus(v as StatusFilter)}
+          options={[{ value: "all", label: "Any status" }, { value: "live", label: "Live" }, { value: "ended", label: "Ended" }, { value: "failed", label: "Failed" }]}
+        />
+        <Segmented<ModeFilter> aria-label="Mode" value={mode} onChange={setMode} options={[{ value: "all", label: "All" }, { value: "bot", label: "Bot" }, { value: "extension", label: "Extension" }]} />
+        <span className="ml-auto text-[12px] tabular-nums text-muted">{meetings ? `${list.length} of ${meetings.length}` : ""}</span>
+      </div>
+
+      <Card className="overflow-hidden">
+        {meetings === undefined ? (
+          <SkeletonRows rows={6} />
+        ) : error && !meetings.length ? (
+          <ErrorState error={error} onRetry={reload} title="Couldn't load meetings" />
+        ) : meetings.length === 0 ? (
+          <EmptyState icon={<Video />} title="No meetings yet" action={<Button variant="primary" icon={<Plus />} onClick={() => setJoinOpen(true)}>Join a meeting</Button>}>
+            Send the assistant to a call, or open a test room to try the whole pipeline in a minute.
+          </EmptyState>
+        ) : list.length === 0 ? (
+          <EmptyState icon={<SearchX />} title="No meetings match" action={filtered && <Button variant="outline" size="sm" onClick={clear}>Clear filters</Button>}>
+            Try a different search or remove a filter.
+          </EmptyState>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-line text-[11.5px] text-muted">
+                  <th scope="col" className="w-full px-4 py-2.5 font-medium">Meeting</th>
+                  <th scope="col" className="w-px whitespace-nowrap hidden px-3 py-2.5 font-medium md:table-cell">Mode</th>
+                  <th scope="col" className="w-px whitespace-nowrap px-3 py-2.5 font-medium">Status</th>
+                  <th scope="col" className="w-px whitespace-nowrap hidden px-3 py-2.5 font-medium lg:table-cell">People</th>
+                  <th scope="col" className="w-px whitespace-nowrap hidden px-3 py-2.5 font-medium sm:table-cell">Date</th>
+                  <th scope="col" className="w-px whitespace-nowrap hidden px-3 py-2.5 text-right font-medium sm:table-cell">Duration</th>
+                  <th scope="col" className="w-12 px-3 py-2.5"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {list.map((m) => (
+                  <tr key={m.id} className="group cursor-pointer transition-colors hover:bg-hover" onClick={() => nav(`/meetings/${m.id}`)}>
+                    <td className="max-w-0 px-4 py-2.5">
+                      <div className="flex items-center gap-3">
+                        <PlatformIcon platform={m.platform} />
+                        <div className="min-w-0">
+                          <Link to={`/meetings/${m.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium text-fg outline-none hover:underline focus-visible:underline">{meetingTitle(m)}</Link>
+                          <div className="truncate text-[12px] text-muted">
+                            {platformLabel(m.platform)}
+                            {m.status === "failed" && m.status_detail && <span className="text-bad"> · {m.status_detail}</span>}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="hidden whitespace-nowrap px-3 py-2.5 md:table-cell"><ModeBadge mode={m.mode} /></td>
+                    <td className="whitespace-nowrap px-3 py-2.5"><StatusBadge status={m.status} /></td>
+                    <td className="hidden whitespace-nowrap px-3 py-2.5 lg:table-cell"><Participants names={m.participants ?? []} /></td>
+                    <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted sm:table-cell">{when(m.started_at ?? m.created_at)}</td>
+                    <td className="hidden whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-muted sm:table-cell">{m.started_at ? duration(m.started_at, m.ended_at) : "—"}</td>
+                    <td className="px-3 py-2.5 text-right"><RowMenu m={m} onDelete={() => setToDelete(m)} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
+        <DialogContent title="Join a meeting" description="Paste a Google Meet or Microsoft Teams link. The assistant joins as a participant." className="max-w-lg">
+          <div className="pb-4"><JoinMeetingForm compact onDone={() => setJoinOpen(false)} /></div>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!toDelete}
+        onOpenChange={(o) => !o && setToDelete(null)}
+        danger
+        title="Delete this meeting?"
+        description={toDelete && <>“{meetingTitle(toDelete)}” and its transcript, answers, summary and memory will be removed from this server. This cannot be undone.</>}
+        confirmLabel="Delete meeting"
+        onConfirm={async () => {
+          if (!toDelete) return;
+          try {
+            await api.remove(toDelete.id);
+            remove(toDelete.id);
+            toast.success("Meeting deleted");
+          } catch (e) {
+            toast.error("Couldn't delete the meeting", e);
+            throw e;
+          }
+        }}
+      />
+    </Page>
   );
 }

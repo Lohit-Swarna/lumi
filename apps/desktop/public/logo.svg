@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#111115"/>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="13.5" stroke="#26262e"/>
+  <!-- an "M" drawn as a voice waveform -->
+  <path d="M16 42V22l8 12 8-14 8 14 8-12v20" stroke="url(#g)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs><linearGradient id="g" x1="16" y1="20" x2="48" y2="44" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#c4b5fd"/><stop offset="1" stop-color="#7aa2f7"/></linearGradient></defs>
+</svg>

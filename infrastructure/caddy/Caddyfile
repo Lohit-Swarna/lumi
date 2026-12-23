@@ -1,0 +1,17 @@
+# Public HTTPS front door (compose profile "proxy"). Caddy obtains certificates automatically.
+# Set MEETMIND_DOMAIN (dashboard + API) and WEBSITE_DOMAIN in .env, and point DNS at this host.
+{$MEETMIND_DOMAIN:app.localhost} {
+	encode zstd gzip
+	reverse_proxy app:8000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+{$WEBSITE_DOMAIN:www.localhost} {
+	reverse_proxy website:80
+}

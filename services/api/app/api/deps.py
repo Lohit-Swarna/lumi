@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import hmac
-
 from fastapi import HTTPException, Request, WebSocket, status
 
 from ..services.container import Services
@@ -16,20 +14,23 @@ def manager(request: Request) -> SessionManager:
     return request.app.state.manager
 
 
-def _token_ok(expected: str, given: str | None) -> bool:
-    return bool(given) and hmac.compare_digest(expected.encode(), given.encode())
+def _given(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()
+    return request.query_params.get("token")
 
 
 def require_token(request: Request) -> None:
-    expected = request.app.state.services.settings.api_token
-    if not expected:
-        return
-    header = request.headers.get("authorization", "")
-    given = header[7:] if header.lower().startswith("bearer ") else request.query_params.get("token")
-    if not _token_ok(expected, given):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing or invalid API token")
+    """Accepts the API token (``MA_API_TOKEN``) or a session token from ``/api/auth/login``."""
+    svc: Services = request.app.state.services
+    if not svc.auth.check(_given(request)):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing or invalid token",
+                            headers={"WWW-Authenticate": "Bearer"})
 
 
 def ws_token_ok(ws: WebSocket) -> bool:
-    expected = ws.app.state.services.settings.api_token
-    return not expected or _token_ok(expected, ws.query_params.get("token"))
+    svc: Services = ws.app.state.services
+    header = ws.headers.get("authorization", "")
+    given = header[7:].strip() if header.lower().startswith("bearer ") else ws.query_params.get("token")
+    return svc.auth.check(given)

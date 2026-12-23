@@ -1,7 +1,7 @@
 """FastAPI application entry point: ``uvicorn app.main:app``."""
 from __future__ import annotations
 
-import logging
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,33 +10,47 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
-from .api.routes import router, ws_router
+from .api import admin, auth, extension
+from .api.routes import VERSION, router, ws_router
 from .config import Settings, get_settings
+from .logging_setup import configure_logging
 from .services.container import Services, build_services
 from .services.manager import SessionManager
+from .services.retention import retention_loop
 
 MOCK_DIR = Path(__file__).parent / "meetings" / "mock"
 
 
 def create_app(settings: Settings | None = None, services: Services | None = None, bot_factory=None) -> FastAPI:
     settings = settings or (services.settings if services else get_settings())
-    logging.basicConfig(level=os.environ.get("MA_LOG_LEVEL", "INFO"),
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    configure_logging(os.environ.get("MA_LOG_LEVEL", settings.log_level), settings.log_format,
+                      [settings.api_token, settings.admin_password, settings.secret_key])
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         svc = services or build_services(settings)
         app.state.services = svc
         app.state.manager = SessionManager(svc, bot_factory)
+        app.state.background = set()
         app.state.manager.recover()
+        retention = asyncio.create_task(
+            retention_loop(svc, lambda: list(app.state.manager.sessions), settings.retention_check_s), name="retention")
         yield
+        retention.cancel()
+        for t in list(app.state.background):
+            t.cancel()
         await app.state.manager.shutdown()
         await svc.aclose()
 
-    app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
+    app = FastAPI(title=settings.app_name, version=VERSION, lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
+                       allow_origin_regex=settings.cors_origin_regex or None, allow_methods=["*"], allow_headers=["*"])
+    app.include_router(auth.router)
     app.include_router(router)
+    app.include_router(admin.router)
+    app.include_router(extension.router)
     app.include_router(ws_router)
+    app.include_router(extension.ws_router)
 
     # Bundled mock meetings: a local stand-in for Meet/Teams used by the end-to-end tests and the
     # "Test meeting" button, so the whole pipeline can be tried without a real call.

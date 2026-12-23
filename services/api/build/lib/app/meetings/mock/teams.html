@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mock Teams</title>
+<style>
+ body{font-family:"Segoe UI",system-ui,sans-serif;background:#f5f5f5;margin:0}
+ .center{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:14px}
+ button{padding:8px 16px;border-radius:4px;border:0;background:#5b5fc7;color:#fff;cursor:pointer}
+ #call{display:none} #chatpane{position:fixed;right:0;top:0;bottom:0;width:320px;background:#fff;display:none;flex-direction:column}
+ #list{flex:1;overflow:auto;padding:8px} [data-tid="ckeditor"]{border:1px solid #999;min-height:40px;padding:6px}
+</style></head>
+<body>
+<div id="launcher" class="center"><p>How do you want to join your Teams meeting?</p>
+  <button data-tid="joinOnWeb">Continue on this browser</button></div>
+<div id="prejoin" class="center" style="display:none">
+  <input data-tid="prejoin-display-name-input" placeholder="Type your name">
+  <button data-tid="prejoin-join-button">Join now</button></div>
+<div id="lobby" class="center" style="display:none"><p>Someone in the meeting should let you in soon</p></div>
+<div id="ended" class="center" style="display:none"><p>The meeting has ended</p><button>Rejoin</button></div>
+<div id="call">
+  <div style="padding:20px">Mock Teams call</div>
+  <button id="roster-button" data-participant-count="4">People 4</button>
+  <button id="chat-button">Chat</button>
+  <button id="hangup-button" aria-label="Leave">Leave</button>
+  <div id="chatpane"><div id="list"></div><div data-tid="ckeditor" contenteditable="true" role="textbox" aria-label="Type a message"></div></div>
+</div>
+<script src="/mock/assets/mockcore.js"></script>
+<script>
+const P = MockCore.params, S = MockCore.stats; const $ = (id) => document.getElementById(id);
+function show(id){ for (const s of ["launcher","prejoin","lobby","ended"]) $(s).style.display = s===id ? "flex" : "none";
+  $("call").style.display = id === "call" ? "block" : "none"; }
+function addMsg(sender, text){
+  const m = document.createElement("div"); m.setAttribute("data-tid", "chat-pane-message");
+  const a = document.createElement("span"); a.setAttribute("data-tid", "message-author-name"); a.textContent = sender;
+  const b = document.createElement("div"); b.setAttribute("data-tid", "chat-pane-message-body"); b.textContent = text;
+  m.appendChild(a); m.appendChild(b); $("list").appendChild(m); S.chats.push({sender, text});
+}
+document.querySelector('[data-tid="joinOnWeb"]').onclick = () => show("prejoin");
+document.querySelector('[data-tid="prejoin-join-button"]').onclick = async () => {
+  S.joinedName = document.querySelector('[data-tid="prejoin-display-name-input"]').value;
+  show("lobby"); await new Promise(r => setTimeout(r, parseInt(P.get("admit_ms") || "1200")));
+  show("call"); await MockCore.connect();
+};
+$("chat-button").onclick = () => { $("chatpane").style.display = "flex"; };
+const ed = document.querySelector('[data-tid="ckeditor"]');
+ed.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault();
+  const v = ed.innerText.trim(); if (v) addMsg("You", v); ed.innerText = ""; } });
+$("hangup-button").onclick = () => show("ended");
+window.mock = { say: MockCore.say, stats: () => S, endCall: () => show("ended"), postChat: (s, t) => addMsg(s, t) };
+</script></body></html>

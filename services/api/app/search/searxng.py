@@ -20,13 +20,22 @@ class SearchResult:
     engine: str = ""
     published: str | None = None
     content: str = ""  # full page text, filled in by the reader
+    engines: list[str] = field(default_factory=list)  # every engine that returned this URL
+    score: float = 0.0  # 0..1, set by app.search.ranking
 
     @property
     def domain(self) -> str:
-        return urlparse(self.url).netloc.removeprefix("www.")
+        return (urlparse(self.url).hostname or "").removeprefix("www.")
 
     def to_source(self, index: int) -> dict[str, Any]:
-        return {"index": index, "title": self.title, "url": self.url, "domain": self.domain, "snippet": self.snippet[:300]}
+        return {"index": index, "title": self.title, "url": self.url, "domain": self.domain, "snippet": self.snippet[:300],
+                "score": round(float(self.score), 3), "engine": self.engine or (self.engines[0] if self.engines else "")}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "SearchResult":
+        return cls(title=d.get("title", ""), url=d.get("url", ""), snippet=d.get("snippet", ""), engine=d.get("engine", ""),
+                   published=d.get("published"), content=d.get("content", ""), engines=list(d.get("engines") or []),
+                   score=float(d.get("score") or 0.0))
 
 
 @dataclass
@@ -38,6 +47,11 @@ class SearchResponse:
 
     def to_dict(self) -> dict[str, Any]:
         return {"query": self.query, "results": [asdict(r) for r in self.results], "answers": self.answers, "infobox": self.infobox}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "SearchResponse":
+        return cls(query=d.get("query", ""), results=[SearchResult.from_dict(r) for r in d.get("results", [])],
+                   answers=list(d.get("answers") or []), infobox=d.get("infobox", ""))
 
 
 class SearchError(RuntimeError):
@@ -51,9 +65,9 @@ class SearxngClient:
                                          headers={"Accept": "application/json"})
 
     async def search(self, query: str, *, limit: int = 6, language: str = "auto", time_range: str | None = None,
-                     categories: str = "general") -> SearchResponse:
+                     categories: str = "general", safe_search: int = 1) -> SearchResponse:
         params: dict[str, Any] = {"q": query, "format": "json", "language": language or "auto",
-                                  "safesearch": 1, "categories": categories}
+                                  "safesearch": safe_search, "categories": categories}
         if time_range:
             params["time_range"] = time_range
         try:
@@ -64,23 +78,27 @@ class SearxngClient:
             raise SearchError("SearXNG refused the JSON API. Add 'json' to search.formats in settings.yml.")
         if r.status_code >= 400:
             raise SearchError(f"SearXNG returned HTTP {r.status_code}")
-        data = r.json()
-        seen: set[str] = set()
+        try:
+            data = r.json()
+        except ValueError as e:
+            raise SearchError("SearXNG returned invalid JSON") from e
+        from .ranking import dedupe
         results: list[SearchResult] = []
         for item in data.get("results", []):
             url = item.get("url") or ""
-            if not url.startswith(("http://", "https://")) or url in seen:
+            if not isinstance(url, str) or not url.startswith(("http://", "https://")):
                 continue
-            seen.add(url)
+            engine = str(item.get("engine") or "")
+            engines = [str(e) for e in (item.get("engines") or []) if e] or ([engine] if engine else [])
             results.append(SearchResult(
-                title=(item.get("title") or url).strip(),
+                title=str(item.get("title") or url).strip(),
                 url=url,
-                snippet=(item.get("content") or "").strip(),
-                engine=item.get("engine", ""),
-                published=item.get("publishedDate"),
+                snippet=str(item.get("content") or "").strip(),
+                engine=engine,
+                published=item.get("publishedDate") or None,
+                engines=engines,
             ))
-            if len(results) >= limit:
-                break
+        results = dedupe(results)[:limit]
         answers = [a if isinstance(a, str) else a.get("answer", "") for a in data.get("answers", [])]
         infobox = ""
         if data.get("infoboxes"):

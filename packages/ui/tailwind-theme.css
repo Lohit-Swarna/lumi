@@ -1,0 +1,30 @@
+/* Tailwind v4 theme mapping for the MeetMind tokens. In an app's main CSS:
+ *   @import "tailwindcss";
+ *   @import "../../../packages/ui/tokens.css";
+ *   @import "../../../packages/ui/tailwind-theme.css";
+ * Then use classes like bg-bg, bg-surface-2, text-fg, text-muted, border-line, text-violet.
+ */
+@theme inline {
+  --font-sans: var(--mm-font-sans);
+  --font-mono: var(--mm-font-mono);
+  --color-bg: var(--mm-bg);
+  --color-surface-1: var(--mm-surface-1);
+  --color-surface-2: var(--mm-surface-2);
+  --color-surface-3: var(--mm-surface-3);
+  --color-line: var(--mm-border);
+  --color-line-strong: var(--mm-border-strong);
+  --color-fg: var(--mm-text);
+  --color-muted: var(--mm-text-muted);
+  --color-faint: var(--mm-text-faint);
+  --color-violet: var(--mm-violet);
+  --color-violet-strong: var(--mm-violet-strong);
+  --color-violet-soft: var(--mm-violet-soft);
+  --color-blue: var(--mm-blue);
+  --color-blue-soft: var(--mm-blue-soft);
+  --color-ok: var(--mm-green);
+  --color-warn: var(--mm-amber);
+  --color-bad: var(--mm-red);
+  --radius-sm: var(--mm-radius-sm);
+  --radius-md: var(--mm-radius);
+  --radius-lg: var(--mm-radius-lg);
+}

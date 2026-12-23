@@ -2,8 +2,10 @@
 __pycache__/
 .pytest_cache/
 node_modules/
-frontend/dist/
-backend/data/
+apps/*/dist/
+services/api/data/
 data/
 models/
 .env
+dump.rdb
+*.cdx.tmp

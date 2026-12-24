@@ -234,6 +234,30 @@ try {
     await until(async () => (await box.inputValue()) === "", { message: "ask box cleared" });
   });
 
+  await step("web search approval: the side panel asks and posts the answer", async () => {
+    const meetingId = session().meetingId;
+    const link = panel.getByRole("link", { name: /Open meeting page/ });
+    await link.waitFor();
+    assert.ok((await link.getAttribute("href")).endsWith(`/meetings/${meetingId}`), "meeting page link");
+    backend.push({
+      type: "tool_approval",
+      data: { id: "ap1", meeting_id: meetingId, tool: "web_search", question: "What's the capacity of the Lisbon venue?", query: "Lisbon venue capacity", asker: "Priya", channel: "voice", expires_at: new Date(Date.now() + 90_000).toISOString() },
+    });
+    await panel.getByText("Can I search the web for this?").waitFor();
+    await panel.getByText("Priya asked:").waitFor();
+    for (const name of ["Allow once", "Always", "Don't"]) await panel.getByRole("button", { name, exact: true }).waitFor();
+    await panel.getByRole("button", { name: "This meeting", exact: true }).click();
+    await until(() => backend.state.approvals.length === 1, { message: "approval answer posted" });
+    assert.deepEqual(backend.state.approvals[0], { meeting: meetingId, id: "ap1", decision: "meeting" });
+    await panel.getByText("Can I search the web for this?").waitFor({ state: "detached" });
+    // one answered elsewhere disappears by itself
+    backend.push({ type: "tool_approval", data: { id: "ap2", meeting_id: meetingId, question: "Flight time to Lisbon?", asker: "Sam" } });
+    await panel.getByText("Sam asked:").waitFor();
+    backend.push({ type: "tool_approval_resolved", data: { id: "ap2", decision: "deny" } });
+    await panel.getByText("Sam asked:").waitFor({ state: "detached" });
+    assert.equal(backend.state.approvals.length, 1);
+  });
+
   await step("speak command plays locally (offscreen) and is recorded", async () => {
     backend.push({ type: "speak", data: { wav_b64: wavBase64(), text: "Revenue grew 12 percent.", interaction_id: 12 } });
     await until(() => feed().speaking?.text === "Revenue grew 12 percent.", { message: "speaking" });

@@ -86,6 +86,22 @@ export interface Activity {
   status?: "ok" | "error" | "skipped";
 }
 
+// ------------------------------------------------------------------ v3: tool approvals
+
+export type ApprovalDecision = "once" | "meeting" | "always" | "deny";
+
+/** WS `tool_approval`: Lumi wants to search the web and waits for the owner's OK. */
+export interface ToolApproval {
+  id: string;
+  meeting_id?: string;
+  tool?: string;
+  question: string;
+  query?: string;
+  asker?: string;
+  channel?: string;
+  expires_at?: string;
+}
+
 // ------------------------------------------------------------------ v2: Lumi companion (meeting detections)
 
 export type DetectionDecision = "ask" | "join" | "quiet" | "ignore";

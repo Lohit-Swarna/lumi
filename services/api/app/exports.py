@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from .db import Interaction, Meeting, Segment
+from .db import Artifact, Interaction, Meeting, Segment
 
 
 def _ts(seconds: float, srt: bool = False) -> str:
@@ -17,7 +17,26 @@ def _ts(seconds: float, srt: bool = False) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
-def to_markdown(m: Meeting, segments: list[Segment], interactions: list[Interaction]) -> str:
+def _artifact_md(a: Artifact) -> list[str]:
+    content = a.content or {}
+    out = [f"### {a.title or ('Whiteboard' if a.kind == 'whiteboard' else 'Doc')}", ""]
+    if a.kind == "whiteboard":
+        notes = content.get("notes") or []
+        groups = list(content.get("groups") or []) + sorted({n.get("group", "") for n in notes} - set(content.get("groups") or []))
+        for g in groups:
+            in_group = [n for n in notes if (n.get("group") or "") == g]
+            if not in_group:
+                continue
+            out += [f"**{g or 'Notes'}**", *[f"- {n.get('text', '')}" for n in in_group], ""]
+    else:
+        md = (content.get("markdown") or "").strip()
+        # nest the document's own headings below this section
+        out += [("##" + line) if line.startswith("#") else line for line in md.splitlines()] + [""]
+    return out
+
+
+def to_markdown(m: Meeting, segments: list[Segment], interactions: list[Interaction],
+                artifacts: list[Artifact] | None = None) -> str:
     out = [f"# {m.title or 'Meeting'}", ""]
     out.append(f"- Platform: {m.platform}  ")
     out.append(f"- Link: {m.url}  ")
@@ -39,6 +58,20 @@ def to_markdown(m: Meeting, segments: list[Segment], interactions: list[Interact
                 due = f" (due {a['due']})" if a.get("due") else ""
                 out.append(f"- [ ] {who}{a.get('task', '')}{due}")
             out.append("")
+    if m.running_summary:
+        out += ["## Notes", "", m.running_summary.strip(), ""]
+    if m.action_items:
+        out += ["## Action items", ""]
+        for a in m.action_items:
+            who = f"**{a.get('owner')}**: " if a.get("owner") else ""
+            due = f" (due {a['due']})" if a.get("due") else ""
+            out.append(f"- [{'x' if a.get('done') else ' '}] {who}{a.get('text', '')}{due}")
+        out.append("")
+    ready = [a for a in (artifacts or []) if a.status == "ready"]
+    if ready:
+        out += ["## Docs and whiteboards", ""]
+        for a in ready:
+            out += _artifact_md(a)
     if interactions:
         out += ["## Questions answered by the assistant", ""]
         for it in interactions:
@@ -71,7 +104,9 @@ def to_srt(segments: list[Segment]) -> str:
     return "\n".join(out)
 
 
-def to_json(m: Meeting, segments: list[Segment], interactions: list[Interaction]) -> str:
+def to_json(m: Meeting, segments: list[Segment], interactions: list[Interaction],
+            artifacts: list[Artifact] | None = None) -> str:
     data: dict[str, Any] = {"meeting": m.to_dict(), "segments": [s.to_dict() for s in segments],
-                            "interactions": [i.to_dict() for i in interactions]}
+                            "interactions": [i.to_dict() for i in interactions],
+                            "artifacts": [a.to_dict() for a in (artifacts or [])]}
     return json.dumps(data, indent=2, ensure_ascii=False)

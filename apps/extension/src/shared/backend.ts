@@ -1,6 +1,6 @@
 // REST client for the user's own Lumi backend. No other host is ever contacted.
 
-import type { Detection, DetectionResult, Meeting } from "./types";
+import type { ApprovalDecision, Detection, DetectionResult, Meeting } from "./types";
 import type { Settings } from "./settings";
 
 export type BackendErrorKind = "network" | "auth" | "not_found" | "http" | "config";
@@ -192,6 +192,16 @@ export function approveInteraction(conn: Conn, meetingId: string, iid: number, o
 
 export function dismissInteraction(conn: Conn, meetingId: string, iid: number, fetchImpl: typeof fetch = fetch) {
   return request(conn, `/api/meetings/${encodeURIComponent(meetingId)}/interactions/${iid}/dismiss`, { method: "POST" }, fetchImpl);
+}
+
+/** v3: answer a web-search approval (once | meeting | always | deny). */
+export function answerToolApproval(conn: Conn, meetingId: string, approvalId: string, decision: ApprovalDecision, fetchImpl: typeof fetch = fetch) {
+  return request(
+    conn,
+    `/api/meetings/${encodeURIComponent(meetingId)}/tool-approvals/${encodeURIComponent(approvalId)}`,
+    { method: "POST", body: JSON.stringify({ decision }) },
+    fetchImpl,
+  );
 }
 
 // ------------------------------------------------------------------ v2: companion (meeting detections)

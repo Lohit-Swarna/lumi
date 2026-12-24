@@ -12,11 +12,23 @@ const FAQS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Does anything leave my computer?",
-    a: "Your meetings don't. Listening, transcription, answers, translation and notes all happen on your computer, and nothing is recorded to the cloud. The one exception is when you ask a question that needs the web: then only the search words are sent, never audio or the transcript. You can turn web answers off. The first time you open Lumi it downloads what it needs to work, once.",
+    a: "Your meetings don't. Listening, transcription, answers, translation and notes all happen on your computer, and nothing is recorded to the cloud. Lumi keeps the transcript and the notes, never the audio. The one exception is a question that needs the web: Lumi asks you first, and then only the search words are sent, never audio or the transcript. You can also set web search to Never. The first time you open Lumi it downloads what it needs to work, once.",
   },
   {
     q: "Which meeting apps does it work with?",
     a: "Google Meet, Microsoft Teams and Zoom, and any other meeting app on your computer. Lumi can join Google Meet and Microsoft Teams as a visible participant with its own name. For every other app, Zoom included, it listens on your computer to the call you're in.",
+  },
+  {
+    q: "Does Lumi talk in the meeting?",
+    a: "It answers in writing, in the meeting chat, so nobody has to stop talking. If you'd like to hear the answers too, turn on spoken answers in Lumi's settings.",
+  },
+  {
+    q: "What happens when people from outside my company join?",
+    a: "Tell Lumi who is on your team, by name or email domain. When an outside guest is in the call, Lumi still takes notes for you but keeps its answers, recaps and docs out of the call. You can also have it stay out of those meetings completely, or treat everyone the same.",
+  },
+  {
+    q: "Can I find something from a meeting last week?",
+    a: "Yes. Every meeting gets its own page with the notes, transcript, action items, docs and whiteboards, which you can edit and export. You can also just ask, \u201cwhat did we decide about the venue?\u201d, and Lumi answers from your past meetings and shows where it heard it.",
   },
   {
     q: "Do I need an account?",
@@ -30,7 +42,7 @@ const FAQS: { q: string; a: ReactNode }[] = [
     q: "Will other people know Lumi is there?",
     a: (
       <>
-        When Lumi joins as a participant, yes: it appears under its own name and introduces itself as an AI assistant. When
+        When Lumi joins as a participant, yes: it appears under its own name and says hello in the chat as an AI assistant. When
         it only listens on your computer, nobody else can see it, so tell people you're taking AI notes. Recording and
         consent laws differ between countries and states, and some require everyone's agreement.
       </>

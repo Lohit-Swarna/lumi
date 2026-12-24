@@ -299,6 +299,8 @@ pub fn run() {
             commands::companion_drag_end,
             commands::companion_respond,
             commands::companion_leave,
+            commands::companion_tool_approval,
+            commands::open_dashboard_page,
             commands::companion_pause,
             commands::companion_get_settings,
             commands::companion_update_settings,

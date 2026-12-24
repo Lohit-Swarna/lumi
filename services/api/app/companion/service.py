@@ -8,8 +8,13 @@ can report what it sees as often as it likes without prompting twice.
 Detection object (``/api/companion/detections``)::
 
     {"id", "source": "desktop|extension|calendar", "app", "title", "url", "started_at",
-     "decision": "ask|join|quiet|ignore", "reason", "expires_at", "created_at", "last_seen_at",
-     "status": "pending|joined|declined|expired|ignored", "meeting_id", "mode", "on_calendar"}
+     "decision": "ask|join|quiet|ignore|never", "reason", "expires_at", "created_at", "last_seen_at",
+     "status": "pending|joined|declined|expired|ignored", "meeting_id", "mode", "on_calendar", "has_guests"}
+
+``join_mode: "auto"`` (the default) joins as the visible participant when the link is Google Meet or
+Teams and listens on this computer otherwise. Calendar events carry a per-event choice
+(``companion.event_choices``: join | skip) and their attendees; outside attendees (by email domain,
+``guests.team_domains``) make ``has_guests`` true and, with guest mode ``stay_out``, the decision ``never``.
 """
 from __future__ import annotations
 
@@ -22,7 +27,8 @@ from typing import Any, Callable
 from ..db import new_id
 from ..meetings import detect_platform, normalize_meet_url
 from ..runtime_settings import CompanionSettings
-from .calendar import CalendarWatcher, meeting_key
+from ..services.guests import guest_emails
+from .calendar import CalendarEvent, CalendarWatcher, choice_key_end, meeting_key
 from .policy import APP_LABELS, evaluate, normalize_app
 
 log = logging.getLogger(__name__)
@@ -51,6 +57,15 @@ def _parse(value: str | None) -> datetime | None:
     except ValueError:
         return None
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def resolve_join_mode(join_mode: str, url: str | None) -> str:
+    """``auto``: the visible participant for Google Meet and Teams links, listening on this computer otherwise."""
+    if join_mode != "auto":
+        return join_mode
+    if url and detect_platform(normalize_meet_url(url)) in BOT_PLATFORMS:
+        return "participant_bot"
+    return "listen_local"
 
 
 def dedupe_key(app: str, url: str | None, title: str | None) -> str:
@@ -124,7 +139,7 @@ class CompanionService:
         return self.calendar.match(app=app, url=url, title=title, now=self.clock()) is not None
 
     async def report(self, *, source: str, app: str, title: str = "", url: str = "",
-                     started_at: str | None = None) -> dict[str, Any]:
+                     started_at: str | None = None, event: CalendarEvent | None = None) -> dict[str, Any]:
         app = normalize_app(app)
         url = (url or "").strip()
         if url and app == "other":
@@ -144,20 +159,29 @@ class CompanionService:
                 self._save(d)
                 return public(d)
         companion = self.settings
-        on_cal = source == "calendar" or self.on_calendar(app, url or None, title or None)
-        decision, reason = evaluate(companion, app, on_calendar=on_cal, now=now)
+        if event is None and self.calendar is not None:
+            event = self.calendar.match(app=app, url=url or None, title=title or None, now=now)
+        on_cal = source == "calendar" or event is not None
+        guests_cfg = self.s.runtime.current().guests
+        guests = guest_emails(event.attendees, guests_cfg.team_domains) if event is not None else []
+        choice = companion.event_choices.get(event.choice_key) if event is not None else None
+        decision, reason = evaluate(companion, app, on_calendar=on_cal, now=now, choice=choice,
+                                    has_guests=bool(guests), guest_mode=guests_cfg.mode)
         timeout = timedelta(seconds=companion.ask_timeout_s)
+        closed = decision in ("ignore", "never")
         d: dict[str, Any] = {
             "id": new_id(), "source": source, "app": app, "title": title, "url": url,
             "started_at": started_at, "decision": decision, "reason": reason,
-            "expires_at": _iso(now + timeout) if decision != "ignore" else _iso(now),
+            "expires_at": _iso(now + timeout) if not closed else _iso(now),
             "created_at": _iso(now), "last_seen_at": _iso(now),
-            "status": "ignored" if decision == "ignore" else "pending",
-            "meeting_id": None, "mode": None, "on_calendar": on_cal, "key": key,
+            "status": "ignored" if closed else "pending",
+            "meeting_id": None, "mode": None, "on_calendar": on_cal, "has_guests": bool(guests), "key": key,
+            "_guests": guests,
         }
         self._save(d)
         self._publish("meeting_detected", d)
-        if decision in ("join", "quiet") and companion.join_mode == "participant_bot" and self._bot_platform(url):
+        if decision in ("join", "quiet") and resolve_join_mode(companion.join_mode, url) == "participant_bot" \
+                and self._bot_platform(url):
             # nothing else can join for the user here: start the visible participant right away
             try:
                 await self._join(d, "participant_bot")
@@ -175,10 +199,10 @@ class CompanionService:
             raise KeyError(detection_id)
         out: dict[str, Any] = {}
         if action == "join":
-            out = await self._join(d, mode or self.settings.join_mode)
+            out = await self._join(d, resolve_join_mode(mode or self.settings.join_mode, d.get("url")))
         elif action == "always_app":
             self._set_app(d["app"], "auto")
-            out = await self._join(d, mode or self.settings.join_mode)
+            out = await self._join(d, resolve_join_mode(mode or self.settings.join_mode, d.get("url")))
         elif action == "never_app":
             self._set_app(d["app"], "never")
             self._close(d, "declined", f"Never joining {APP_LABELS.get(d['app'], 'this app')}")
@@ -226,13 +250,13 @@ class CompanionService:
                     raise CompanionError("Lumi can join as a participant only in Google Meet and Microsoft Teams; "
                                          "use listen_local for this meeting.")
                 meeting = await self.mgr.start(url=d["url"], title=d.get("title") or "", mode="bot",
-                                               response_policy="silent" if quiet else None)
+                                               response_policy="silent" if quiet else None, guests=d.get("_guests"))
             else:
                 meeting = await self.mgr.start(
                     url=d.get("url") or "", platform=d["app"], title=d.get("title") or "", mode="local",
                     response_policy="silent" if quiet else ("suggest" if rt.assistant.response_policy == "auto"
                                                             else rt.assistant.response_policy),
-                    voice_replies=False, chat_replies=False)
+                    voice_replies=False, chat_replies=False, guests=d.get("_guests"))
         except CapacityError as e:
             raise CompanionError(str(e)) from e
         except CompanionError:
@@ -254,7 +278,45 @@ class CompanionService:
     # ------------------------------------------------------------------ calendar
     async def on_calendar_event(self, ev) -> None:  # noqa: ANN001
         await self.report(source="calendar", app=ev.app, title=ev.title, url=ev.url or "",
-                          started_at=_iso(ev.start))
+                          started_at=_iso(ev.start), event=ev)
+
+    # ------------------------------------------------------------------ per-event choice
+    def _event_dict(self, ev: CalendarEvent) -> dict[str, Any]:
+        team_domains = self.s.runtime.current().guests.team_domains
+        return {**ev.to_dict(), "has_guests": bool(guest_emails(ev.attendees, team_domains)),
+                "lumi": self.settings.event_choices.get(ev.choice_key, "auto")}
+
+    def calendar_status(self) -> dict[str, Any]:
+        """Calendars that could be read and the meetings coming up, each with Lumi's per-event choice."""
+        if self.calendar is None:
+            return {"calendars": [], "events": 0, "upcoming": []}
+        self.prune_event_choices()
+        st = self.calendar.status()
+        st["upcoming"] = [self._event_dict(ev) for ev in self.calendar.scheduled(self.clock())]
+        return st
+
+    def prune_event_choices(self) -> None:
+        now = self.clock()
+        choices = self.settings.event_choices
+        keep = {k: v for k, v in choices.items() if (end := choice_key_end(k)) is None or end > now}
+        if keep != choices:
+            self.s.runtime.replace("companion", "event_choices", keep)
+
+    def set_event_choice(self, key: str, lumi: str) -> dict[str, Any]:
+        """``lumi``: auto (follow the join policy) | join | skip. Raises KeyError for an unknown event."""
+        ev = self.calendar.find(key) if self.calendar is not None else None
+        if ev is None:
+            raise KeyError(key)
+        if ev.end <= self.clock():
+            raise CompanionError("This meeting is already over")
+        self.prune_event_choices()
+        choices = dict(self.settings.event_choices)
+        if lumi == "auto":
+            choices.pop(key, None)
+        else:
+            choices[key] = lumi
+        self.s.runtime.replace("companion", "event_choices", choices)
+        return self._event_dict(ev)
 
     def health(self) -> dict[str, Any]:
         self._expire()
@@ -268,4 +330,4 @@ class CompanionService:
 
 
 def public(d: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in d.items() if k != "key"}
+    return {k: v for k, v in d.items() if k != "key" and not k.startswith("_")}

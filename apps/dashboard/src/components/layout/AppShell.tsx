@@ -3,6 +3,7 @@ import { Menu, Search } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { isDemo } from "../../lib/api";
+import { ApprovalBanner } from "../ApprovalBanner";
 import { Logo } from "../Logo";
 import { SetupBanner } from "../SetupBanner";
 import { Dot } from "../ui/badge";
@@ -41,6 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button type="button" onClick={() => setPalette(true)} className="ml-auto rounded-sm p-1.5 text-muted hover:bg-hover hover:text-fg" aria-label="Search"><Search className="size-5" /></button>
         </header>
         <main id="main" key={loc.pathname.split("/")[1]} className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+          <ApprovalBanner />
           <SetupBanner />
           {children}
         </main>

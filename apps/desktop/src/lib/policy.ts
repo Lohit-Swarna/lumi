@@ -37,20 +37,32 @@ export const APP_POLICY_OPTIONS: { value: AppPolicy; label: string }[] = [
   { value: "never", label: "Never join" },
 ];
 
+export const DEFAULT_JOIN_MODE: JoinMode = "auto";
+
 export const JOIN_MODES: { value: JoinMode; title: string; detail: string; note: string }[] = [
+  {
+    value: "auto",
+    title: "Automatic",
+    detail: "Join as a participant when it can, otherwise listen on this computer.",
+    note: "On Google Meet and Microsoft Teams I join as a visible participant and say hello in the chat. For other apps I listen right here.",
+  },
+  {
+    value: "participant_bot",
+    title: "Join as a participant",
+    detail: "I join Google Meet or Microsoft Teams as a visible AI participant and answer in the chat.",
+    note: "Needs the meeting link, the host may have to let me in, and it does not work for Zoom, Webex or Slack.",
+  },
   {
     value: "listen_local",
     title: "Listen on this computer",
     detail: "I listen to what you hear and to your microphone, right here. Nobody else sees me in the call.",
     note: "Works with every meeting app. Remember to tell the others that notes are being taken.",
   },
-  {
-    value: "participant_bot",
-    title: "Join as a participant",
-    detail: "I join Google Meet or Microsoft Teams as a visible AI participant, can answer in the chat and speak.",
-    note: "Needs the meeting link, the host may have to let me in, and it does not work for Zoom, Webex or Slack.",
-  },
 ];
+
+export function joinModeLabel(mode: JoinMode | string | null | undefined): string {
+  return JOIN_MODES.find((m) => m.value === mode)?.title ?? JOIN_MODES[0].title;
+}
 
 /** What a per-app choice resolves to, given the default policy. */
 export function effectivePolicy(s: Pick<CompanionSettings, "join_policy" | "apps">, app: AppKey): JoinPolicy {

@@ -71,13 +71,17 @@ impl Default for EdgePos {
     }
 }
 
-/// `settings.companion` of the backend (contract v2), cached.
+/// `settings.companion` of the backend (contract v2, `join_mode` from v3), cached.
+///
+/// Every field has a default, so settings files written by older versions (without `"auto"` as a
+/// join mode, or without the field at all) still load.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct CompanionSettings {
     /// ask | auto | calendar | quiet | never
     pub join_policy: String,
-    /// listen_local | participant_bot
+    /// auto (default: join as a visible participant when the meeting link allows it, otherwise
+    /// listen on this computer) | listen_local | participant_bot
     pub join_mode: String,
     /// per app: inherit | ask | auto | quiet | never
     pub apps: BTreeMap<String, String>,
@@ -89,13 +93,16 @@ pub struct CompanionSettings {
     pub launch_at_login: bool,
 }
 
+pub const DEFAULT_JOIN_MODE: &str = "auto";
+pub const JOIN_MODES: [&str; 3] = ["auto", "listen_local", "participant_bot"];
+
 pub const APP_KEYS: [&str; 6] = ["google_meet", "teams", "zoom", "webex", "slack", "other"];
 
 impl Default for CompanionSettings {
     fn default() -> Self {
         Self {
             join_policy: "ask".into(),
-            join_mode: "listen_local".into(),
+            join_mode: DEFAULT_JOIN_MODE.into(),
             apps: APP_KEYS.iter().map(|k| (k.to_string(), "inherit".to_string())).collect(),
             snooze_until: None,
             ask_timeout_s: 45,
@@ -114,12 +121,20 @@ impl CompanionSettings {
             .get("companion")
             .and_then(|c| serde_json::from_value::<CompanionSettings>(c.clone()).ok())
             .map(|mut c| {
+                c.normalize();
                 for k in APP_KEYS {
                     c.apps.entry(k.to_string()).or_insert_with(|| "inherit".into());
                 }
                 c
             })
             .unwrap_or_default()
+    }
+
+    /// Unknown or empty join modes (a newer or broken backend) fall back to the default.
+    pub fn normalize(&mut self) {
+        if !JOIN_MODES.contains(&self.join_mode.as_str()) {
+            self.join_mode = DEFAULT_JOIN_MODE.into();
+        }
     }
 
     /// Paused until this time (UTC), if a snooze is active.
@@ -301,7 +316,10 @@ fn check_http_url(label: &str, value: &str) -> Result<(), String> {
 pub fn load(path: &Path) -> Settings {
     match fs::read_to_string(path) {
         Ok(text) => match serde_json::from_str::<Settings>(&text) {
-            Ok(s) => s,
+            Ok(mut s) => {
+                s.companion.normalize();
+                s
+            }
             Err(e) => {
                 log::warn!("settings file {} is invalid ({e}); using defaults", path.display());
                 let _ = fs::rename(path, path.with_extension("json.bad"));
@@ -461,6 +479,52 @@ mod tests {
         assert!(c.show_companion);
         // an older backend without the section: defaults
         assert_eq!(CompanionSettings::from_backend(&serde_json::json!({})), CompanionSettings::default());
+    }
+
+    #[test]
+    fn join_mode_defaults_to_auto() {
+        assert_eq!(CompanionSettings::default().join_mode, "auto");
+        assert_eq!(Settings::default().companion.join_mode, "auto");
+        // a backend document without join_mode, or with an unknown one
+        let c = CompanionSettings::from_backend(&serde_json::json!({"companion": {"join_policy": "ask"}}));
+        assert_eq!(c.join_mode, "auto");
+        let c = CompanionSettings::from_backend(&serde_json::json!({"companion": {"join_mode": "hologram"}}));
+        assert_eq!(c.join_mode, "auto");
+        for m in JOIN_MODES {
+            let c = CompanionSettings::from_backend(&serde_json::json!({"companion": {"join_mode": m}}));
+            assert_eq!(c.join_mode, m);
+        }
+    }
+
+    #[test]
+    fn old_settings_files_without_auto_still_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        // written by v2: no "auto" anywhere, an explicit choice is kept
+        fs::write(
+            &path,
+            r#"{"onboarding_done": true, "companion": {"join_policy": "calendar", "join_mode": "listen_local", "apps": {"zoom": "never"},
+                "snooze_until": null, "ask_timeout_s": 30, "remind_consent": true, "calendar_ics_urls": [], "show_companion": true, "launch_at_login": true}}"#,
+        )
+        .unwrap();
+        let s = load(&path);
+        assert!(s.onboarding_done);
+        assert_eq!(s.companion.join_mode, "listen_local");
+        assert_eq!(s.companion.join_policy, "calendar");
+        assert_eq!(s.companion.ask_timeout_s, 30);
+        assert!(!dir.path().join("settings.json.bad").exists());
+        // a companion section from before join_mode existed: the new default
+        fs::write(&path, r#"{"companion": {"join_policy": "ask"}}"#).unwrap();
+        assert_eq!(load(&path).companion.join_mode, "auto");
+        // a garbled join mode does not throw the whole file away
+        fs::write(&path, r#"{"backend_port": 8100, "companion": {"join_mode": ""}}"#).unwrap();
+        let s = load(&path);
+        assert_eq!(s.backend_port, 8100);
+        assert_eq!(s.companion.join_mode, "auto");
+        // and it round-trips
+        let store = SettingsStore::open(path.clone());
+        store.update(|s| s.companion.join_mode = "participant_bot".into()).unwrap();
+        assert_eq!(load(&path).companion.join_mode, "participant_bot");
     }
 
     #[test]

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  APPROVAL_CHOICES,
+  DOC_LINES,
+  DOC_TITLE,
   JOIN_AT,
   PRESET_LIST,
   STAGES,
@@ -82,7 +85,7 @@ describe("demo script", () => {
     }
   });
 
-  it("orders the steps: ask, listen, wake, look up, answer, notes", () => {
+  it("orders the steps: ask, listen, doc, wake, look up, answer, notes", () => {
     const s = buildScript("train");
     const firstActive = (id: string) =>
       s.events.find((e) => e.type === "stage" && e.stage === id && e.status === "active")!.at;
@@ -170,5 +173,65 @@ describe("currentSpeaker and lumiMood", () => {
     const reply = s.events.find((e) => e.type === "segment" && e.segment.id === "a")!;
     expect(lumiMood(s, reply.at + 50)).toBe("speaking");
     expect(lumiMood(s, s.duration)).toBe("idle");
+  });
+});
+
+describe("v3: doc, web search approval and recap", () => {
+  it("drafts a doc from the call once someone asks, and says where it is", () => {
+    for (const p of PRESET_LIST) {
+      const s = buildScript(p.id);
+      const ask = s.events.find((e) => e.type === "segment" && e.segment.asksForDoc)!;
+      const start = s.events.find((e) => e.type === "doc_start")!;
+      expect(start.at).toBeGreaterThan(ask.at);
+      const started = stateAt(s, start.at);
+      expect(started.doc).toEqual({ title: DOC_TITLE, lines: [], status: "drafting" });
+      expect(started.focus).toBe("doc");
+      expect(started.segments.at(-1)?.text).toBe(`I started "${DOC_TITLE}". It's on this meeting's page in Lumi.`);
+      const end = stateAt(s, s.duration);
+      expect(end.doc?.status).toBe("ready");
+      expect(end.doc?.lines.slice(0, DOC_LINES.length)).toEqual(DOC_LINES);
+      expect(end.stages.doc.status).toBe("done");
+    }
+    expect(stateAt(buildScript("timezone"), Infinity).doc?.lines.at(-1)).toMatch(/Tokyo kickoff/);
+  });
+
+  it("asks before it searches the web, and only searches after the OK", () => {
+    for (const id of ["timezone", "train"]) {
+      const s = buildScript(id);
+      const ask = s.events.find((e) => e.type === "approval")!;
+      const ok = s.events.find((e) => e.type === "approval_answer")!;
+      const query = s.events.find((e) => e.type === "query")!;
+      expect(ask.at).toBeLessThan(ok.at);
+      expect(ok.at).toBeLessThan(query.at);
+      const waiting = stateAt(s, ok.at - 1);
+      expect(waiting.approval).toMatchObject({ asker: "Lena", decision: null });
+      expect(waiting.approval?.question).toMatch(/^[A-Z]/);
+      expect(waiting.approval?.question).not.toMatch(/^Hey Lumi/);
+      expect(waiting.query).toBeNull();
+      expect(waiting.stages.research.detail).toBe("asking you first");
+      expect(lumiMood(s, ok.at - 1)).toBe("asking");
+      expect(stateAt(s, ok.at).approval?.decision).toBe("meeting");
+    }
+    expect(APPROVAL_CHOICES.map((c) => c.label)).toEqual(["Allow once", "This meeting", "Always", "Don't"]);
+  });
+
+  it("never asks when no search is needed", () => {
+    for (const id of ["recap", "translate"]) {
+      const s = buildScript(id);
+      expect(s.events.some((e) => e.type === "approval")).toBe(false);
+      expect(stateAt(s, s.duration).approval).toBeNull();
+    }
+  });
+
+  it("shares a recap in the chat before the call ends", () => {
+    for (const p of PRESET_LIST) {
+      const s = buildScript(p.id);
+      const recap = s.events.find((e) => e.type === "recap")!;
+      const ended = s.events.find((e) => e.type === "stage" && e.stage === "listen" && e.status === "done")!;
+      expect(recap.at).toBeLessThan(ended.at);
+      const end = stateAt(s, s.duration);
+      expect(end.recapShared).toBe(true);
+      expect(end.segments.find((x) => x.id === "r")?.speaker).toBe("Lumi");
+    }
   });
 });

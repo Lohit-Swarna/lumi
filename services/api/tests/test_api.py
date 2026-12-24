@@ -54,7 +54,8 @@ def test_detect_platform(client):
 def test_full_meeting_lifecycle_voice_and_chat(client, services):
     services.stt.push("Good morning everyone, let's start.")
     services.stt.push("Hey Lumi, what is the capital of France?")
-    r = client.post("/api/meetings", json={"url": MEET, "bot_name": "Lumi", "translate_to": "es"})
+    r = client.post("/api/meetings", json={"url": MEET, "bot_name": "Lumi", "translate_to": "es",
+                                                "voice_replies": True})  # spoken answers are opt-in
     assert r.status_code == 201
     mid = r.json()["id"]
     assert poll(lambda: client.get(f"/api/meetings/{mid}").json()["meeting"]["status"] == "in_meeting")
@@ -78,7 +79,7 @@ def test_full_meeting_lifecycle_voice_and_chat(client, services):
     portal.call(bot.chat_from, "Priya", "/search SearXNG json api")
     assert poll(lambda: len(client.get(f"/api/meetings/{mid}").json()["interactions"]) == 2)
     portal.call(bot.chat_from, "Priya", "/summary")
-    assert poll(lambda: any(c.startswith("Summary so far") for c in bot.chat))
+    assert poll(lambda: any(c.startswith("Recap so far") for c in bot.chat))
 
     # dashboard question, private (not broadcast into the meeting)
     n_chat = len(bot.chat)

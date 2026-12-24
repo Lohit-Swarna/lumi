@@ -36,6 +36,8 @@ SEARCH_HINT = re.compile(
     r"founded|when (did|was|is)|where is|how (much|many))\b", re.I)
 SUMMARY_HINT = re.compile(r"\b(summari[sz]e|recap|sum up|summary)\b", re.I)
 SUMMARY_SCOPE = re.compile(r"\b(meeting|call|discussion|so far|we|this)\b", re.I)
+RECAP_HINT = re.compile(r"\b(recap|sum (?:it |things |everything )?up|summari[sz]e|summary)\b", re.I)
+RECAP_ONLY = re.compile(r"^\W*(?:a\s+)?(recap|summary|summari[sz]e)\W*$", re.I)
 TRANSLATE_HINT = re.compile(r"\btranslate\b.*?\b(?:to|into)\s+([A-Za-z]+)", re.I)
 MEETING_HINT = re.compile(
     r"\b(we|our|us|meeting|call|discuss(ed|ion)?|said|says|mention(ed)?|agreed?|decided?|decision|earlier|before|"
@@ -90,7 +92,7 @@ class IntentAgent:
         addr = self.detector.detect(text)
         if addr.addressed:
             request = addr.request.strip(" ,.?!")
-            if len(request.split()) >= 2:
+            if len(request.split()) >= 2 or RECAP_ONLY.match(request):
                 self._record("addressed", f"{addr.reason}: {request[:120]}")
                 return Intent("answer", addr.request, addr.reason)
             self.awaiting_question_until = now + self.followup_window_s
@@ -124,6 +126,17 @@ class IntentAgent:
                 return True
         self._recent.append((now, norm))
         return False
+
+    @staticmethod
+    def request_kind(question: str) -> str | None:
+        """recap | doc | whiteboard for requests handled without the answer pipeline, else None."""
+        from .artifacts import artifact_kind
+        q = question.strip()
+        if RECAP_ONLY.match(q) or (RECAP_HINT.search(q) and (SUMMARY_SCOPE.search(q) or re.search(
+                r"\b(share|give|post|send|do|quick)\b", q, re.I) or len(q.split()) <= 3)):
+            if not re.search(r"\b(doc|document|whiteboard|board|translate)\b", q, re.I):
+                return "recap"
+        return artifact_kind(q)
 
     @staticmethod
     def question_type(question: str) -> str:
@@ -271,11 +284,13 @@ class AnswerAgent:
         self.agent = agent
 
     async def draft(self, question: str, *, asker: str, language: str, context: str, results: list[SearchResult],
-                    search_error: str | None = None) -> Drafted:
+                    search_error: str | None = None, no_web: bool = False) -> Drafted:
         a = self.agent
         block = sources_block(results) if results else (
             "(Web search was unavailable; answer from general knowledge and say it may be out of date.)\n\n"
-            if search_error else "")
+            if search_error else
+            "(You did not search the web for this question; answer from the meeting and general knowledge, "
+            "and say that you didn't search.)\n\n" if no_web else "")
         messages = [
             {"role": "system", "content": P.ANSWER_SYSTEM.format(name=a.name, language=P.language_name(language),
                                                                    today=date.today().isoformat())},
@@ -331,6 +346,26 @@ class SummaryAgent:
         a.memory.notes = out.strip()
         a.memory.lines_since_notes = 0
         return a.memory.notes
+
+    async def action_items(self, known: list[str]) -> list[dict[str, Any]]:
+        a = self.agent
+        transcript = a.memory.recent(a.context_chars // 2)
+        if not transcript.strip():
+            return []
+        known_block = "\n".join(f"- {k}" for k in known[:60]) or "(none)"
+        async with a.activity.step(self.name, "action_items") as step:
+            raw = await a.llm.chat([
+                {"role": "system", "content": P.ACTION_ITEMS_SYSTEM},
+                {"role": "user", "content": P.ACTION_ITEMS_USER.format(known=known_block, transcript=transcript)},
+            ], json_mode=True, temperature=0.1, max_tokens=500)
+            try:
+                data = parse_json(raw)
+            except LLMError:
+                data = []
+            items = data.get("items", []) if isinstance(data, dict) else data
+            items = [i for i in (items if isinstance(items, list) else []) if isinstance(i, (dict, str))]
+            step.detail = f"{len(items)} action item(s) found"
+        return items
 
     async def minutes(self, transcript: str, language: str = "") -> dict[str, Any]:
         from .agent import _normalize_summary

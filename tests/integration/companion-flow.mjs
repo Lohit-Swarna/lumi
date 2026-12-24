@@ -47,6 +47,10 @@ if (d2.decision !== "ignore") fail("teams never gave " + d2.decision);
 await setPolicy({ join_policy: "quiet", apps: { teams: "inherit" } });
 const d3 = await api("POST", "/api/companion/detections", { source: "extension", app: "google_meet", url: "https://meet.google.com/abc-defg-hij", title: "Design review" });
 if (d3.decision !== "quiet") fail("quiet gave " + d3.decision);
+// v3: join_mode "auto" (default) joins a Google Meet / Teams link as the visible participant by itself
+const s0mode = s0.companion.join_mode;
+if (s0mode === "auto" && (d3.status !== "joined" || d3.mode !== "participant_bot")) fail("auto join mode with a Meet link gave " + JSON.stringify(d3));
+if (d3.meeting_id) await fetch(`${BASE}/api/meetings/${d3.meeting_id}/stop`, { method: "POST" }); // no real call to stay in
 await setPolicy({ join_policy: "auto" });
 const d4 = await api("POST", "/api/companion/detections", { source: "desktop", app: "webex", title: "Vendor call" });
 if (d4.decision !== "join") fail("auto gave " + d4.decision);

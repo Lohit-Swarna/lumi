@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import difflib
+import hashlib
 import logging
 import re
 import time
@@ -95,14 +96,31 @@ class CalendarEvent:
     url: str | None = None
     app: str = "other"
     meta: dict[str, Any] = field(default_factory=dict)
+    attendees: list[str] = field(default_factory=list)  # lower-case emails (ATTENDEE mailto:)
 
     @property
     def key(self) -> str:
+        """The meeting link's identity (shared by every occurrence of a series)."""
         return meeting_key(self.url) if self.url else ""
 
+    @property
+    def choice_key(self) -> str:
+        """This occurrence's identity for the per-event choice (``companion.event_choices``). It starts
+        with the end time, so a choice can be pruned once the event is over."""
+        digest = hashlib.sha1(f"{self.uid}|{self.start.isoformat()}".encode()).hexdigest()[:12]
+        return f"e{int(self.end.timestamp())}-{digest}"
+
     def to_dict(self) -> dict[str, Any]:
+        # the link without its query: Zoom and Webex put the meeting password there
+        url = self.url.split("?", 1)[0].split("#", 1)[0] if self.url else self.url
         return {"uid": self.uid, "title": self.title, "start": self.start.isoformat(), "end": self.end.isoformat(),
-                "url": self.url, "app": self.app}
+                "url": url, "app": self.app, "key": self.choice_key, "attendees": list(self.attendees)}
+
+
+def choice_key_end(key: str) -> datetime | None:
+    """The end time encoded in a choice key, or None for a key in another format."""
+    m = re.match(r"^e(\d{9,11})-", key or "")
+    return datetime.fromtimestamp(int(m.group(1)), timezone.utc) if m else None
 
 
 def _as_utc(value: Any) -> datetime | None:
@@ -120,6 +138,21 @@ def _text(component, name: str) -> str:  # noqa: ANN001
     if isinstance(v, list):
         return " ".join(str(x) for x in v)
     return str(v)
+
+
+def _attendees(component) -> list[str]:  # noqa: ANN001
+    raw = component.get("ATTENDEE")
+    if raw is None:
+        return []
+    out: list[str] = []
+    for a in raw if isinstance(raw, list) else [raw]:
+        v = str(a).strip()
+        if v.lower().startswith("mailto:"):
+            v = v[7:]
+        v = v.strip().lower()
+        if "@" in v and len(v) <= 254 and v not in out:
+            out.append(v)
+    return out[:200]
 
 
 def _exdates(component) -> set[datetime]:  # noqa: ANN001
@@ -166,7 +199,7 @@ def parse_ics(data: bytes | str, *, now: datetime | None = None, past: timedelta
                                  _text(comp, "X-MICROSOFT-SKYPETEAMSMEETINGURL"), _text(comp, "DESCRIPTION"),
                                  _text(comp, "CONFERENCE"))
         out.append(CalendarEvent(uid=uid, title=_text(comp, "SUMMARY").strip()[:200], start=start, end=end, url=link,
-                                 app=app_for_url(link) if link else "other"))
+                                 app=app_for_url(link) if link else "other", attendees=_attendees(comp)))
 
     for comp in masters:
         try:
@@ -289,6 +322,14 @@ class CalendarWatcher:
         lead = timedelta(seconds=self.lead_s)
         return [ev for ev in self.events if ev.url and ev.start - lead <= now < ev.end]
 
+    def scheduled(self, now: datetime | None = None, limit: int = 50) -> list[CalendarEvent]:
+        """Events with a meeting link that have not ended yet (the calendar window: about two days)."""
+        now = now or self.clock()
+        return [ev for ev in self.events if ev.url and ev.end > now][:limit]
+
+    def find(self, choice_key: str) -> CalendarEvent | None:
+        return next((ev for ev in self.events if ev.choice_key == choice_key), None)
+
     def match(self, *, app: str = "", url: str | None = None, title: str | None = None,
               now: datetime | None = None) -> CalendarEvent | None:
         """The calendar event a reported meeting belongs to (same link; else a similar title around now)."""
@@ -321,7 +362,7 @@ class CalendarWatcher:
             feeds.append({"index": f.get("index", 0), "host": urlparse(url).hostname or "", "ok": "error" not in f
                           and "parse_error" not in f, "fetched_at": f.get("fetched_at"),
                           **({"error": f.get("error") or f.get("parse_error")} if ("error" in f or "parse_error" in f) else {})})
-        return {"calendars": feeds, "events": len(self.events), "upcoming": [ev.to_dict() for ev in self.upcoming()]}
+        return {"calendars": feeds, "events": len(self.events), "upcoming": [ev.to_dict() for ev in self.scheduled()]}
 
     # ------------------------------------------------------------------ loop
     async def run(self, on_event: Callable[[CalendarEvent], Awaitable[Any]]) -> None:
@@ -361,4 +402,5 @@ def _describe(e: Exception) -> str:
     return str(e)[:200] or type(e).__name__
 
 
-__all__ = ["CalendarEvent", "CalendarWatcher", "app_for_url", "find_meeting_link", "meeting_key", "parse_ics"]
+__all__ = ["CalendarEvent", "CalendarWatcher", "app_for_url", "choice_key_end", "find_meeting_link", "meeting_key",
+           "parse_ics"]

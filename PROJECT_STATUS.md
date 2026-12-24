@@ -1,6 +1,48 @@
 # Lumi (formerly MeetMind AI): project status
 
-_Last updated: 2026-12-23 (v2: one-download desktop companion)._
+_Last updated: 2026-12-24 (v3: works like Claude Meetings)._
+
+## v3 summary: parity with Claude Meetings
+Built from Anthropic's "Introducing Claude Meetings" announcement (https://claude.com/blog/claude-meetings);
+the launch video itself could not be loaded from the build environment. Full mapping and API contract:
+`docs/architecture/interfaces.md`, section "v3".
+
+- Joins as a visible participant by default (`join_mode: auto`: participant on Meet/Teams links, listening on
+  this computer otherwise) and posts a notice in chat: an AI assistant, keeps a transcript and notes, no audio.
+- Answers in writing by default; spoken answers are opt-in.
+- Builds docs and whiteboards live from the conversation ("Lumi, draft a plan…", "/doc", "/board"); people
+  edit them on the meeting page (version-checked saves, "Ask Lumi to revise").
+- Live notes and action items; people's edits are never overwritten.
+- "Lumi, share a recap" / `/recap` / dashboard button posts notes and open action items before the call ends.
+- A page per meeting (`/meetings/:id`): notes, action items, docs, whiteboard, transcript, answers; whole-page export.
+- "Ask your meetings" (`/ask`): answers about past meetings with citations to the meeting and moment.
+- Asks the owner before searching the web (once / this meeting / always / don't), from the desktop orb, the
+  dashboard or the extension side panel.
+- Outside guests: by default Lumi still posts its notice and takes notes but doesn't reply in the call;
+  "stay out" skips such calls and leaves if a guest joins.
+- Per-meeting choice on upcoming calendar events: ask me / join automatically / skip.
+
+Not built: screen descriptions (Claude Meetings describes shared screens), organisation admin controls (Lumi
+is a personal app), sending transcripts to other note-taking tools (also "coming soon" for Claude). Teammates
+can edit docs only when the engine is self-hosted with the dashboard reachable to them; the desktop app keeps
+everything on the owner's computer.
+
+### v3 test results (2026-12-24)
+| Suite | Result |
+|---|---|
+| Engine (`services/api`), incl. 31 new v3 tests and a "no audio stored" check | **286 passed, 5 skipped** |
+| Dashboard / website / extension unit / extension e2e | **103 / 37 / 71 / 29 steps** |
+| Desktop UI (vitest) / Rust | **39 / 93 passed** |
+| Builds: dashboard, website (relative base), extension zip, desktop UI | **OK** |
+| Against the real engine: `meetings-parity.mjs` (notes lock, action items kept, recap, doc + whiteboard with version conflict, web-search approval, guests notes-only, ask-your-meetings citations, calendar choice), `companion-flow.mjs`, `extension-protocol.mjs`, `dashboard-pages.mjs` (17 pages incl. every meeting-page tab and /ask) | **all PASS** |
+
+### v3 not verified
+- Same environment limits as v2 below (real Meet/Teams calls, real models, macOS/Windows installers).
+- Doc/whiteboard and action-item quality with a real local model (tested with the stand-in model).
+- Cross-meeting search on PostgreSQL + pgvector (written and unit-shaped; no database here).
+- The desktop Settings > Meetings page was not checked visually (unit-tested and built).
+
+---
 
 ## v2 summary
 Lumi is now a desktop app that installs like any other: one download, no Docker, Python or scripts. The app

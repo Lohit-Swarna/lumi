@@ -3,21 +3,23 @@
  * network: a script is a list of timed events, and the visible state at time t is a pure fold of every
  * event at or before t (see `stateAt`). That keeps play, pause, seek and restart trivial and testable.
  *
- * The call: Lumi notices the meeting and asks to join, joins after a yes, introduces itself as an AI,
- * listens, answers a "Hey Lumi" question (looking it up on the web when needed), and writes the notes.
+ * The call: Lumi notices the meeting and asks to join, joins after a yes, says hello in the chat as an AI,
+ * listens, drafts a doc that someone asks for while people talk, answers a "Hey Lumi" question in the chat
+ * (asking before it searches the web), shares a recap before the call ends and writes the notes.
  */
 
-export type StageId = "ask" | "listen" | "wake" | "research" | "answer" | "notes";
+export type StageId = "ask" | "listen" | "doc" | "wake" | "research" | "answer" | "notes";
 export type StageStatus = "idle" | "active" | "done" | "skipped";
 export type Lang = "off" | "es" | "hi";
 
 export const STAGES: { id: StageId; label: string; hint: string }[] = [
   { id: "ask", label: "Asks to join", hint: "waits for your yes" },
   { id: "listen", label: "Listens", hint: "live transcript" },
+  { id: "doc", label: "Drafts a doc", hint: "live, as you talk" },
   { id: "wake", label: "Hears its name", hint: "\u201cHey Lumi\u201d" },
   { id: "research", label: "Looks it up", hint: "only when needed" },
   { id: "answer", label: "Answers", hint: "with sources" },
-  { id: "notes", label: "Writes notes", hint: "when the call ends" },
+  { id: "notes", label: "Recap and notes", hint: "before the call ends" },
 ];
 
 export interface Speaker {
@@ -48,6 +50,30 @@ export interface Segment {
   addressed?: boolean;
   /** true for Lumi's own introduction */
   intro?: boolean;
+  /** true for the line that asked Lumi for a doc */
+  asksForDoc?: boolean;
+}
+
+/** The answers Lumi offers before it searches the web (contract: once | meeting | always | deny). */
+export const APPROVAL_CHOICES = [
+  { decision: "once", label: "Allow once" },
+  { decision: "meeting", label: "This meeting" },
+  { decision: "always", label: "Always" },
+  { decision: "deny", label: "Don't" },
+] as const;
+export type ApprovalDecision = (typeof APPROVAL_CHOICES)[number]["decision"];
+
+export interface Approval {
+  asker: string;
+  question: string;
+  query: string;
+  decision: ApprovalDecision | null;
+}
+
+export interface Doc {
+  title: string;
+  lines: string[];
+  status: "drafting" | "ready";
 }
 
 export interface Source {
@@ -84,6 +110,12 @@ export type DemoEvent =
   | { at: number; type: "answer"; text: string; sources: Source[]; durationMs: number }
   | { at: number; type: "posted" }
   | { at: number; type: "summary"; summary: Summary }
+  | { at: number; type: "approval"; asker: string; question: string; query: string }
+  | { at: number; type: "approval_answer"; decision: ApprovalDecision }
+  | { at: number; type: "doc_start"; title: string }
+  | { at: number; type: "doc_line"; line: string }
+  | { at: number; type: "doc_ready" }
+  | { at: number; type: "recap" }
   | { at: number; type: "end" };
 
 export interface Preset {
@@ -113,8 +145,14 @@ export interface DemoState {
   posted: boolean;
   summary: Summary | null;
   finished: boolean;
+  /** the web search Lumi asked about, and the answer it got */
+  approval: Approval | null;
+  /** the doc Lumi drafts while people talk */
+  doc: Doc | null;
+  /** a recap was posted in the chat before the call ended */
+  recapShared: boolean;
   /** which tab the demo suggests showing at this moment */
-  focus: "research" | "answer" | "summary";
+  focus: "research" | "answer" | "doc" | "summary";
 }
 
 /* ------------------------------------------------------------------------------------------------ */
@@ -126,12 +164,56 @@ const lumiIntro: Segment = {
   speaker: "Lumi",
   offset: 1,
   intro: true,
-  text: "Hi everyone, I'm Lumi, an AI assistant. I'll take notes for Priya today.",
+  text: "Hi everyone, I'm Lumi, an AI assistant. I'll take notes for Priya today and keep the transcript, never the audio.",
   translations: {
-    es: "Hola a todos, soy Lumi, un asistente de IA. Hoy tomaré notas para Priya.",
-    hi: "सभी को नमस्ते, मैं Lumi हूँ, एक AI असिस्टेंट। आज Priya के लिए नोट्स मेरे ज़िम्मे हैं।",
+    es: "Hola a todos, soy Lumi, un asistente de IA. Hoy tomaré notas para Priya y guardaré la transcripción, nunca el audio.",
+    hi: "सभी को नमस्ते, मैं Lumi हूँ, एक AI असिस्टेंट। आज Priya के लिए नोट्स मेरे ज़िम्मे हैं। ट्रांसक्रिप्ट रखा जाएगा, ऑडियो कभी नहीं।",
   },
 };
+
+export const DOC_TITLE = "Launch plan";
+
+const docRequest: Segment = {
+  id: "d",
+  speaker: "Priya",
+  offset: 13,
+  text: "Lumi, start a launch plan doc while we talk.",
+  asksForDoc: true,
+  translations: {
+    es: "Lumi, empieza un documento con el plan de lanzamiento mientras hablamos.",
+    hi: "Lumi, हम बात करते हुए लॉन्च प्लान का एक डॉक शुरू कर दो।",
+  },
+};
+
+const docStarted: Segment = {
+  id: "ds",
+  speaker: "Lumi",
+  offset: 14,
+  text: `I started "${DOC_TITLE}". It's on this meeting's page in Lumi.`,
+  translations: {
+    es: `Empecé "${DOC_TITLE}". Está en la página de esta reunión en Lumi.`,
+    hi: `मैंने "${DOC_TITLE}" शुरू कर दिया है। यह Lumi में इस मीटिंग के पेज पर है।`,
+  },
+};
+
+const recapSegment: Segment = {
+  id: "r",
+  speaker: "Lumi",
+  offset: 40,
+  text: "Before we wrap up, here's a recap: the decisions and action items are in the chat and on this meeting's page.",
+  translations: {
+    es: "Antes de terminar, aquí va un resumen: las decisiones y las tareas están en el chat y en la página de esta reunión.",
+    hi: "ख़त्म करने से पहले एक सार: फ़ैसले और काम चैट में और इस मीटिंग के पेज पर हैं।",
+  },
+};
+
+/** What the doc says as the call goes on (the last line depends on the question asked). */
+export const DOC_LINES = [
+  "Pricing page goes live next Tuesday.",
+  "Sam drafts the customer email by Thursday.",
+  "Open: a time for the Tokyo kickoff.",
+  "Open: getting everyone to the Paris workshop.",
+];
 
 const intro: Segment[] = [
   {
@@ -179,6 +261,8 @@ interface PresetContent {
   spokenTranslations: Segment["translations"];
   closer: { speaker: keyof typeof SPEAKERS; text: string; translations: Segment["translations"] };
   summary: Summary;
+  /** what the doc gains from the answer, if anything */
+  docLine?: string;
 }
 
 const baseDecisions = ["Launch the new pricing page next Tuesday."];
@@ -245,6 +329,7 @@ export const PRESETS: PresetContent[] = [
       actionItems: [...baseActions, { owner: "Sam", task: "Send the kickoff invite", due: "Today" }],
       openQuestions: ["Will the kickoff fall after the clocks change at the end of March?"],
     },
+    docLine: "Tokyo kickoff: 9 am Berlin, 5 pm Tokyo.",
   },
   {
     preset: { id: "train", label: "Travel time", question: "Hey Lumi, how long is the train from London to Paris?" },
@@ -309,6 +394,7 @@ export const PRESETS: PresetContent[] = [
       actionItems: [...baseActions, { owner: "Priya", task: "Book train seats for the workshop", due: "Friday" }],
       openQuestions: ["What time should the Tokyo kickoff be?"],
     },
+    docLine: "Paris workshop: everyone takes the train; Priya books the seats.",
   },
   {
     preset: { id: "recap", label: "Recap so far", question: "Hey Lumi, can you sum up what we've decided so far?" },
@@ -373,6 +459,7 @@ export const PRESETS: PresetContent[] = [
       actionItems: [...baseActions, { owner: "Sam", task: "Share the Spanish update with the Madrid team", due: "Today" }],
       openQuestions: [],
     },
+    docLine: "Spanish update goes to the Madrid team.",
   },
 ];
 
@@ -400,11 +487,25 @@ export function buildScript(presetId: string): DemoScript {
   ev.push({ at: JOIN_AT + 200, type: "stage", stage: "listen", status: "active", detail: "transcribing live" });
   let t = JOIN_AT + 500;
 
-  // It introduces itself, then the meeting goes on.
+  // It says hello in the chat, then the meeting goes on.
   ev.push({ at: t, type: "segment", segment: lumiIntro });
   t += 1900;
-  intro.forEach((segment, i) => ev.push({ at: t + i * 1700, type: "segment", segment }));
-  t += intro.length * 1700;
+  ev.push({ at: t, type: "segment", segment: intro[0]! });
+  t += 1700;
+  ev.push({ at: t, type: "segment", segment: intro[1]! });
+  t += 1700;
+  // Priya asks for a doc; Lumi starts it from what was said and tells the chat where it is.
+  ev.push({ at: t, type: "segment", segment: docRequest });
+  ev.push({ at: t + 150, type: "stage", stage: "doc", status: "active", detail: "drafting from the call" });
+  ev.push({ at: t + 900, type: "segment", segment: docStarted });
+  ev.push({ at: t + 900, type: "doc_start", title: DOC_TITLE });
+  ev.push({ at: t + 1300, type: "doc_line", line: DOC_LINES[0]! });
+  ev.push({ at: t + 1700, type: "doc_line", line: DOC_LINES[1]! });
+  t += 2200;
+  ev.push({ at: t, type: "segment", segment: intro[2]! });
+  ev.push({ at: t + 900, type: "doc_line", line: DOC_LINES[2]! });
+  ev.push({ at: t + 1300, type: "doc_line", line: DOC_LINES[3]! });
+  t += 1700;
 
   // The question.
   ev.push({
@@ -424,12 +525,22 @@ export function buildScript(presetId: string): DemoScript {
   ev.push({ at: t, type: "stage", stage: "wake", status: "done", detail: content.intent });
 
   if (content.search) {
-    ev.push({ at: t + 100, type: "stage", stage: "research", status: "active", detail: "searching the web" });
-    ev.push({ at: t + 300, type: "query", query: content.search.query });
-    ev.push({ at: t + 1100, type: "results", results: content.search.results });
+    // The first web search of a meeting waits for the owner's OK; "This meeting" covers the rest of the call.
+    ev.push({ at: t + 100, type: "stage", stage: "research", status: "active", detail: "asking you first" });
+    ev.push({
+      at: t + 100,
+      type: "approval",
+      asker: content.asker,
+      question: content.preset.question.replace(/^Hey Lumi,\s*(.)/, (_, c: string) => c.toUpperCase()),
+      query: content.search.query,
+    });
+    ev.push({ at: t + 1500, type: "approval_answer", decision: "meeting" });
+    ev.push({ at: t + 1500, type: "stage", stage: "research", status: "active", detail: "searching the web" });
+    ev.push({ at: t + 1700, type: "query", query: content.search.query });
+    ev.push({ at: t + 2500, type: "results", results: content.search.results });
     const read = content.search.results.filter((r) => r.read).length;
-    ev.push({ at: t + 2300, type: "stage", stage: "research", status: "done", detail: `read ${read} pages` });
-    t += 2400;
+    ev.push({ at: t + 3700, type: "stage", stage: "research", status: "done", detail: `read ${read} pages` });
+    t += 3800;
   } else {
     ev.push({ at: t + 100, type: "stage", stage: "research", status: "skipped", detail: "not needed" });
     t += 400;
@@ -448,7 +559,7 @@ export function buildScript(presetId: string): DemoScript {
     detail: cited ? `${cited} sources` : "from the meeting",
   });
 
-  // Spoken reply and chat post.
+  // Short reply in the chat.
   ev.push({
     at: t + 300,
     type: "segment",
@@ -462,11 +573,19 @@ export function buildScript(presetId: string): DemoScript {
     type: "segment",
     segment: { id: "c", speaker: content.closer.speaker, offset: 37, text: content.closer.text, translations: content.closer.translations },
   });
+  if (content.docLine) ev.push({ at: t + 1500, type: "doc_line", line: content.docLine });
   t += 2400;
+  // A recap in the chat while everyone is still there.
+  ev.push({ at: t, type: "stage", stage: "notes", status: "active", detail: "sharing a recap" });
+  ev.push({ at: t + 300, type: "segment", segment: recapSegment });
+  ev.push({ at: t + 300, type: "recap" });
+  t += 2200;
+  ev.push({ at: t, type: "doc_ready" });
+  ev.push({ at: t, type: "stage", stage: "doc", status: "done", detail: `\u201c${DOC_TITLE}\u201d is ready` });
   ev.push({ at: t, type: "stage", stage: "listen", status: "done", detail: "meeting ended" });
   ev.push({ at: t + 100, type: "stage", stage: "notes", status: "active", detail: "summarising" });
   ev.push({ at: t + 900, type: "summary", summary: content.summary });
-  ev.push({ at: t + 900, type: "stage", stage: "notes", status: "done", detail: "summary and action items" });
+  ev.push({ at: t + 900, type: "stage", stage: "notes", status: "done", detail: "recap and summary" });
   ev.push({ at: t + 1100, type: "end" });
 
   ev.sort((a, b) => a.at - b.at);
@@ -489,6 +608,9 @@ export function initialState(): DemoState {
     posted: false,
     summary: null,
     finished: false,
+    approval: null,
+    doc: null,
+    recapShared: false,
     focus: "research",
   };
 }
@@ -522,6 +644,18 @@ export function reduce(state: DemoState, event: DemoEvent): DemoState {
       return { ...state, summary: event.summary, focus: "summary" };
     case "end":
       return { ...state, finished: true };
+    case "approval":
+      return { ...state, approval: { asker: event.asker, question: event.question, query: event.query, decision: null }, focus: "research" };
+    case "approval_answer":
+      return state.approval ? { ...state, approval: { ...state.approval, decision: event.decision } } : state;
+    case "doc_start":
+      return { ...state, doc: { title: event.title, lines: [], status: "drafting" }, focus: "doc" };
+    case "doc_line":
+      return state.doc ? { ...state, doc: { ...state.doc, lines: [...state.doc.lines, event.line] } } : state;
+    case "doc_ready":
+      return state.doc ? { ...state, doc: { ...state.doc, status: "ready" } } : state;
+    case "recap":
+      return { ...state, recapShared: true };
   }
 }
 
@@ -597,6 +731,7 @@ export function lumiMood(script: DemoScript, t: number): "idle" | "asking" | "li
   const st = stateAt(script, t);
   if (st.presence === "away") return "idle";
   if (st.presence === "asking") return "asking";
+  if (st.approval && st.approval.decision === null) return "asking";
   if (currentSpeaker(script, t) === "Lumi") return "speaking";
   if (st.stages.wake.status === "active" || st.stages.research.status === "active" || st.stages.answer.status === "active") {
     return "thinking";

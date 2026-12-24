@@ -192,3 +192,157 @@ in the About/licenses screen.
 
 ## New WebSocket events
 `meeting_detected` (detection), `detection_updated` (detection), `setup_progress` (component), `setup_done` `{"ready"}`.
+
+# v3: work like Claude Meetings
+
+Source of the feature list: Anthropic's announcement "Introducing Claude Meetings"
+(https://claude.com/blog/claude-meetings) and its launch video. Lumi keeps its own rules
+(local models only, no audio saved, identifies as an AI, never bypasses admission).
+
+| Claude Meetings | Lumi v3 |
+|---|---|
+| Joins as a visible participant and posts a notice in chat | `companion.join_mode` default `auto`: visible participant when the link is Google Meet or Teams, listening on this computer otherwise. The notice says transcript and notes are kept and no audio is saved. |
+| Answers in writing by default | `assistant.voice_replies` default `false` (spoken answers are opt-in). |
+| Asks before using a tool the first time; a yes applies going forward | Tool approvals (below). Web search is Lumi's tool. |
+| Builds docs and whiteboards live from what was said | Artifacts: `doc` and `whiteboard` (below). |
+| Writes notes and action items | Live notes (existing) plus live action items, both editable. |
+| Shares a recap before the call ends | "Lumi, share a recap", `/recap`, or the dashboard button; posts notes so far plus action items. |
+| A page per meeting with notes, transcript, action items, plan, whiteboard | Dashboard meeting page `/meetings/:id`; export of the whole page. |
+| Ask later about past meetings | `POST /api/memory/ask` and the dashboard "Ask your meetings" page. |
+| Add to upcoming meetings from the calendar; auto-join | Per-event choice on calendar events (below). |
+| Outside guests: notice posted, no chat replies (or stay out) | `guests` settings (below). |
+| Saves transcript, summary and screen descriptions, not audio | Transcript and summary; no audio. Screen descriptions are not built. |
+
+## Meeting object additions
+
+`GET /api/meetings/{id}` and the `status` event's meeting dict gain:
+
+```jsonc
+{
+  "notes": "markdown",            // = running notes; editable
+  "notes_locked": false,          // true after a person edits notes: Lumi stops rewriting them
+  "action_items": [               // live + final; editable
+    {"id": "a1b2", "text": "Send the venue shortlist", "owner": "Priya", "due": "Friday",
+     "done": false, "source": "lumi" /* lumi | you */, "edited": false}
+  ],
+  "guests": ["Sam (Acme)"],       // participants Lumi counts as outside guests
+  "guest_mode": "notes_only",     // effective mode for this meeting, see Guests
+  "tool_grants": {"web_search": "meeting"} // once | meeting | always | deny, per tool
+}
+```
+
+Endpoints:
+
+- `PUT /api/meetings/{id}/notes` `{notes}` → meeting; sets `notes_locked=true`.
+- `POST /api/meetings/{id}/notes/unlock` → meeting; Lumi updates notes again.
+- `PUT /api/meetings/{id}/action-items` `{items: ActionItem[]}` → `{items}`. Items sent by a person keep
+  `source` as given; any changed Lumi item gets `edited: true`; Lumi never rewrites or removes edited
+  items or `source: "you"` items, and keeps `done`.
+- `POST /api/meetings/{id}/recap` `{post: bool}` → `{text, posted}`; `post: true` posts in the call
+  under the response policy and guest mode.
+
+WebSocket: `action_items` `{items}`; `notes` keeps `{notes}` and adds `{locked}`.
+
+## Artifacts (docs and whiteboards)
+
+```jsonc
+// Artifact
+{"id": "art_…", "meeting_id": "…", "kind": "doc" /* doc | whiteboard */, "title": "Offsite plan",
+ "status": "drafting" /* drafting | ready | failed */, "request": "draft a plan for the offsite",
+ "requested_by": "Priya", "created_at": "…", "updated_at": "…", "version": 3, "error": "",
+ "content": {"markdown": "# Offsite plan\n…"}                       // doc
+ // whiteboard: {"notes": [{"id": "n1", "text": "Lisbon", "x": 40, "y": 60, "color": "yellow",
+ //                         "group": "Options"}], "groups": ["Options", "Decisions", "Open questions"]}
+}
+```
+
+- `GET /api/meetings/{id}/artifacts` → `{artifacts}` (newest first).
+- `POST /api/meetings/{id}/artifacts` `{kind, request, title?}` → 202 artifact with `status: drafting`;
+  Lumi drafts from the conversation so far, then `ready` (or `failed` with `error`).
+- `GET /api/artifacts/{aid}`; `PUT /api/artifacts/{aid}` `{title?, content?, version}` → artifact
+  (`version` must match, else 409 with the current artifact in `detail.current`); `DELETE` → 204.
+- `POST /api/artifacts/{aid}/revise` `{request}` → 202; Lumi updates it using the conversation and the
+  current content, keeping what people wrote unless asked to change it.
+- In the call: "Lumi, draft/write/start a doc/plan/agenda/brief …" → doc; "Lumi, put … on a whiteboard /
+  brainstorm board / sticky notes" → whiteboard; chat `/doc <request>` and `/board <request>`.
+  Lumi then posts one line in chat: `I started "<title>". It's on this meeting's page in Lumi.`
+- WebSocket: `artifact` `{artifact}` on create and every update (drafting, ready, edited).
+- Whiteboard coordinates are in a 1200 × 800 board space.
+
+## Tool approvals
+
+Runtime setting `tools`: `{"web_search": "ask" | "allow" | "never", "approval_timeout_s": 90}`; default
+`ask`. When an answer needs a web search and the tool is `ask` with no grant for this meeting:
+
+1. Lumi publishes `tool_approval` `{id, meeting_id, tool: "web_search", question, query, asker, channel,
+   expires_at}`; in `auto` policy with chat replies on it posts in chat:
+   `I'd need to search the web for that. Waiting for an OK.`
+2. The owner answers `POST /api/meetings/{id}/tool-approvals/{approval_id}` `{decision}` where decision is
+   `once` (this question), `meeting` (rest of this meeting), `always` (sets `tools.web_search=allow`),
+   or `deny` → `{approval}`. Event `tool_approval_resolved` `{id, decision}`.
+3. On `deny` or timeout Lumi answers without the web and says it didn't search.
+`GET /api/meetings/{id}/tool-approvals` lists pending ones. `never` means never search.
+
+## Guests
+
+Runtime setting `guests`: `{"mode": "notes_only" | "allow" | "stay_out", "team_domains": ["acme.com"],
+"team_names": ["Priya Shah"]}`; default `notes_only`. A participant is a guest when Lumi has a team
+list and the name does not match it, or when a calendar attendee's email domain is not a team domain.
+With no team list, nobody counts as a guest.
+
+- `notes_only`: Lumi still posts its notice, transcribes and takes notes, but posts no answers, recaps
+  or doc notices in the call; answers go to the owner's apps only.
+- `stay_out`: the companion does not offer to join a calendar meeting with outside attendees
+  (detection `decision: "never"`, reason "Outside guests are invited"), and a running session leaves
+  when a guest appears (meeting ends with reason "An outside guest joined").
+- `allow`: guests change nothing.
+
+## Calendar: per-meeting choice
+
+`GET /api/companion/calendar` events gain `key`, `attendees` (emails), `has_guests`, `lumi`:
+`"auto" | "join" | "skip"`. `PUT /api/companion/calendar/events/{key}` `{lumi}` stores the choice in
+`companion.event_choices` (key → join|skip, pruned after the event ends). `join` joins when the meeting
+starts without asking (still subject to `stay_out`); `skip` never offers; `auto` follows `join_policy`.
+
+## Asking about past meetings
+
+`POST /api/memory/ask` `{question, meeting_ids?: string[], days?: int}` →
+`{answer, citations: [{index, meeting_id, title, date, offset_s, quote}], searched_meetings}`.
+Lumi searches stored passages, notes, summaries and action items across meetings and answers only
+from them, citing `[n]`; with nothing relevant it says it found nothing.
+
+## companion settings changes
+
+`join_mode`: `"auto" | "listen_local" | "participant_bot"`, default `auto`.
+
+## Backend notes (clarifications of the v3 contract, as implemented)
+
+- **Calendar**: `GET /api/companion/calendar` keeps `calendars` and `events` (a count); `upcoming` lists every
+  meeting with a link that has not ended yet (the calendar window, about two days ahead), each with `key`
+  (opaque, `[A-Za-z0-9_-]`), `attendees`, `has_guests`, `lumi`. Meeting links are shown without their query
+  (Zoom/Webex passwords). `PUT /api/companion/calendar/events/{key}` returns that event object; unknown key
+  404, malformed key or a finished event 422; `lumi: "auto"` removes the stored choice. A `join` choice still
+  yields to a snooze, to a `never` policy or app rule (`ignore`) and to `quiet` (joins quietly).
+- **Detections** carry `has_guests`; decision `never` (stay_out) has status `ignored`.
+  `POST .../respond` also accepts `mode: "auto"`.
+- **Tool approvals**: approval objects in `GET .../tool-approvals` and in the decision response also carry
+  `status` (`pending|once|meeting|always|deny|expired`) and `created_at`. When nobody answers in time (or the
+  meeting ends) `tool_approval_resolved` has `decision: "expired"`, which acts like `deny`. `meeting` and
+  `always` cover the rest of the meeting (`tool_grants.web_search` keeps the last decision); `deny` and `once`
+  cover one question. Questions typed by the owner (channel `dashboard` or `extension`) and the playground
+  never wait for a prompt. A decision on an unknown approval is 404, a second decision 409.
+- **Artifacts**: `DELETE` publishes `artifact` `{artifact: {..., deleted: true}}`. Whiteboard notes are laid
+  out as 160 x 100 cards; colors Lumi uses: `yellow|blue|green|pink|purple|orange` (saves accept any lower-case
+  word or `#rrggbb`); coordinates are clamped to the 1200 x 800 board. Revising an artifact that is still
+  drafting is 409. A save by a person while Lumi drafts wins (the draft is dropped).
+- **Notes and action items**: chat messages count towards the live notes refresh like spoken lines; a recap
+  (voice, `/recap`, the button) refreshes the action items first. `PUT .../action-items` replaces the list:
+  Lumi items left out are deleted and not added back during the meeting. Recap text:
+  `Recap so far:\n<notes>\n\nOpen action items:\n- Owner: task (due …)`. `POST .../recap` on a finished meeting
+  returns its stored notes and items with `posted: false`. `/summary` stays an alias of `/recap`;
+  `/whiteboard` of `/board`.
+- **Guests (notes_only)**: answers are stored with status `answered` and sent to the owner's apps only;
+  approving a suggestion while guests are present is 409. The meeting's `guest_mode` is the setting at start.
+- **Memory ask**: citations also carry `kind` (`transcript|notes|summary|action_item`); `date` is the
+  meeting's start (ISO date-time); `offset_s` is null for notes, summaries and action items;
+  `searched_meetings` is a count.

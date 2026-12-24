@@ -65,7 +65,7 @@ export function Hero() {
 
           <m.p {...fade(0.12)} className="mt-6 max-w-[560px] text-[18px] leading-relaxed text-muted text-pretty">
             Lumi waits quietly at the edge of your screen. When a call starts, it asks to join, then takes notes,
-            answers questions with sources and translates as people talk. It all happens on your computer.
+            answers in writing with sources and drafts docs as people talk. It all happens on your computer.
           </m.p>
 
           <m.div {...fade(0.18)} className="mt-9">

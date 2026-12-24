@@ -62,15 +62,16 @@ the incoming-call prompt off.
 | Route | Page | Endpoints |
 | --- | --- | --- |
 | `/` | Overview: stats tiles with sparklines, 7-day activity chart, Detections (calls Lumi noticed, with Join / Not now for the ones waiting), live meetings, recent answers with sources, join form, test rooms | `GET /api/stats`, `GET /api/meetings`, `GET /api/meetings/{id}`, `POST /api/meetings`, `POST /api/meetings/test`, `GET /api/companion/detections`, `POST /api/companion/detections/{id}/respond` |
-| every page | Setup banner while `GET /api/setup/status` says `ready: false`: components with sizes, Standard / Light, Download now, live progress, Stop, Try again; live "Hey, can I join in?" toast for `meeting_detected` with decision `ask` (closes when another client answers: `detection_updated`) | `GET /api/setup/status`, `POST /api/setup/install`, `POST /api/setup/cancel`, `WS setup_progress / setup_done / meeting_detected / detection_updated` |
+| every page | Setup banner while `GET /api/setup/status` says `ready: false`: components with sizes, Standard / Light, Download now, live progress, Stop, Try again; live "Hey, can I join in?" toast for `meeting_detected` with decision `ask` (closes when another client answers: `detection_updated`); a slim banner while Lumi waits for an OK to search the web in any live meeting | `GET /api/setup/status`, `POST /api/setup/install`, `POST /api/setup/cancel`, `WS setup_progress / setup_done / meeting_detected / detection_updated` |
 | `/meetings` | History: search, platform / status / mode filters, per-row menu (open, transcript, summary, export, delete with confirmation), join dialog | `GET/POST/DELETE /api/meetings…`, `GET …/export` |
-| `/meetings/:id` | Live meeting: streaming transcript with speakers, chat lines and translations; suggestion cards (Approve to chat / Approve with voice / Dismiss); answers with numbered citations where cited sentences are marked as retrieved and "My take:" is set apart as interpretation; agent activity rail; participants; running notes; private ask box; leave with confirmation; test-room simulator; recording indicator; speaking indicator | `GET /api/meetings/{id}`, `GET /api/activity`, `WS /api/ws`, `POST …/approve`, `…/dismiss`, `…/ask`, `…/stop`, `…/simulate` |
+| `/meetings/:id` | Meeting page (live while the meeting runs): tabs for **Notes** (markdown, editable; after an edit Lumi stops rewriting them until "Let Lumi keep updating"), **Action items** (checklist: tick, edit text / owner / due, add, delete; "Lumi" or "You" origin), **Docs** (write / preview, save with version, a 409 shows the newer version with Keep mine / Use the newer version, "Ask Lumi to revise", drafting state), **Whiteboard** (sticky notes in the 1200 × 800 board scaled to fit, groups as labelled columns, drag or arrow keys to move, double-click or Enter to edit, Delete to remove, colours; saves by itself), **Transcript** (`?t=<seconds>` opens it at that moment) and **Answers**; New doc / New whiteboard ("What should Lumi draft?"); "Lumi wants to search the web" cards with a countdown (Allow once / Allow for this meeting / Always allow / Don't search); suggestion cards; Copy recap, Share recap in the call; export of the whole page as Markdown or HTML; agent activity, participants (outside guests marked), private ask box, leave, test-room simulator | `GET /api/meetings/{id}`, `PUT …/notes`, `POST …/notes/unlock`, `PUT …/action-items`, `POST …/recap`, `GET/POST …/artifacts`, `GET/PUT/DELETE /api/artifacts/{aid}`, `POST /api/artifacts/{aid}/revise`, `GET …/tool-approvals`, `POST …/tool-approvals/{id}`, `GET /api/activity`, `WS artifact / action_items / notes / tool_approval / tool_approval_resolved`, `POST …/approve`, `…/dismiss`, `…/ask`, `…/stop`, `…/simulate` |
+| `/ask` | Ask your meetings: question, optional meeting and time range; the answer's `[n]` markers link to the meeting at the cited moment; "found nothing" state | `POST /api/memory/ask` |
 | `/transcripts/:id` | Transcript viewer: search with match navigation (Enter / Shift+Enter), speaker filter, jump to time, translations toggle, copy, export md/txt/srt/json, talk time per speaker | `GET /api/meetings/{id}`, `GET …/export` |
 | `/summaries/:id` | Minutes: overview, topics, key points, decisions, action items with owners and due dates, open questions; regenerate; copy as Markdown | `GET /api/meetings/{id}`, `POST …/summary` |
 | `/searches` | Search history: cache hit rate, latency, expandable ranked results with scores | `GET /api/searches` |
 | `/sources` | Sources & references: times cited, which meetings, last cited, top domains | `GET /api/sources` |
 | `/activity` | Agent monitor: all eleven agents, filters by agent / meeting / status, durations, live mode, per-agent averages | `GET /api/activity`, `WS activity` |
-| `/settings` | **Joining** (the five join permission levels as radio cards, pause for 1 hour / until tomorrow / resume via `snooze_until`, per-app overrides for Meet, Teams, Zoom, Webex, Slack and other apps, how Lumi joins: listen on this computer or visible participant, calendar links with https validation, consent reminder, question timeout, show companion and launch at login for the desktop app), Assistant, Models (with "Pull model" and live `model_pull` progress), Audio (VAD), Language & translation, Web search, Privacy & data (retention, consent, delete a meeting's memory, delete all data with a typed confirmation), Chrome extension setup | `GET/PUT /api/settings`, `GET /api/models`, `POST /api/models/pull`, `DELETE …/memory`, `DELETE /api/data?confirm=true` |
+| `/settings` | **Joining** (the five join permission levels as radio cards, pause for 1 hour / until tomorrow / resume via `snooze_until`, per-app overrides for Meet, Teams, Zoom, Webex, Slack and other apps, how Lumi joins: automatic (default), listen on this computer or visible participant, calendar links with https validation, consent reminders, question timeout, show companion and launch at login for the desktop app), **Upcoming meetings** (calendar events with Ask me / Join automatically / Skip, outside guests marked), Assistant (answers in writing; "Also speak answers out loud" is off by default), **Tools** (web search: Ask first / Always allow / Never, and how long to wait), **Guests** (take notes only / treat like everyone / stay out, team email domains and names), Models (with "Pull model" and live `model_pull` progress), Audio (VAD), Language & translation, Web search, Privacy & data (retention, consent, delete a meeting's memory, delete all data with a typed confirmation), Chrome extension setup | `GET/PUT /api/settings`, `GET /api/companion/calendar`, `PUT /api/companion/calendar/events/{key}`, `GET /api/models`, `POST /api/models/pull`, `DELETE …/memory`, `DELETE /api/data?confirm=true` |
 | `/health` | System health: every component with status, details and a copyable fix hint; auto-refresh every 10 s | `GET /api/health` |
 | `/playground` | Ask / translate / speak / transcribe without a meeting | `POST /api/assistant/*` |
 | login | Shown when `GET /api/auth/status` says auth is required: admin password (`POST /api/auth/login`) or a pasted API token | `GET /api/auth/status`, `POST /api/auth/login` |
@@ -86,7 +87,7 @@ Press **Ctrl+K** (or **⌘K**) anywhere for the command palette: pages, meetings
   server serving the SPA for unknown paths), counts as "endpoint not available" (`isUnsupported`).
 - `src/lib/events.ts`: `subscribe()` / `useEvents()` with reconnect and backoff; in demo mode the simulator is used.
 - `src/lib/meetingReducer.ts`: pure reducer that applies live events (segments, segment updates, interactions,
-  suggestions, activity, notes, summary, speaking) to a meeting view.
+  suggestions, activity, notes, summary, speaking, action items, docs and whiteboards) to a meeting view.
 - `src/lib/citations.ts`: splits answers into sentences and classifies them as cited facts, "My take:" interpretation
   or plain text; `src/components/Answer.tsx` renders them.
 - `src/lib/settings.ts`: deep merge, minimal diff (the PUT body) and path updates for the settings form.
@@ -94,7 +95,13 @@ Press **Ctrl+K** (or **⌘K**) anywhere for the command palette: pages, meetings
 - `src/lib/companion.ts`: join permission logic (effective policy per app, pause, the decision rules the demo
   server uses), calendar link validation, and pure reducers for detection and setup events.
 - `src/hooks/useCompanion.tsx`: detections, setup status and the live join prompt for the whole app.
-- `src/lib/demo/`: fixtures and the in-browser fake server.
+- `src/lib/markdown.ts`: a small, safe markdown reader for notes and docs (React rendering in `components/Markdown.tsx`,
+  escaped HTML for exports); `src/lib/exporters.ts` builds the whole-page Markdown / HTML export and the recap.
+- `src/lib/whiteboard.ts` and `src/lib/workItems.ts`: pure helpers for whiteboard notes (board space, columns,
+  placement, moves) and live action items.
+- `src/hooks/useToolApprovals.tsx`: pending "may I search the web?" questions for every live meeting.
+- `src/lib/demo/`: fixtures and the in-browser fake server (`workspace.ts` has the v3 docs, whiteboards,
+  action items, calendar events and the search over past meetings).
 
 ### Older backends
 
@@ -103,7 +110,9 @@ Endpoints that an older backend lacks degrade instead of failing: Overview compu
 an explanatory empty state; Settings shows the documented defaults read-only; the live meeting view hides the
 activity rail; Health marks components the server does not report as "Not reported". Without the v2 companion
 endpoints the Detections card and the setup banner are hidden, and Settings › Joining shows the defaults
-read-only with a note.
+read-only with a note. Without the v3 endpoints the Docs and Whiteboard tabs say they need a newer server,
+saving notes or action items shows an error, Copy recap writes the recap in the browser, and Ask your meetings
+explains that it needs a newer server.
 
 ## Theme and accessibility
 

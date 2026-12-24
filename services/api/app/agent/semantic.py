@@ -16,6 +16,7 @@ from typing import Any
 
 import httpx
 import numpy as np
+from sqlalchemy import bindparam
 from sqlalchemy import text as sql
 
 log = logging.getLogger(__name__)
@@ -206,6 +207,7 @@ class Passage:
     score: float
     offset_s: float = 0.0
     id: int = 0
+    meeting_id: str = ""
 
 
 def vector_literal(vec: list[float]) -> str:
@@ -234,6 +236,11 @@ class VectorStore(ABC):
     @abstractmethod
     def search(self, meeting_id: str, vector: list[float], model: str, k: int = 3) -> list[Passage]: ...
 
+    @abstractmethod
+    def search_many(self, vector: list[float], model: str, k: int = 8,
+                    meeting_ids: list[str] | None = None) -> list[Passage]:
+        """Across meetings (all of them when ``meeting_ids`` is None): "Ask your meetings"."""
+
 
 class JsonVectorStore(VectorStore):
     """Vectors as JSON, cosine similarity in numpy. Fine for the size of one meeting."""
@@ -250,6 +257,20 @@ class JsonVectorStore(VectorStore):
         sims = (m @ q) / np.where(denom == 0, 1.0, denom)
         order = np.argsort(-sims)[:k]
         return [Passage(rows[i].text, float(sims[i]), rows[i].offset_s, rows[i].id) for i in order]
+
+    def search_many(self, vector: list[float], model: str, k: int = 8,
+                    meeting_ids: list[str] | None = None) -> list[Passage]:
+        if meeting_ids is not None and not meeting_ids:
+            return []
+        rows = [r for r in self.db.memory_chunks_for(meeting_ids, model, len(vector)) if r.embedding]
+        if not rows:
+            return []
+        m = np.asarray([r.embedding for r in rows], dtype=np.float64)
+        q = np.asarray(vector, dtype=np.float64)
+        denom = np.linalg.norm(m, axis=1) * (np.linalg.norm(q) or 1.0)
+        sims = (m @ q) / np.where(denom == 0, 1.0, denom)
+        order = np.argsort(-sims)[:k]
+        return [Passage(rows[i].text, float(sims[i]), rows[i].offset_s, rows[i].id, rows[i].meeting_id) for i in order]
 
 
 class PgVectorStore(VectorStore):
@@ -269,6 +290,22 @@ class PgVectorStore(VectorStore):
             rows = s.execute(q, {"v": vector_literal(vector), "m": meeting_id, "model": model, "dim": len(vector),
                                  "k": k}).all()
         return [Passage(r.text, float(r.sim), float(r.offset_s or 0.0), int(r.id)) for r in rows]
+
+    def search_many(self, vector: list[float], model: str, k: int = 8,
+                    meeting_ids: list[str] | None = None) -> list[Passage]:
+        if meeting_ids is not None and not meeting_ids:
+            return []
+        where = "model = :model AND dim = :dim AND embedding_vec IS NOT NULL"
+        params: dict[str, Any] = {"v": vector_literal(vector), "model": model, "dim": len(vector), "k": k}
+        q = sql(f"SELECT id, meeting_id, text, offset_s, 1 - (embedding_vec <=> CAST(:v AS vector)) AS sim "
+                f"FROM memory_chunks WHERE {where}{' AND meeting_id IN :ids' if meeting_ids is not None else ''} "
+                "ORDER BY embedding_vec <=> CAST(:v AS vector) LIMIT :k")
+        if meeting_ids is not None:
+            q = q.bindparams(bindparam("ids", expanding=True))
+            params["ids"] = list(meeting_ids)
+        with self.db.session() as s:
+            rows = s.execute(q, params).all()
+        return [Passage(r.text, float(r.sim), float(r.offset_s or 0.0), int(r.id), str(r.meeting_id)) for r in rows]
 
 
 def build_store(db) -> VectorStore:  # noqa: ANN001

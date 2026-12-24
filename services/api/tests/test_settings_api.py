@@ -24,19 +24,23 @@ def client(services):
 
 def test_get_settings_shape_and_env_defaults(client):
     s = client.get("/api/settings").json()
-    assert set(s) == {"assistant", "models", "audio", "language", "privacy", "search", "companion"}
-    assert s["assistant"] == {"bot_name": "Lumi", "response_policy": "auto", "voice_replies": True, "chat_replies": True}
+    assert set(s) == {"assistant", "models", "audio", "language", "privacy", "search", "companion", "tools", "guests"}
+    # v3: answers in writing by default (spoken answers are opt-in)
+    assert s["assistant"] == {"bot_name": "Lumi", "response_policy": "auto", "voice_replies": False, "chat_replies": True}
     assert s["models"]["llm_model"] == "qwen3:4b" and s["models"]["embedding_model"] == "nomic-embed-text"
     assert s["models"]["piper_voice"] == "en_US-ljspeech-medium"
     assert s["audio"]["vad_engine"] == "energy"  # from the test settings
     assert s["privacy"] == {"retention_days": 0, "require_consent": True}
     assert s["search"] == {"results": 6, "pages_to_read": 3, "cache_ttl_s": 3600, "safe_search": 1}
     assert s["companion"] == {
-        "join_policy": "ask", "join_mode": "listen_local",
+        "join_policy": "ask", "join_mode": "auto",
         "apps": {"google_meet": "inherit", "teams": "inherit", "zoom": "inherit", "webex": "inherit",
                  "slack": "inherit", "other": "inherit"},
         "snooze_until": None, "ask_timeout_s": 45, "remind_consent": True, "calendar_ics_urls": [],
-        "show_companion": True, "launch_at_login": True}
+        "show_companion": True, "launch_at_login": True, "event_choices": {}}
+    assert s["guests"] == {"mode": "notes_only", "team_domains": [], "team_names": []}
+    # the test fixture allows web search (see conftest); the product default is "ask"
+    assert s["tools"] == {"web_search": "allow", "approval_timeout_s": 90}
 
 
 def test_put_deep_merges_and_persists(client, services, settings):

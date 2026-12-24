@@ -68,6 +68,7 @@ function SummaryDocument({ meeting, summary, onRegenerate, busy }: { meeting: Me
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to={`/meetings/${meeting.id}`} className={buttonVariants({ variant: "outline" })}><Video />Meeting page</Link>
           <Button variant="outline" icon={<Copy />} onClick={copy}>Copy as Markdown</Button>
           <Button variant="outline" icon={<RefreshCw />} loading={busy} onClick={onRegenerate} disabled={isActive(meeting.status)}>Regenerate</Button>
           <ExportMenu id={meeting.id} name={summary.title || meetingTitle(meeting)} />
@@ -209,14 +210,14 @@ export default function SummariesPage() {
                   title={isActive(m.status) ? "Minutes are written when the meeting ends" : "This meeting has no summary yet"}
                   action={
                     isActive(m.status) ? (
-                      <Link to={`/meetings/${m.id}`} className={buttonVariants({ variant: "outline" })}><Video />Open live meeting</Link>
+                      <Link to={`/meetings/${m.id}`} className={buttonVariants({ variant: "outline" })}><Video />Open meeting page</Link>
                     ) : (
                       <Button variant="primary" icon={<Sparkles />} loading={busy} onClick={regenerate} disabled={!data?.segments.length}>Generate summary</Button>
                     )
                   }
                 >
                   {isActive(m.status)
-                    ? "Running notes are available on the live meeting page in the meantime."
+                    ? "Running notes and action items are on the meeting page in the meantime."
                     : data?.segments.length
                       ? `${data.segments.length} transcript lines are ready to summarise.`
                       : "There is no transcript to summarise."}

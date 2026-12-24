@@ -24,6 +24,8 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
     peak: 0,
     texts: [],
     requests: [],
+    /** v3: answers to web-search approvals ({ meeting, id, decision }) */
+    approvals: [],
     // v2 companion: off by default (404, like an older backend) so the classic flow is tested unchanged
     companion: {
       enabled: false,
@@ -143,6 +145,12 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
         };
         state.sessions.push({ body, meeting });
         return send(res, 200, meeting);
+      }
+      const ta = p.match(/^\/api\/meetings\/([^/]+)\/tool-approvals\/([^/]+)$/);
+      if (ta && req.method === "POST") {
+        const body = JSON.parse(raw || "{}");
+        state.approvals.push({ meeting: decodeURIComponent(ta[1]), id: decodeURIComponent(ta[2]), decision: body.decision });
+        return send(res, 200, { approval: { id: decodeURIComponent(ta[2]), decision: body.decision } });
       }
       const m = p.match(/^\/api\/meetings\/([^/]+)(\/stop)?$/);
       if (m) {

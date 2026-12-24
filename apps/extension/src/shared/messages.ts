@@ -3,6 +3,7 @@
 // Every message names its target so the many listeners can ignore what is not for them.
 
 import type { ClientMessage, ServerEvent } from "./protocol";
+import type { ApprovalDecision } from "./types";
 import type { MeetState } from "./state";
 import type { ConnState, FatalKind, StateInfo, StreamStats } from "./streamClient";
 
@@ -21,6 +22,7 @@ export type ToWorker =
   | { target: "sw"; kind: "session/ask"; question: string }
   | { target: "sw"; kind: "session/approve"; interactionId: number; chat: boolean; voice: boolean }
   | { target: "sw"; kind: "session/dismiss"; interactionId: number }
+  | { target: "sw"; kind: "session/toolApproval"; approvalId: string; decision: ApprovalDecision }
   | { target: "sw"; kind: "session/reset" }
   // Lumi's "Can I join in?" prompt (shown in the popup / side panel when the desktop app did not answer)
   | { target: "sw"; kind: "prompt/answer"; tabId: number; action: "join" | "decline"; consent: boolean }

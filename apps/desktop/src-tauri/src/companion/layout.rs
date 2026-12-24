@@ -26,8 +26,9 @@ impl Mode {
     pub fn size(self) -> (f64, f64) {
         match self {
             Mode::Idle => (ORB, ORB),
-            // bubble card (about 310 x 160) + orb + room for the soft shadow
-            Mode::Prompt => (456.0, 236.0),
+            // bubble card (about 310 x 160, up to 210 with the consent line or a web-search
+            // question) + orb + room for the soft shadow
+            Mode::Prompt => (456.0, 264.0),
             Mode::Toast => (440.0, 124.0),
             // 320 x 420 card + room for its shadow
             Mode::Panel => (356.0, 468.0),

@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
 
 WHISPER_MODELS = ["tiny", "tiny.en", "base", "base.en", "small", "small.en", "medium", "medium.en", "large-v3",
                   "large-v3-turbo", "distil-large-v3"]
-MAX_SETTINGS_BYTES = 20_000
+MAX_SETTINGS_BYTES = 100_000  # guests.team_names can hold a few hundred names
 
 
 # ------------------------------------------------------------------ settings

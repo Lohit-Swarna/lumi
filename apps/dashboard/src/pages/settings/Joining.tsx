@@ -1,4 +1,4 @@
-import { CalendarDays, Ear, Hand, Moon, Plus, Trash2, UserRound, Users, Zap, BellOff, type LucideIcon } from "lucide-react";
+import { CalendarDays, Ear, Hand, Info, Moon, Plus, Sparkles, Trash2, UserRound, Users, Zap, BellOff, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Mascot } from "../../components/Logo";
 import { Button } from "../../components/ui/button";
@@ -21,7 +21,7 @@ const EFFECT: Record<JoinPolicy, string> = {
 
 const POLICY_ICONS: Record<JoinPolicy, LucideIcon> = { ask: Hand, auto: Zap, calendar: CalendarDays, quiet: Ear, never: BellOff };
 
-function RadioCard({ on, onSelect, disabled, icon: Icon, title, children, className }: { on: boolean; onSelect: () => void; disabled?: boolean; icon: LucideIcon; title: string; children: React.ReactNode; className?: string }) {
+export function RadioCard({ on, onSelect, disabled, icon: Icon, title, children, className }: { on: boolean; onSelect: () => void; disabled?: boolean; icon: LucideIcon; title: string; children: React.ReactNode; className?: string }) {
   return (
     <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={onSelect}
       className={cn("flex w-full items-start gap-3 rounded-sm border p-3 text-left transition-colors disabled:opacity-60", on ? "border-violet/60 bg-violet-soft" : "border-line bg-surface-2 hover:border-line-strong", className)}>
@@ -35,7 +35,7 @@ function RadioCard({ on, onSelect, disabled, icon: Icon, title, children, classN
   );
 }
 
-function Sub({ title, description, children }: { title: string; description?: React.ReactNode; children: React.ReactNode }) {
+export function Sub({ title, description, children }: { title: string; description?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="space-y-2.5">
       <div>
@@ -164,14 +164,19 @@ export function JoiningSettings({ c, botName, set, onPause, disabled, pausing }:
       </Sub>
 
       <Sub title="How Lumi joins">
-        <div role="radiogroup" aria-label="How Lumi joins" className="grid gap-2 md:grid-cols-2">
+        <div role="radiogroup" aria-label="How Lumi joins" className="space-y-2">
           {([
+            ["auto", Sparkles, "Automatic", <>Join as a participant when it can, otherwise listen on this computer. For Google Meet and Teams links Lumi joins as “{name}” so everyone can see it; for other apps it listens here.</>],
             ["listen_local", UserRound, "Listen on this computer", <>Lumi hears the call through this computer: the other people's voices from your speakers or headset, and yours from your microphone. Nobody new appears in the call, and it works with every app. Because people can't see it, tell them Lumi is taking notes.</>],
             ["participant_bot", Users, "Join as a visible participant", <>For Google Meet and Teams: Lumi joins as its own participant called “{name}”, so everyone can see it. It needs the meeting link, the host may have to let it in, and some organisations block guests. Other apps still use “Listen on this computer”.</>],
           ] as [JoinMode, LucideIcon, string, React.ReactNode][]).map(([value, icon, title, body]) => (
             <RadioCard key={value} on={c.join_mode === value} onSelect={() => set("companion.join_mode", value)} disabled={disabled} icon={icon} title={title}>{body}</RadioCard>
           ))}
         </div>
+        <p className="flex items-start gap-2 rounded-sm border border-line bg-surface-2/60 px-3 py-2 text-[12px] leading-relaxed text-muted">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-blue" aria-hidden />
+          Make sure everyone on the call is OK with being transcribed before you add Lumi or turn on automatic joining.
+        </p>
       </Sub>
 
       <Sub title="Asking and reminders">

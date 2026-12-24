@@ -41,6 +41,7 @@ pub fn spawn(app: AppHandle) {
                         tauri::async_runtime::spawn(async move {
                             companion::refresh_settings(&a).await;
                             companion::refresh_setup(&a).await;
+                            companion::refresh_approvals(&a).await;
                         });
                     }
                     while let Some(msg) = ws.next().await {

@@ -62,6 +62,7 @@ class Services:
     model_pulls: dict[str, dict[str, Any]] = field(default_factory=dict)
     setup: SetupManager | None = None
     local_runtime: LlamaCppRuntime | None = None  # the bundled llama-server (llm_backend=llamacpp)
+    artifacts: Any = None  # ArtifactService: meeting docs and whiteboards
     _background: set = field(default_factory=set)
 
     def __post_init__(self) -> None:
@@ -85,6 +86,9 @@ class Services:
             self.ollama = OllamaAdmin(self.settings.ollama_url)
         if self.auth is None:
             self.auth = AuthManager(self.settings)
+        if self.artifacts is None:
+            from .artifacts import ArtifactService
+            self.artifacts = ArtifactService(self)
         self.runtime.on_change(self.apply_runtime)
         self.apply_runtime(None, self.runtime.current())
 
@@ -177,6 +181,8 @@ class Services:
     async def aclose(self) -> None:
         if self.setup is not None:
             await self.setup.cancel()
+        if self.artifacts is not None:
+            await self.artifacts.aclose()
         for c in (self.llm, self.search, self.reader, self.embedder, self.ollama, self.cache, self.local_runtime):
             if c is not None:
                 try:

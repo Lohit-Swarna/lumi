@@ -28,6 +28,11 @@ from .specialists import (SEARCH_HINT, SUMMARY_HINT, SUMMARY_SCOPE, TRANSLATE_HI
 
 log = logging.getLogger(__name__)
 
+# asked before a web search: "allow" (go ahead), "deny" (the owner said no, or no answer in time: answer
+# without the web and say so) or "never" (web search is switched off)
+SearchPermission = Callable[[str], Awaitable[str]]
+NO_SEARCH_NOTE = "I didn't search the web for this."
+
 _SEARCH_HINT = SEARCH_HINT  # kept for backwards compatibility
 
 
@@ -142,7 +147,8 @@ class MeetingAgent:
 
     # ---------------------------------------------------------------- main entry
     async def answer(self, question: str, *, asker: str = "a participant", language: str = "",
-                     force_search: bool = False, progress: Callable[[str], Awaitable[None]] | None = None) -> Answer:
+                     force_search: bool = False, progress: Callable[[str], Awaitable[None]] | None = None,
+                     allow_search: SearchPermission | None = None) -> Answer:
         t0 = time.perf_counter()
         question = question.strip()
         if not question:
@@ -159,7 +165,7 @@ class MeetingAgent:
                 text = await self.translate(source_text, route.target_language or "en")
                 ans = Answer(text, speakable(text, self.max_spoken_chars), action="translate")
             else:
-                ans = await self._answer(question, route, asker, language, qtype, progress)
+                ans = await self._answer(question, route, asker, language, qtype, progress, allow_search)
         except LLMError as e:
             log.warning("LLM failure: %s", e)
             msg = "Sorry, my language model isn't reachable right now."
@@ -170,9 +176,18 @@ class MeetingAgent:
         return ans
 
     async def _answer(self, question: str, route: Route, asker: str, language: str, qtype: str,
-                      progress: Callable[[str], Awaitable[None]] | None = None) -> Answer:
+                      progress: Callable[[str], Awaitable[None]] | None = None,
+                      allow_search: SearchPermission | None = None) -> Answer:
         results: list[SearchResult] = []
         error = None
+        permission = "allow"
+        if route.action == "search" and allow_search is not None:
+            permission = await allow_search(route.query or question)
+            if permission != "allow":
+                self.activity.record("research", "search", "not allowed: " + (
+                    "web search is switched off" if permission == "never" else "the owner did not approve it"),
+                    0, "skipped")
+                route = Route("answer", route.query)
         if route.action == "search":
             if progress:
                 await progress(f"Searching the web for: {route.query or question}")
@@ -181,11 +196,14 @@ class MeetingAgent:
             except SearchError as e:
                 error = str(e)
                 log.warning("search failed: %s", e)
-        else:
+        elif permission == "allow":
             self.activity.record("research", "search", "not needed for this question", 0, "skipped")
         context = await self.context_agent.build(question, qtype, self.context_chars // 2)
         drafted = await self.answer_agent.draft(question, asker=asker, language=language, context=context,
-                                                results=results, search_error=error)
+                                                results=results, search_error=error,
+                                                no_web=permission != "allow")
+        if permission == "deny" and "search" not in drafted.text.lower():
+            drafted.text = f"{NO_SEARCH_NOTE} {drafted.text}"
         return Answer(text=drafted.text, spoken=speakable(drafted.text, self.max_spoken_chars), sources=drafted.sources,
                       used_search=bool(results), action=route.action, error=error, grounded=drafted.grounded)
 
@@ -201,6 +219,10 @@ class MeetingAgent:
     async def update_notes(self, force: bool = False) -> str:
         """Fold the transcript into the rolling notes kept in memory."""
         return await self.summary_agent.update_notes(force)
+
+    async def extract_action_items(self, known: list[str] | None = None) -> list[dict[str, Any]]:
+        """Action items said in the recent transcript ({text, owner, due}), for the live list."""
+        return await self.summary_agent.action_items(known or [])
 
     async def summarize_meeting(self, transcript: str, language: str = "") -> dict[str, Any]:
         """Final minutes. Long transcripts are condensed chunk by chunk first (map-reduce)."""

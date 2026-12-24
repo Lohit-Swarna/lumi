@@ -156,7 +156,7 @@ export default function TranscriptsPage() {
         actions={
           <>
             {meetings && <MeetingSelect className="w-64" meetings={meetings} value={id ?? ""} onChange={(v) => nav(`/transcripts/${v}`)} />}
-            {m && <Link to={`/meetings/${m.id}`} className={buttonVariants({ variant: "outline" })}><Video />Meeting</Link>}
+            {m && <Link to={`/meetings/${m.id}`} className={buttonVariants({ variant: "outline" })}><Video />Meeting page</Link>}
           </>
         }
       />

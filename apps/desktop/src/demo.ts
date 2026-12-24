@@ -1,11 +1,11 @@
 // Browser preview of the bundled pages without the app (`npm run dev`, then open
-// /companion.html?demo=prompt|panel|meeting|toast|idle or /onboarding.html?demo=1). Design work only.
+// /companion.html?demo=prompt|approval|panel|meeting|toast|idle or /onboarding.html?demo=1). Design work only.
 import { demoEmit, setDemo } from "./lib/tauri";
 import type { CompanionSettings, Snapshot } from "./lib/types";
 
 const companion: CompanionSettings = {
   join_policy: "ask",
-  join_mode: "listen_local",
+  join_mode: "auto",
   apps: { google_meet: "inherit", teams: "inherit", zoom: "inherit", webex: "inherit", slack: "inherit", other: "inherit" },
   snooze_until: null,
   ask_timeout_s: 45,
@@ -58,12 +58,34 @@ export function demoSnapshot(kind: string): Snapshot {
         mascot: "asking",
         mode: "prompt",
         prompt: {
-          detection: { id: "d1", app: "google_meet", title: "Weekly product sync", url: null, decision: "ask", reason: null, expires_at: null },
+          detection: { id: "d1", app: "google_meet", title: "Weekly product sync", url: null, decision: "ask", reason: null, expires_at: null, has_guests: true },
           app_label: "Google Meet",
           deadline_ms: now + 31_000,
           timeout_s: 45,
           shown_at_ms: now - 14_000,
         },
+      };
+    case "approval":
+      return {
+        ...base,
+        status: "meeting",
+        status_text: "In a meeting \u00b7 waiting for your OK",
+        mascot: "asking",
+        mode: "prompt",
+        meeting: { ...meeting, mode: "participant_bot" as const, recording: false },
+        approval: {
+          id: "ap1",
+          meeting_id: "m1",
+          tool: "web_search",
+          question: "What's the capacity of the Lisbon venue?",
+          query: "Lisbon venue capacity",
+          asker: "Priya",
+          channel: "voice",
+          expires_at: null,
+          deadline_ms: now + 70_000,
+          shown_at_ms: now - 20_000,
+        },
+        approvals_waiting: 0,
       };
     case "toast":
       return { ...base, status: "meeting", status_text: "In a meeting \u00b7 listening", mascot: "listening", mode: "toast", meeting, toast: { kind: "joined", text: "Lumi joined", until_ms: now + 600_000 } };

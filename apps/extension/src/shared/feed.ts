@@ -3,12 +3,17 @@
 // at any time and survives service worker restarts.
 
 import type { ServerEvent } from "./protocol";
-import type { Activity, Interaction, Meeting, Segment, Summary } from "./types";
+import type { Activity, Interaction, Meeting, Segment, Summary, ToolApproval } from "./types";
 
 export interface Pending {
   question: string;
   asker?: string;
   stage?: string;
+  at: number;
+}
+
+/** A web search waiting for the owner's OK, with the time it arrived (for the countdown). */
+export interface PendingApproval extends ToolApproval {
   at: number;
 }
 
@@ -25,6 +30,8 @@ export interface Feed {
   notes: string;
   speaking: { text: string; at: number } | null;
   errors: { message: string; at: number }[];
+  /** v3: web searches waiting for an OK, oldest first (absent in feeds saved by older versions) */
+  approvals?: PendingApproval[];
 }
 
 export const MAX_SEGMENTS = 500;
@@ -43,6 +50,7 @@ export function emptyFeed(meetingId = ""): Feed {
     notes: "",
     speaking: null,
     errors: [],
+    approvals: [],
   };
 }
 
@@ -116,6 +124,13 @@ export function applyEvent(feed: Feed, ev: ServerEvent, now: number = Date.now()
       return { ...feed, speaking: { text: ev.data.text, at: now } };
     case "error":
       return { ...feed, errors: [...feed.errors, { message: ev.data.message, at: now }].slice(-5) };
+    case "tool_approval": {
+      const list = feed.approvals ?? [];
+      if (list.some((a) => a.id === ev.data.id)) return feed;
+      return { ...feed, approvals: [...list, { ...ev.data, at: now }].slice(-10) };
+    }
+    case "tool_approval_resolved":
+      return resolveApproval(feed, ev.data.id);
     default:
       return feed;
   }
@@ -123,6 +138,25 @@ export function applyEvent(feed: Feed, ev: ServerEvent, now: number = Date.now()
 
 export function setInteractionStatus(feed: Feed, id: number, status: Interaction["status"]): Feed {
   return { ...feed, interactions: feed.interactions.map((i) => (i.id === id ? { ...i, status } : i)) };
+}
+
+/** Remove an approval once it was answered (here, in the dashboard or the desktop app). */
+export function resolveApproval(feed: Feed, id: string): Feed {
+  const list = feed.approvals ?? [];
+  if (!list.some((a) => a.id === id)) return feed;
+  return { ...feed, approvals: list.filter((a) => a.id !== id) };
+}
+
+/** When an approval stops waiting: its `expires_at`, else the backend's default timeout after it arrived. */
+export const APPROVAL_TIMEOUT_MS = 90_000;
+export function approvalDeadline(a: PendingApproval): number {
+  const e = a.expires_at ? Date.parse(a.expires_at) : NaN;
+  return Number.isFinite(e) ? e : a.at + APPROVAL_TIMEOUT_MS;
+}
+
+/** Approvals still waiting at `now`, oldest first. */
+export function liveApprovals(feed: Feed, now: number = Date.now()): PendingApproval[] {
+  return (feed.approvals ?? []).filter((a) => approvalDeadline(a) > now);
 }
 
 /** Pending items older than `maxAgeMs` are treated as stale (the answer may have been lost). */

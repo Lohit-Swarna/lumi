@@ -55,6 +55,16 @@ export interface Meeting {
   started_at: string | null;
   ended_at: string | null;
   summary: Summary | null;
+  // ---- v3 additions (newer backends only; see "Meeting object additions")
+  /** Running notes in markdown (also at the top level of MeetingDetail). */
+  notes?: string;
+  /** True after a person edited the notes: Lumi stops rewriting them. */
+  notes_locked?: boolean;
+  action_items?: WorkItem[];
+  /** Participants Lumi counts as outside guests. */
+  guests?: string[];
+  guest_mode?: GuestMode;
+  tool_grants?: Record<string, ToolGrant>;
 }
 
 export type SegmentSource = "audio" | "chat" | "assistant";
@@ -107,6 +117,110 @@ export interface MeetingDetail {
   notes: string;
   live: boolean;
   diagnostics: Record<string, unknown> | null;
+  /** v3: filled in by `normalizeDetail` from here or from `meeting` (the contract puts them on the meeting dict). */
+  notes_locked?: boolean;
+  action_items?: WorkItem[];
+}
+
+// ------------------------------------------------------------------ v3: work like Claude Meetings
+
+/** A live, editable action item (meeting.action_items). Named WorkItem to keep it apart from Summary's ActionItem. */
+export interface WorkItem {
+  id: string;
+  text: string;
+  owner: string;
+  due: string;
+  done: boolean;
+  source: "lumi" | "you";
+  edited: boolean;
+}
+
+export type GuestMode = "notes_only" | "allow" | "stay_out";
+export type ToolGrant = "once" | "meeting" | "always" | "deny";
+export type ToolPolicy = "ask" | "allow" | "never";
+
+export type ArtifactKind = "doc" | "whiteboard";
+export type ArtifactStatus = "drafting" | "ready" | "failed";
+
+export interface BoardNote {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  color: string;
+  group: string;
+}
+
+export interface DocContent { markdown: string }
+export interface BoardContent { notes: BoardNote[]; groups: string[] }
+
+export interface Artifact {
+  id: string;
+  meeting_id: string;
+  kind: ArtifactKind;
+  title: string;
+  status: ArtifactStatus;
+  request: string;
+  requested_by: string;
+  created_at: string;
+  updated_at: string;
+  version: number;
+  error: string;
+  content: Partial<DocContent & BoardContent>;
+}
+
+export interface ToolApproval {
+  id: string;
+  meeting_id: string;
+  tool: string;
+  question: string;
+  query: string;
+  asker: string;
+  channel: string;
+  expires_at: string;
+  status?: string;
+  decision?: ToolGrant | null;
+}
+
+export interface Recap { text: string; posted: boolean }
+
+export interface MemoryCitation {
+  index: number;
+  meeting_id: string;
+  title: string;
+  date: string;
+  offset_s: number | null;
+  quote: string;
+}
+
+export interface MemoryAnswer {
+  answer: string;
+  citations: MemoryCitation[];
+  /** The contract leaves the shape open: a count or the list of meeting ids searched. */
+  searched_meetings: number | string[];
+}
+
+export type EventChoice = "auto" | "join" | "skip";
+
+/** One upcoming event in GET /api/companion/calendar (`upcoming`). */
+export interface CalendarEvent {
+  uid?: string;
+  key: string;
+  title: string;
+  start: string;
+  end?: string;
+  url?: string | null;
+  app?: string;
+  attendees?: string[];
+  has_guests?: boolean;
+  lumi?: EventChoice;
+}
+
+export interface CalendarStatus {
+  calendars?: { index: number; host: string; ok: boolean; fetched_at?: string | null; error?: string }[];
+  /** Older servers send a count here; the event list is `upcoming`. */
+  events?: number | CalendarEvent[];
+  upcoming?: CalendarEvent[];
 }
 
 export interface SearchRecord {
@@ -187,6 +301,10 @@ export interface Settings {
   search: { results: number; pages_to_read: number; cache_ttl_s: number; safe_search: number };
   /** v2 (Lumi desktop companion). Older servers omit it; the client fills in the documented defaults. */
   companion: CompanionSettings;
+  /** v3: tool approvals. */
+  tools: { web_search: ToolPolicy; approval_timeout_s: number };
+  /** v3: outside guests. */
+  guests: { mode: GuestMode; team_domains: string[]; team_names: string[] };
 }
 
 // ------------------------------------------------------------------ v2: companion (join permissions)
@@ -196,7 +314,8 @@ export type JoinPolicy = "ask" | "auto" | "calendar" | "quiet" | "never";
 /** Per-app override (settings.companion.apps.<app>). */
 export type AppPolicy = "inherit" | "ask" | "auto" | "quiet" | "never";
 export type CompanionApp = "google_meet" | "teams" | "zoom" | "webex" | "slack" | "other";
-export type JoinMode = "listen_local" | "participant_bot";
+/** v3 adds "auto" (the default): a visible participant for Google Meet / Teams links, otherwise listening on this computer. */
+export type JoinMode = "auto" | "listen_local" | "participant_bot";
 
 export interface CompanionSettings {
   join_policy: JoinPolicy;
@@ -209,9 +328,11 @@ export interface CompanionSettings {
   calendar_ics_urls: string[];
   show_companion: boolean;
   launch_at_login: boolean;
+  /** v3: per calendar event choice, key -> join | skip (written by PUT /api/companion/calendar/events/{key}). */
+  event_choices?: Record<string, "join" | "skip">;
 }
 
-export type DetectionDecision = "ask" | "join" | "quiet" | "ignore";
+export type DetectionDecision = "ask" | "join" | "quiet" | "ignore" | "never";
 export type DetectionSource = "desktop" | "extension" | "calendar";
 
 /**
@@ -379,7 +500,11 @@ export type LiveEvent =
   | { type: "progress"; meeting_id: string; data: ProgressData }
   | { type: "interaction"; meeting_id: string; data: Interaction }
   | { type: "suggestion"; meeting_id: string; data: Interaction }
-  | { type: "notes"; meeting_id: string; data: { notes: string } }
+  | { type: "notes"; meeting_id: string; data: { notes: string; locked?: boolean } }
+  | { type: "action_items"; meeting_id: string; data: { items: WorkItem[] } }
+  | { type: "artifact"; meeting_id: string; data: { artifact: Artifact } }
+  | { type: "tool_approval"; meeting_id: string; data: ToolApproval }
+  | { type: "tool_approval_resolved"; meeting_id: string; data: { id: string; decision: ToolGrant } }
   | { type: "summary"; meeting_id: string; data: Summary }
   | { type: "activity"; meeting_id: string; data: Activity }
   | { type: "speaking"; meeting_id: string; data: SpeakingData }

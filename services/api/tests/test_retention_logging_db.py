@@ -117,7 +117,7 @@ def test_upgrades_a_pre_alembic_database(tmp_path):
     assert it["status"] == "answered" and it["grounded"] is False
     Database(url)  # idempotent
     with db.engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
 
 
 # ------------------------------------------------------------------ PostgreSQL

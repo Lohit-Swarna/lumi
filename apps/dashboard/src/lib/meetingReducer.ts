@@ -3,7 +3,8 @@
  * Kept free of React so it can be unit-tested.
  */
 import { isActive } from "./format";
-import type { Activity, Interaction, LiveEvent, MeetingDetail, Segment, SpeakingData } from "./types";
+import type { Activity, Artifact, Interaction, LiveEvent, MeetingDetail, Segment, SpeakingData, WorkItem } from "./types";
+import { normalizeItems } from "./workItems";
 
 export interface LiveMeetingState {
   detail: MeetingDetail | null;
@@ -12,13 +13,21 @@ export interface LiveMeetingState {
   thinking: { question: string; stage: string; asker: string; channel: string } | null;
   speaking: (SpeakingData & { started_at: number }) | null;
   lastError: string | null;
+  /** v3 docs and whiteboards, newest first; null until loaded (or when the server has none). */
+  artifacts: Artifact[] | null;
 }
 
 export type LiveMeetingAction =
   | { type: "load"; detail: MeetingDetail; activity?: Activity[] }
   | { type: "event"; event: LiveEvent; now?: number }
   | { type: "speaking_done" }
-  | { type: "clear_error" };
+  | { type: "clear_error" }
+  | { type: "artifacts"; artifacts: Artifact[] }
+  /** A local change (create, save, revise) that should show before the server's event arrives. */
+  | { type: "artifact"; artifact: Artifact }
+  | { type: "artifact_removed"; id: string }
+  | { type: "action_items"; items: WorkItem[] }
+  | { type: "notes"; notes: string; locked?: boolean };
 
 export const ACTIVITY_CAP = 300;
 
@@ -28,7 +37,36 @@ export const initialLiveState: LiveMeetingState = {
   thinking: null,
   speaking: null,
   lastError: null,
+  artifacts: null,
 };
+
+/**
+ * The contract puts `notes_locked` and `action_items` on the meeting dict (and `notes` on both the detail and
+ * the meeting). Lift them to the top level of the detail so views read one place.
+ */
+export function normalizeDetail(d: MeetingDetail): MeetingDetail {
+  const m = d.meeting;
+  return {
+    ...d,
+    notes: d.notes ?? m.notes ?? "",
+    notes_locked: d.notes_locked ?? m.notes_locked ?? false,
+    action_items: normalizeItems(d.action_items ?? m.action_items),
+  };
+}
+
+const newestFirst = (a: Artifact, b: Artifact) => (b.created_at ?? "").localeCompare(a.created_at ?? "");
+
+/** Insert or replace an artifact, ignoring stale copies (a lower version than the one we have). */
+export function upsertArtifact(list: Artifact[] | null, a: Artifact): Artifact[] {
+  const cur = list ?? [];
+  const i = cur.findIndex((x) => x.id === a.id);
+  if (i === -1) return [...cur, a].sort(newestFirst);
+  const old = cur[i];
+  if ((a.version ?? 0) < (old.version ?? 0)) return cur;
+  const next = cur.slice();
+  next[i] = { ...old, ...a, content: a.content ?? old.content };
+  return next;
+}
 
 export function upsertById<T extends { id: number | string }>(list: T[], item: T): T[] {
   const i = list.findIndex((x) => x.id === item.id);
@@ -66,9 +104,21 @@ export function liveMeetingReducer(state: LiveMeetingState, action: LiveMeetingA
     case "load":
       return {
         ...state,
-        detail: action.detail,
+        detail: normalizeDetail(action.detail),
         activity: action.activity ? action.activity.slice(0, ACTIVITY_CAP) : state.activity,
       };
+    case "artifacts":
+      return { ...state, artifacts: [...action.artifacts].sort(newestFirst) };
+    case "artifact":
+      return { ...state, artifacts: upsertArtifact(state.artifacts, action.artifact) };
+    case "artifact_removed":
+      return { ...state, artifacts: (state.artifacts ?? []).filter((a) => a.id !== action.id) };
+    case "action_items":
+      return state.detail ? { ...state, detail: { ...state.detail, action_items: normalizeItems(action.items) } } : state;
+    case "notes":
+      return state.detail
+        ? { ...state, detail: { ...state.detail, notes: action.notes, notes_locked: action.locked ?? state.detail.notes_locked } }
+        : state;
     case "speaking_done":
       return { ...state, speaking: null };
     case "clear_error":
@@ -101,14 +151,29 @@ function applyEvent(state: LiveMeetingState, e: LiveEvent, now: number): LiveMee
       return { ...state, speaking: { ...e.data, started_at: now } };
     case "error":
       return { ...state, lastError: e.data.message, thinking: null };
+    case "artifact": {
+      const a = (e.data as { artifact?: Artifact })?.artifact ?? (e.data as unknown as Artifact);
+      return a?.id ? { ...state, artifacts: upsertArtifact(state.artifacts, a) } : state;
+    }
     default:
       break;
   }
 
   if (!d) return state;
   switch (e.type) {
-    case "status":
-      return { ...state, detail: { ...d, meeting: { ...d.meeting, ...e.data }, live: isActive(e.data.status) } };
+    case "status": {
+      const m = e.data;
+      return {
+        ...state,
+        detail: {
+          ...d,
+          meeting: { ...d.meeting, ...m },
+          live: isActive(m.status),
+          ...(m.notes_locked !== undefined ? { notes_locked: m.notes_locked } : {}),
+          ...(Array.isArray(m.action_items) ? { action_items: normalizeItems(m.action_items) } : {}),
+        },
+      };
+    }
     case "segment":
     case "segment_update":
       return { ...state, detail: { ...d, segments: upsertSegment(d.segments, e.data) } };
@@ -121,7 +186,9 @@ function applyEvent(state: LiveMeetingState, e: LiveEvent, now: number): LiveMee
         detail: { ...d, interactions: upsertById(d.interactions, { ...e.data, status: e.data.status ?? "suggested" }) },
       };
     case "notes":
-      return { ...state, detail: { ...d, notes: e.data.notes } };
+      return { ...state, detail: { ...d, notes: e.data.notes ?? d.notes, notes_locked: e.data.locked ?? d.notes_locked } };
+    case "action_items":
+      return { ...state, detail: { ...d, action_items: normalizeItems(e.data?.items) } };
     case "summary":
       return { ...state, detail: { ...d, meeting: { ...d.meeting, summary: e.data } } };
     default:

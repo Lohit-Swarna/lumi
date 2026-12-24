@@ -107,7 +107,7 @@ def looks_like_question(text: str) -> bool:
 
 @dataclass
 class ChatCommand:
-    command: str  # ask | summary | translate | help | search
+    command: str  # ask | summary (the recap) | translate | help | search | doc | board
     argument: str = ""
 
 
@@ -116,9 +116,10 @@ def parse_chat_command(text: str, name: str) -> ChatCommand | None:
     m = re.match(r"^/(\w+)\s*(.*)$", t, re.S)
     if m:
         cmd = m.group(1).lower()
-        aliases = {"q": "ask", "s": "search", "sum": "summary", "recap": "summary", "tr": "translate"}
+        aliases = {"q": "ask", "s": "search", "sum": "summary", "recap": "summary", "tr": "translate",
+                   "whiteboard": "board", "wb": "board", "document": "doc"}
         cmd = aliases.get(cmd, cmd)
-        if cmd in {"ask", "summary", "translate", "help", "search"}:
+        if cmd in {"ask", "summary", "translate", "help", "search", "doc", "board"}:
             return ChatCommand(cmd, m.group(2).strip())
         return None
     m = re.match(rf"^@?{re.escape(name)}\b[\s,:]*(.*)$", t, re.I | re.S)

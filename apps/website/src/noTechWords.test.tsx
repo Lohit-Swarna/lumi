@@ -132,7 +132,7 @@ describe("no technology names on the website", () => {
       });
       for (const lang of ["Español", "हिन्दी"]) fireEvent.click(screen.getByRole("button", { name: lang }));
       const texts: string[] = [pageText()];
-      for (const tab of ["Look-up", "Answer", "Notes"]) {
+      for (const tab of ["Look-up", "Answer", "Doc", "Notes"]) {
         const trigger = screen.getByRole("tab", { name: new RegExp(tab) });
         fireEvent.mouseDown(trigger);
         fireEvent.click(trigger);

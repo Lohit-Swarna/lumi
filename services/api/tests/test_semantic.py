@@ -51,6 +51,19 @@ async def _exercise(db: Database, store_cls) -> None:
     assert "budget" in hits[0].text
     assert any(a["agent"] == "memory" and a["action"] == "recall" for a in log.recent)
 
+    # across meetings ("Ask your meetings"): passages carry their meeting; a filter limits the meetings
+    db.create_meeting(id="m2", url="https://meet.google.com/abc-defg-hij", platform="google_meet", bot_name="Lumi")
+    other = SemanticMemory("m2", FakeEmbedder(), store, chunk_chars=60, overlap=10)
+    await other.add_line("y", "The office move to Lisbon happens in September with the whole design team.", 3.0)
+    await other.flush()
+    (vec,) = await FakeEmbedder().embed(["office move to Lisbon"])
+    hits = store.search_many(vec, "fake-embed", k=3)
+    assert hits[0].meeting_id == "m2" and "Lisbon" in hits[0].text and hits[0].offset_s == 3.0
+    assert {h.meeting_id for h in hits} <= {"m1", "m2"}
+    assert all(h.meeting_id == "m1" for h in store.search_many(vec, "fake-embed", k=3, meeting_ids=["m1"]))
+    assert store.search_many(vec, "fake-embed", k=3, meeting_ids=[]) == []
+    assert store.search_many(vec, "other-model", k=3) == []
+
 
 async def test_json_store(tmp_path):
     db = Database(f"sqlite:///{tmp_path / 'm.db'}")

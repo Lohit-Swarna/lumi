@@ -18,6 +18,7 @@ pub struct TrayHandles {
     pub show: CheckMenuItem<Wry>,
     pub resume: MenuItem<Wry>,
     pub leave: MenuItem<Wry>,
+    pub meeting_page: MenuItem<Wry>,
     icon: Mutex<&'static str>,
     line: Mutex<String>,
 }
@@ -73,6 +74,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItemBuilder::with_id("open", "Open Lumi").build(app)?;
     let show = CheckMenuItemBuilder::with_id("show", "Show companion").checked(true).build(app)?;
     let leave = MenuItemBuilder::with_id("leave", "Leave meeting").enabled(false).build(app)?;
+    let meeting_page = MenuItemBuilder::with_id("meeting_page", "Open meeting page").enabled(false).build(app)?;
+    let ask_page = MenuItemBuilder::with_id("ask_page", "Ask your meetings").build(app)?;
     let resume = MenuItemBuilder::with_id("pause:resume", "Resume").enabled(false).build(app)?;
     let pause = SubmenuBuilder::with_id(app, "pause", "Pause")
         .item(&MenuItemBuilder::with_id("pause:hour", "For 1 hour").build(app)?)
@@ -84,7 +87,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let settings = MenuItemBuilder::with_id("settings", "Settings\u{2026}").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit Lumi").build(app)?;
     let menu = MenuBuilder::new(app)
-        .items(&[&status, &PredefinedMenuItem::separator(app)?, &open, &show, &leave])
+        .items(&[&status, &PredefinedMenuItem::separator(app)?, &open, &meeting_page, &ask_page, &show, &leave])
         .item(&pause)
         .items(&[&settings, &PredefinedMenuItem::separator(app)?, &quit])
         .build()?;
@@ -111,13 +114,20 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
-    app.manage(TrayHandles { status, show, resume, leave, icon: Mutex::new(name), line: Mutex::new(String::new()) });
+    app.manage(TrayHandles { status, show, resume, leave, meeting_page, icon: Mutex::new(name), line: Mutex::new(String::new()) });
     Ok(())
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "open" => commands::open_lumi(app),
+        "meeting_page" | "ask_page" => {
+            let page = if id == "meeting_page" { "meeting" } else { "ask" };
+            if let Err(e) = commands::open_page(app, page) {
+                log::warn!("open {page} page: {e}");
+                companion::toast(app, "error", e, 6);
+            }
+        }
         "show" => {
             let visible = !companion::is_visible(app);
             let h = app.clone();
@@ -174,6 +184,7 @@ pub fn update(app: &AppHandle, snap: &Snapshot) {
     let _ = h.show.set_checked(companion::is_visible(app));
     let _ = h.resume.set_enabled(snap.status == "paused" && snap.companion.join_policy != "never");
     let _ = h.leave.set_enabled(snap.meeting.is_some());
+    let _ = h.meeting_page.set_enabled(snap.meeting.is_some());
     let (name, bytes) = icon_bytes(icon_kind(snap), dark_bar(app));
     let mut cur = h.icon.lock().unwrap();
     if *cur != name {

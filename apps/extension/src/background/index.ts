@@ -7,14 +7,15 @@
 import { build } from "../shared/protocol";
 import type { ClientMessage, ServerEvent } from "../shared/protocol";
 import {
-  BackendError, createSession, sessionBody, stopMeeting, streamUrl, approveInteraction, dismissInteraction,
+  BackendError, createSession, sessionBody, stopMeeting, streamUrl, approveInteraction, dismissInteraction, answerToolApproval,
   listDetections, reportDetection, respondDetection, wsUrlFor, type Conn,
 } from "../shared/backend";
 import {
   ASK_GRACE_MS, PROMPTS_KEY, REPORTED_KEY, answered, badgeFor, isPromptLive, makePrompt, planFor, type JoinPrompt,
 } from "../shared/companion";
 import type { Detection, Meeting } from "../shared/types";
-import { applyEvent, emptyFeed, setInteractionStatus, type Feed } from "../shared/feed";
+import { applyEvent, emptyFeed, resolveApproval, setInteractionStatus, type Feed } from "../shared/feed";
+import { isApprovalDecision } from "../shared/approvals";
 import { isFor, type OffscreenStartConfig, type Reply, type ToContent, type ToOffscreen, type ToWorker } from "../shared/messages";
 import { isLocalUrl, loadSettings, meetingDashboardUrl, migrateStoredSettings, originPattern, SETTINGS_KEY, type Settings } from "../shared/settings";
 import {
@@ -399,7 +400,7 @@ async function onServerEvent(ev: ServerEvent): Promise<void> {
       return;
     default:
       feed = applyEvent(feed, ev);
-      saveFeedSoon(ev.type === "summary" || ev.type === "suggestion");
+      saveFeedSoon(ev.type === "summary" || ev.type === "suggestion" || ev.type === "tool_approval" || ev.type === "tool_approval_resolved");
       if (ev.type === "status" && ev.data.title && !session.title) await setSession({ title: ev.data.title });
       if (ev.type === "summary" && session.status === "stopping") await finishEnded("");
   }
@@ -625,6 +626,24 @@ async function handle(msg: ToWorker, sender: chrome.runtime.MessageSender): Prom
         }
       }
       feed = setInteractionStatus(feed, id, msg.kind === "session/approve" ? "approved" : "dismissed");
+      saveFeedSoon(true);
+      return { ok: true };
+    }
+    case "session/toolApproval": {
+      const meetingId = (feed.approvals ?? []).find((a) => a.id === msg.approvalId)?.meeting_id || session.meetingId;
+      if (!meetingId || !msg.approvalId || !isApprovalDecision(msg.decision)) return { ok: false, error: "Nothing is waiting for an answer." };
+      const s = await loadSettings();
+      try {
+        await answerToolApproval({ backendUrl: s.backendUrl, apiToken: s.apiToken }, meetingId, msg.approvalId, msg.decision);
+      } catch (e) {
+        // already answered elsewhere or ran out: drop it here too
+        if (e instanceof BackendError && (e.kind === "not_found" || e.status === 409)) {
+          feed = resolveApproval(feed, msg.approvalId);
+          saveFeedSoon(true);
+        }
+        return { ok: false, error: (e as Error).message };
+      }
+      feed = resolveApproval(feed, msg.approvalId);
       saveFeedSoon(true);
       return { ok: true };
     }

@@ -93,17 +93,17 @@ const STEPS: { title: string; body: ReactNode; visual: ReactNode }[] = [
     body: (
       <>
         Lumi notices the call and asks, <span className="text-fg">&ldquo;Hey, can I join in?&rdquo;</span> One click
-        and it's in. Say no and it stays out.
+        and it joins as a participant and says hello in the chat. Say no and it stays out.
       </>
     ),
     visual: <AskVisual />,
   },
   {
-    title: "Get answers, translation and notes",
+    title: "Get answers, docs and notes",
     body: (
       <>
-        Say <span className="text-fg">&ldquo;Hey Lumi&rdquo;</span> to ask anything. It answers with sources, translates
-        as people speak and writes up what was decided.
+        Say <span className="text-fg">&ldquo;Hey Lumi&rdquo;</span> to ask anything. It answers in writing with sources,
+        drafts docs as you talk and shares a recap before the call ends.
       </>
     ),
     visual: <ResultVisual />,

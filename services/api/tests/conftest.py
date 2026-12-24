@@ -62,7 +62,7 @@ def settings(tmp_path: Path) -> Settings:
 
 @pytest.fixture
 def services(settings: Settings) -> Services:
-    return Services(
+    svc = Services(
         settings=settings,
         db=Database(settings.resolved_database_url),
         bus=EventBus(),
@@ -72,6 +72,10 @@ def services(settings: Settings) -> Services:
         stt=FakeSTT(),
         tts=FakeTTS(),
     )
+    # The product default is to ask the owner before a web search from the call (tests/test_meetings_v3.py
+    # covers that); the older pipeline tests exercise search itself, so they run with it allowed.
+    svc.runtime.update({"tools": {"web_search": "allow"}})
+    return svc
 
 
 def chromium_path() -> str | None:

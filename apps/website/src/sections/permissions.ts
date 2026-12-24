@@ -13,6 +13,16 @@ export interface Level {
   tag?: string;
 }
 
+/**
+ * How Lumi joins once it may (the app's `companion.join_mode`, default "auto"): as a visible participant
+ * where the meeting app allows it, otherwise by listening on this computer.
+ */
+export const JOIN_WAYS: { app: string; how: string }[] = [
+  { app: "Google Meet", how: "Joins as a participant" },
+  { app: "Microsoft Teams", how: "Joins as a participant" },
+  { app: "Zoom and others", how: "Listens on your computer" },
+];
+
 export const LEVELS: Level[] = [
   {
     id: "ask",
@@ -25,7 +35,7 @@ export const LEVELS: Level[] = [
     id: "auto",
     title: "Join without asking",
     short: "Lumi joins on its own and tells you, with a one-click Leave.",
-    preview: "Lumi joins as soon as the meeting starts and shows a notice you can dismiss or use to send it away.",
+    preview: "Lumi joins as soon as the meeting starts, says hello in the chat and shows you a notice you can dismiss or use to send it away.",
   },
   {
     id: "calendar",
@@ -37,7 +47,7 @@ export const LEVELS: Level[] = [
     id: "quiet",
     title: "Join quietly",
     short: "Lumi joins without asking, but only listens and takes notes.",
-    preview: "Lumi joins without asking and never speaks. It listens, takes notes and answers only on your screen.",
+    preview: "Lumi joins without asking and never posts or speaks. It listens, takes notes and answers only on your screen.",
   },
   {
     id: "never",

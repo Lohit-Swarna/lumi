@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
-from .api import admin, auth, companion, extension
+from .api import admin, auth, companion, extension, workspace
 from .api import setup as setup_api
 from .api.routes import VERSION, router, ws_router
 from .companion.calendar import CalendarWatcher
@@ -66,6 +66,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app.include_router(admin.router)
     app.include_router(extension.router)
     app.include_router(companion.router)
+    app.include_router(workspace.router)
     app.include_router(setup_api.router)
     app.include_router(ws_router)
     app.include_router(extension.ws_router)

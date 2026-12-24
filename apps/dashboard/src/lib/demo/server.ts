@@ -3,12 +3,16 @@
  * keeps changes in memory for the session, and simulates a live meeting event stream.
  */
 import { decide as decideJoin, isPending } from "../companion";
-import { exportMeeting } from "../exporters";
+import { exportMeeting, recapText } from "../exporters";
 import { isActive } from "../format";
 import { deepMerge } from "../settings";
 import type {
   Activity,
+  Artifact,
+  ArtifactKind,
   AskResult,
+  CalendarEvent,
+  EventChoice,
   Detection,
   DetectionResponse,
   DetectionResult,
@@ -27,7 +31,11 @@ import type {
   SourceAggregate,
   Stats,
   Summary,
+  ToolApproval,
+  ToolGrant,
+  WorkItem,
 } from "../types";
+import { normalizeItems } from "../workItems";
 import { ApiError } from "../api";
 import {
   buildActivity,
@@ -45,6 +53,7 @@ import {
   pipeline,
   src,
 } from "./fixtures";
+import { buildArtifacts, buildCalendar, decorateDetails, draftFor, memoryAnswer, reviseContent } from "./workspace";
 
 export const LIVE_ID = "a1f3c9d2";
 
@@ -59,6 +68,9 @@ interface DemoState {
   detections: Detection[];
   setup: SetupStatus;
   seq: number;
+  artifacts: Artifact[];
+  approvals: ToolApproval[];
+  calendar: CalendarEvent[];
 }
 
 let state: DemoState | null = null;
@@ -67,6 +79,7 @@ const timers = new Set<ReturnType<typeof setTimeout>>();
 function db(): DemoState {
   if (state) return state;
   const details = buildFixtures().map(buildDetail);
+  decorateDetails(details);
   state = {
     details: new Map(details.map((d) => [d.meeting.id, d])),
     searches: buildSearches(details),
@@ -76,6 +89,9 @@ function db(): DemoState {
     detections: buildDetections(),
     setup: buildSetup(!demoFlag("setup")),
     seq: 1,
+    artifacts: buildArtifacts(),
+    approvals: [],
+    calendar: buildCalendar(),
   };
   return state;
 }
@@ -102,6 +118,10 @@ function demoSettings(): Settings {
   const s = structuredClone(DEFAULT_SETTINGS);
   s.companion.calendar_ics_urls = ["https://calendar.google.com/calendar/ical/priya.raman%40northwind.example/private-5f2c9a/basic.ics"];
   s.companion.apps.slack = "never";
+  // The demo answers "Can I join?" prompts by listening on this computer (no bot can join a pretend call).
+  s.companion.join_mode = "listen_local";
+  s.companion.event_choices = { "evt-weekly-sync": "join", "evt-1on1-sam": "skip" };
+  s.guests = { mode: "notes_only", team_domains: ["northwind.example"], team_names: ["Priya Raman", "Sam Okafor", "Lena Fischer", "Diego Alvarez"] };
   return s;
 }
 
@@ -114,9 +134,11 @@ export function resetDemo() {
   liveLoopStarted = false;
   detectLoopStarted = false;
   setupRunning = false;
+  scriptAt = 0;
+  waitingAnswers.clear();
 }
 
-export const demoTimings = { incomingDetectionMs: 6000, setupStepMs: 450 };
+export const demoTimings = { incomingDetectionMs: 6000, setupStepMs: 450, draftMs: 2400 };
 
 function later(ms: number, fn: () => void): ReturnType<typeof setTimeout> {
   const t = setTimeout(() => {
@@ -233,10 +255,23 @@ function answerFlow(d: MeetingDetail, interaction: Omit<Interaction, "id" | "mee
 
 // --- the scripted live meeting
 
+interface SearchAsk {
+  asker: string;
+  line: string;
+  question: string;
+  query: string;
+  answer: string;
+  offline: string;
+  sources: Interaction["sources"];
+}
+
 type ScriptStep =
   | { say: [string, string, Partial<Segment>?] }
   | { ask: Omit<Interaction, "id" | "meeting_id" | "created_at">; line: string }
-  | { notes: string };
+  | { notes: string }
+  | { item: WorkItem }
+  | { search: SearchAsk }
+  | { artifact: { kind: ArtifactKind; request: string; by: string; line: string } };
 
 const SCRIPT: ScriptStep[] = [
   { say: ["Lena Fischer", "I'd rather not keep a recorder tab open. People close it by accident."] },
@@ -264,6 +299,19 @@ const SCRIPT: ScriptStep[] = [
   { say: ["Priya Raman", "Okay, let's wrap the extension item. Anything else?"] },
   { say: ["Diego Alvarez", "Just a reminder that retention defaults to keep forever. We should change that before launch."] },
   { say: ["Priya Raman", "Good catch. Let's put it on next week's agenda."] },
+  { item: { id: "a-live-4", text: "Propose a default retention period before launch", owner: "Diego Alvarez", due: "Next sync", done: false, source: "lumi", edited: false } },
+  {
+    search: {
+      asker: "Lena Fischer",
+      line: "Hey Lumi, which Chrome version added offscreen documents for audio?",
+      question: "Which Chrome version added offscreen documents for audio?",
+      query: "chrome offscreen document audio capture version",
+      answer: "Offscreen documents arrived in Chrome 109, and since Chrome 116 a service worker can pass a tab capture stream to one [1].",
+      offline: "I didn't search the web for this. From what I know, offscreen documents arrived around Chrome 109, but please check the release notes.",
+      sources: [{ index: 1, title: "Audio recording and screen capture", url: "https://developer.chrome.com/docs/extensions/how-to/web-platform/screen-capture", domain: "developer.chrome.com", snippet: "Since Chrome 116 you can call getMediaStreamId in a service worker and consume the stream in an offscreen document.", score: 0.88, engine: "bing" }],
+    },
+  },
+  { artifact: { kind: "doc", request: "draft an agenda for next week's sync", by: "Priya Raman", line: "Lumi, draft an agenda for next week's sync." } },
 ];
 let scriptAt = 0;
 
@@ -279,12 +327,142 @@ function liveTick() {
   } else if ("ask" in step) {
     streamSegment(d, step.ask.asked_by, step.line);
     later(900, () => answerFlow(d, step.ask, { voice: false }));
-  } else {
-    d.notes = step.notes;
-    emit({ type: "notes", meeting_id: LIVE_ID, data: { notes: step.notes } });
-    recordActivity(LIVE_ID, { agent: "summary", action: "Updated running notes", detail: "5 bullets", duration_ms: 2100 });
+  } else if ("notes" in step) {
+    // A person edited the notes: Lumi leaves them alone until someone hands them back.
+    if (!d.notes_locked) {
+      d.notes = step.notes;
+      d.meeting.notes = step.notes;
+      emit({ type: "notes", meeting_id: LIVE_ID, data: { notes: step.notes, locked: false } });
+      recordActivity(LIVE_ID, { agent: "summary", action: "Updated running notes", detail: "5 bullets", duration_ms: 2100 });
+    } else recordActivity(LIVE_ID, { agent: "summary", action: "Left the notes as you wrote them", detail: "notes are locked", duration_ms: 3, status: "skipped" });
+  } else if ("item" in step) {
+    const cur = d.action_items ?? [];
+    if (!cur.some((i) => i.id === step.item.id)) {
+      setItems(d, [...cur, { ...step.item }]);
+      recordActivity(LIVE_ID, { agent: "summary", action: "Added an action item", detail: step.item.text, duration_ms: 900 });
+    }
+  } else if ("search" in step) {
+    streamSegment(d, step.search.asker, step.search.line);
+    later(900, () => searchFlow(d, step.search));
+  } else if (scriptAt <= SCRIPT.length) {
+    // Draft a doc once per session (not on every loop of the script).
+    const a = step.artifact;
+    streamSegment(d, a.by, a.line);
+    later(900, () => startArtifact(d, a.kind, a.request, a.by));
   }
   later(scriptAt % SCRIPT.length === 0 ? 25000 : demoConfig.tick, liveTick);
+}
+
+
+// --- v3: action items, tool approvals, docs and whiteboards
+
+function setItems(d: MeetingDetail, items: WorkItem[]) {
+  d.action_items = items;
+  d.meeting.action_items = items;
+  emit({ type: "action_items", meeting_id: d.meeting.id, data: { items: structuredClone(items) } });
+}
+
+/** Whether Lumi may post in the call (live, in the meeting, and no outside guests in notes-only mode). */
+function mayPost(d: MeetingDetail): boolean {
+  const notesOnly = (d.meeting.guests?.length ?? 0) > 0 && (d.meeting.guest_mode ?? "notes_only") === "notes_only";
+  return d.meeting.status === "in_meeting" && d.meeting.chat_replies && d.meeting.response_policy !== "silent" && !notesOnly;
+}
+
+function postInCall(d: MeetingDetail, text: string) {
+  const seg = addSegment(d, d.meeting.bot_name, text, { source: "assistant" });
+  emit({ type: "segment", meeting_id: d.meeting.id, data: seg });
+}
+
+const waitingAnswers = new Map<string, (web: boolean) => void>();
+
+/** An answer that needs the web: ask first unless a setting or a grant already says yes (or no). */
+function searchFlow(d: MeetingDetail, a: SearchAsk) {
+  const tools = db().settings.tools;
+  const answer = (web: boolean) =>
+    answerFlow(d, {
+      channel: "voice",
+      asked_by: a.asker,
+      question: a.question,
+      answer: web ? a.answer : a.offline,
+      status: d.meeting.response_policy === "suggest" ? "suggested" : "answered",
+      sources: web ? a.sources : [],
+      used_search: web,
+      grounded: web,
+      latency_ms: web ? 1900 : 950,
+    }, { voice: d.meeting.voice_replies });
+  const grant = d.meeting.tool_grants?.web_search;
+  if (tools.web_search === "never" || grant === "deny") return answer(false);
+  if (tools.web_search === "allow" || grant === "meeting" || grant === "always") return answer(true);
+  const ap: ToolApproval = {
+    id: `ta_${nextId()}`,
+    meeting_id: d.meeting.id,
+    tool: "web_search",
+    question: a.question,
+    query: a.query,
+    asker: a.asker,
+    channel: "voice",
+    expires_at: iso(Date.now() + tools.approval_timeout_s * 1000),
+    status: "pending",
+  };
+  db().approvals.push(ap);
+  waitingAnswers.set(ap.id, answer);
+  emit({ type: "tool_approval", meeting_id: d.meeting.id, data: { ...ap } });
+  recordActivity(d.meeting.id, { agent: "research", action: "Asked before searching the web", detail: `"${a.question.slice(0, 60)}"`, duration_ms: 2, status: "skipped" });
+  if (mayPost(d) && d.meeting.response_policy === "auto") postInCall(d, "I'd need to search the web for that. Waiting for an OK.");
+  later(tools.approval_timeout_s * 1000, () => {
+    if (db().approvals.some((x) => x.id === ap.id)) resolveApproval(ap.id, "deny");
+  });
+}
+
+function resolveApproval(id: string, decision: ToolGrant): ToolApproval {
+  const list = db().approvals;
+  const ap = list.find((x) => x.id === id);
+  if (!ap) throw new ApiError(404, "This question was already answered");
+  db().approvals = list.filter((x) => x.id !== id);
+  const d = db().details.get(ap.meeting_id);
+  if (d && (decision === "meeting" || decision === "always")) d.meeting.tool_grants = { ...d.meeting.tool_grants, web_search: decision };
+  if (decision === "always") db().settings.tools.web_search = "allow";
+  const done = { ...ap, status: "resolved", decision };
+  emit({ type: "tool_approval_resolved", meeting_id: ap.meeting_id, data: { id, decision } });
+  const run = waitingAnswers.get(id);
+  waitingAnswers.delete(id);
+  run?.(decision !== "deny");
+  return done;
+}
+
+function startArtifact(d: MeetingDetail, kind: ArtifactKind, request: string, by: string, title?: string): Artifact {
+  const now = iso(Date.now());
+  const a: Artifact = {
+    id: `art_${Math.random().toString(16).slice(2, 10)}`,
+    meeting_id: d.meeting.id,
+    kind,
+    title: title || (kind === "doc" ? "New doc" : "New whiteboard"),
+    status: "drafting",
+    request,
+    requested_by: by,
+    created_at: now,
+    updated_at: now,
+    version: 1,
+    error: "",
+    content: kind === "doc" ? { markdown: "" } : { notes: [], groups: [] },
+  };
+  db().artifacts.unshift(a);
+  emit({ type: "artifact", meeting_id: d.meeting.id, data: { artifact: structuredClone(a) } });
+  recordActivity(d.meeting.id, { agent: "answer", action: kind === "doc" ? "Drafting a doc" : "Drafting a whiteboard", detail: `"${request.slice(0, 60)}"`, duration_ms: 5 });
+  later(demoTimings.draftMs, () => {
+    if (!db().artifacts.includes(a)) return;
+    const draft = draftFor(kind, request, d);
+    Object.assign(a, { status: "ready", title: title || draft.title, content: draft.content, updated_at: iso(Date.now()) });
+    emit({ type: "artifact", meeting_id: d.meeting.id, data: { artifact: structuredClone(a) } });
+    if (isActive(d.meeting.status) && mayPost(d)) postInCall(d, `I started "${a.title}". It's on this meeting's page in Lumi.`);
+  });
+  return a;
+}
+
+function getArtifact(id: string): Artifact {
+  const a = db().artifacts.find((x) => x.id === id);
+  if (!a) throw new ApiError(404, "Not found");
+  return a;
 }
 
 // ------------------------------------------------------------------ helpers
@@ -327,9 +505,15 @@ function newMeeting(partial: Partial<Meeting> & Pick<Meeting, "url" | "platform"
     started_at: null,
     ended_at: null,
     summary: null,
+    notes: "",
+    notes_locked: false,
+    action_items: [],
+    guests: [],
+    guest_mode: s.guests.mode,
+    tool_grants: {},
     ...partial,
   };
-  const d: MeetingDetail = { meeting, segments: [], interactions: [], notes: "", live: true, diagnostics: null };
+  const d: MeetingDetail = { meeting, segments: [], interactions: [], notes: "", live: true, diagnostics: null, notes_locked: false, action_items: [] };
   db().details.set(id, d);
   later(900, () => setStatus(d, "joining", { status_detail: "Opening the meeting page" }));
   later(2200, () => {
@@ -627,7 +811,8 @@ on("POST", "/api/companion/detections/:id/respond", (m, _q, b) => {
   const c = db().settings.companion;
   const result: DetectionResult = { detection: d };
   const join = (mode = body.mode ?? c.join_mode) => {
-    const bot = mode === "participant_bot" && !!d.url && (d.app === "google_meet" || d.app === "teams");
+    // "auto" (v3 default) joins as a visible participant when the link is Google Meet or Teams.
+    const bot = (mode === "participant_bot" || mode === "auto") && !!d.url && (d.app === "google_meet" || d.app === "teams");
     const meeting = newMeeting({ url: d.url || "", platform: d.app === "teams" ? "teams" : d.app === "google_meet" ? "google_meet" : "unknown", title: d.title || "Meeting", mode: bot ? "bot" : "local", response_policy: d.decision === "quiet" ? "silent" : c.join_policy === "quiet" ? "silent" : db().settings.assistant.response_policy });
     result.meeting = meeting.meeting;
     if (!bot) result.stream_url = `/api/extension/sessions/${meeting.meeting.id}/stream`;
@@ -750,6 +935,134 @@ on("POST", "/api/assistant/ask", async (_m, _q, b) => {
 on("POST", "/api/assistant/translate", (_m, _q, b) => ({ translation: `[${(b as { target?: string })?.target ?? "?"}] ${(b as { text?: string })?.text ?? ""}` }));
 on("POST", "/api/assistant/speak", () => new Blob([], { type: "audio/wav" }));
 on("POST", "/api/assistant/transcribe", () => ({ text: "This is a demo transcription of your file.", language: "en", seconds: 4.2, latency_ms: 610 }));
+
+
+// ------------------------------------------------------------------ v3: notes, action items, recap
+
+on("PUT", "/api/meetings/:id/notes", (m, _q, b) => {
+  const d = get(m[1]);
+  const notes = String((b as { notes?: string })?.notes ?? "");
+  d.notes = notes;
+  d.notes_locked = true;
+  d.meeting = { ...d.meeting, notes, notes_locked: true };
+  emit({ type: "notes", meeting_id: d.meeting.id, data: { notes, locked: true } });
+  return structuredClone(d.meeting);
+});
+on("POST", "/api/meetings/:id/notes/unlock", (m) => {
+  const d = get(m[1]);
+  d.notes_locked = false;
+  d.meeting = { ...d.meeting, notes_locked: false };
+  emit({ type: "notes", meeting_id: d.meeting.id, data: { notes: d.notes, locked: false } });
+  return structuredClone(d.meeting);
+});
+on("PUT", "/api/meetings/:id/action-items", (m, _q, b) => {
+  const d = get(m[1]);
+  const before = new Map((d.action_items ?? []).map((i) => [i.id, i]));
+  const items = normalizeItems((b as { items?: Partial<WorkItem>[] })?.items).map((i) => {
+    const old = before.get(i.id);
+    const changed = old && (old.text !== i.text || old.owner !== i.owner || old.due !== i.due);
+    return old?.source === "lumi" && changed ? { ...i, edited: true } : i;
+  });
+  setItems(d, items);
+  return { items: structuredClone(items) };
+});
+on("POST", "/api/meetings/:id/recap", (m, _q, b) => {
+  const d = get(m[1]);
+  const text = recapText(d);
+  const posted = !!(b as { post?: boolean })?.post && mayPost(d);
+  if (posted) {
+    postInCall(d, text);
+    recordActivity(d.meeting.id, { agent: "summary", action: "Shared a recap in the call", detail: `${(d.action_items ?? []).length} action items`, duration_ms: 1200 });
+  }
+  return { text, posted };
+});
+
+// ------------------------------------------------------------------ v3: docs and whiteboards
+
+on("GET", "/api/meetings/:id/artifacts", (m) => {
+  get(m[1]);
+  return { artifacts: structuredClone(db().artifacts.filter((a) => a.meeting_id === m[1]).sort((a, b) => b.created_at.localeCompare(a.created_at))) };
+});
+on("POST", "/api/meetings/:id/artifacts", (m, _q, b) => {
+  const d = get(m[1]);
+  const body = (b ?? {}) as { kind?: ArtifactKind; request?: string; title?: string };
+  if (body.kind !== "doc" && body.kind !== "whiteboard") throw new ApiError(422, "kind must be doc or whiteboard");
+  if (!body.request?.trim()) throw new ApiError(422, "Say what to draft");
+  return structuredClone(startArtifact(d, body.kind, body.request.trim(), "You", body.title?.trim()));
+});
+on("GET", "/api/artifacts/:aid", (m) => structuredClone(getArtifact(m[1])));
+on("PUT", "/api/artifacts/:aid", (m, _q, b) => {
+  const a = getArtifact(m[1]);
+  const body = (b ?? {}) as { title?: string; content?: Artifact["content"]; version?: number };
+  if (body.version !== a.version) throw new ApiError(409, "Someone changed this in the meantime.", { current: structuredClone(a) });
+  if (body.title !== undefined) a.title = body.title;
+  if (body.content !== undefined) a.content = structuredClone(body.content);
+  a.version += 1;
+  a.updated_at = iso(Date.now());
+  a.status = "ready";
+  emit({ type: "artifact", meeting_id: a.meeting_id, data: { artifact: structuredClone(a) } });
+  return structuredClone(a);
+});
+on("DELETE", "/api/artifacts/:aid", (m) => {
+  getArtifact(m[1]);
+  db().artifacts = db().artifacts.filter((x) => x.id !== m[1]);
+  return undefined;
+});
+on("POST", "/api/artifacts/:aid/revise", (m, _q, b) => {
+  const a = getArtifact(m[1]);
+  const req = String((b as { request?: string })?.request ?? "").trim();
+  if (!req) throw new ApiError(422, "Say what to change");
+  a.status = "drafting";
+  a.updated_at = iso(Date.now());
+  emit({ type: "artifact", meeting_id: a.meeting_id, data: { artifact: structuredClone(a) } });
+  later(demoTimings.draftMs, () => {
+    if (!db().artifacts.includes(a)) return;
+    a.content = reviseContent(a, req);
+    a.status = "ready";
+    a.version += 1;
+    a.updated_at = iso(Date.now());
+    emit({ type: "artifact", meeting_id: a.meeting_id, data: { artifact: structuredClone(a) } });
+  });
+  return structuredClone(a);
+});
+
+// ------------------------------------------------------------------ v3: tool approvals, memory, calendar
+
+on("GET", "/api/meetings/:id/tool-approvals", (m) => structuredClone(db().approvals.filter((a) => a.meeting_id === m[1])));
+on("POST", "/api/meetings/:id/tool-approvals/:aid", (_m, _q, b) => {
+  const decision = (b as { decision?: ToolGrant })?.decision;
+  if (!decision || !["once", "meeting", "always", "deny"].includes(decision)) throw new ApiError(422, "Unknown decision");
+  return { approval: resolveApproval(decodeURIComponent(_m[2]), decision) };
+});
+on("POST", "/api/memory/ask", async (_m, _q, b) => {
+  const body = (b ?? {}) as { question?: string; meeting_ids?: string[]; days?: number };
+  if (!body.question?.trim()) throw new ApiError(422, "Ask a question");
+  await sleep(500);
+  return memoryAnswer(body.question, [...db().details.values()], body);
+});
+on("GET", "/api/companion/calendar", () => {
+  const choices = db().settings.companion.event_choices ?? {};
+  const team = db().settings.guests.team_domains;
+  const upcoming = db().calendar.map((e) => ({
+    ...e,
+    has_guests: team.length ? (e.attendees ?? []).some((a) => !team.includes(a.split("@")[1] ?? "")) : false,
+    lumi: (choices[e.key] ?? "auto") as EventChoice,
+  }));
+  const fetched = iso(Date.now() - 4 * 60_000);
+  return { calendars: db().settings.companion.calendar_ics_urls.map((u, i) => ({ index: i, host: new URL(u).hostname, ok: true, fetched_at: fetched })), events: upcoming.length, upcoming };
+});
+on("PUT", "/api/companion/calendar/events/:key", (m, _q, b) => {
+  const key = decodeURIComponent(m[1]);
+  const lumi = (b as { lumi?: EventChoice })?.lumi;
+  if (lumi !== "auto" && lumi !== "join" && lumi !== "skip") throw new ApiError(422, "lumi must be auto, join or skip");
+  if (!db().calendar.some((e) => e.key === key)) throw new ApiError(404, "No such event");
+  const c = db().settings.companion;
+  const next = { ...(c.event_choices ?? {}) };
+  if (lumi === "auto") delete next[key];
+  else next[key] = lumi;
+  c.event_choices = next;
+  return { key, lumi };
+});
 
 export async function demoRequest(method: string, path: string, body?: unknown): Promise<unknown> {
   const url = new URL(path, "http://demo.local");

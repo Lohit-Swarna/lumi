@@ -1,7 +1,7 @@
 // Extension stream protocol: WS /api/extension/sessions/{id}/stream?token=
 // Builders for client -> server text frames and a defensive parser for server -> client messages.
 
-import type { Activity, Interaction, Meeting, Segment, Summary } from "./types";
+import type { Activity, ApprovalDecision, Interaction, Meeting, Segment, Summary, ToolApproval } from "./types";
 
 // ---------------------------------------------------------------- client -> server
 
@@ -61,6 +61,8 @@ export type ServerEvent =
   | { type: "activity"; meeting_id: string; data: Activity }
   | { type: "speaking"; meeting_id: string; data: { text: string; duration_s?: number } }
   | { type: "error"; meeting_id: string; data: { message: string } }
+  | { type: "tool_approval"; meeting_id: string; data: ToolApproval }
+  | { type: "tool_approval_resolved"; meeting_id: string; data: { id: string; decision?: ApprovalDecision | string } }
   | { type: "ping"; meeting_id: string; data: unknown }
   | { type: "send_chat"; meeting_id: string; data: { text: string; interaction_id?: number } }
   | { type: "speak"; meeting_id: string; data: { wav_b64: string; text?: string; interaction_id?: number } };
@@ -70,6 +72,7 @@ export type ServerEventType = ServerEvent["type"];
 const KNOWN: ReadonlySet<string> = new Set<ServerEventType>([
   "status", "segment", "segment_update", "thinking", "progress", "interaction", "suggestion",
   "notes", "summary", "activity", "speaking", "error", "ping", "send_chat", "speak",
+  "tool_approval", "tool_approval_resolved",
 ]);
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -119,6 +122,27 @@ export function parseServerEvent(raw: string): ServerEvent | null {
       return { type, meeting_id, data: data as { wav_b64: string; text?: string; interaction_id?: number } };
     case "error":
       return { type, meeting_id, data: { message: isObj(data) && typeof data.message === "string" ? data.message : "Unknown error" } };
+    case "tool_approval": {
+      if (!isObj(data) || typeof data.id !== "string" || !data.id) return null;
+      const str = (k: string) => (typeof data[k] === "string" ? (data[k] as string) : undefined);
+      return {
+        type,
+        meeting_id,
+        data: {
+          id: data.id,
+          meeting_id: str("meeting_id") || meeting_id || undefined,
+          tool: str("tool"),
+          question: str("question") ?? "",
+          query: str("query"),
+          asker: str("asker"),
+          channel: str("channel"),
+          expires_at: str("expires_at"),
+        },
+      };
+    }
+    case "tool_approval_resolved":
+      if (!isObj(data) || typeof data.id !== "string" || !data.id) return null;
+      return { type, meeting_id, data: { id: data.id, decision: typeof data.decision === "string" ? data.decision : undefined } };
     default:
       if (!isObj(data)) return null;
       return { type, meeting_id, data } as ServerEvent;

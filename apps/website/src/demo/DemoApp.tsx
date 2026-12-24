@@ -4,6 +4,7 @@ import {
   Check,
   CircleDashed,
   Ear,
+  FileText,
   Globe,
   Hand,
   ListChecks,
@@ -26,6 +27,7 @@ import { cn } from "../lib/cn";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { CitedText, SourceCard } from "./parts";
 import {
+  APPROVAL_CHOICES,
   MEETING,
   PRESET_LIST,
   SPEAKERS,
@@ -47,6 +49,7 @@ import { usePlayer } from "./usePlayer";
 const STAGE_ICONS: Record<StageId, LucideIcon> = {
   ask: Hand,
   listen: AudioLines,
+  doc: FileText,
   wake: Ear,
   research: Globe,
   answer: MessageSquareText,
@@ -59,7 +62,7 @@ const LANGS: { id: Lang; label: string; lang?: string }[] = [
   { id: "hi", label: "हिन्दी", lang: "hi" },
 ];
 
-type Tab = "research" | "answer" | "summary";
+type Tab = "research" | "answer" | "doc" | "summary";
 
 /* ------------------------------------------------------------------------------------------------ */
 
@@ -109,7 +112,7 @@ function StatusDot({ status }: { status: StageStatus }) {
 
 function Pipeline({ stages }: { stages: DemoState["stages"] }) {
   return (
-    <ol aria-label="What Lumi is doing" className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-6">
+    <ol aria-label="What Lumi is doing" className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4 lg:grid-cols-7">
       {STAGES.map((s) => {
         const st = stages[s.id];
         const Icon = STAGE_ICONS[s.id];
@@ -437,8 +440,9 @@ export default function DemoApp() {
                           <div className="flex flex-wrap items-center gap-2 text-[12px]">
                             <span className={cn("font-medium", sp.ai ? "text-violet" : "text-fg")}>{sp.name}</span>
                             {s.addressed && <Badge tone="violet">asked Lumi</Badge>}
-                            {s.intro && <span className="text-faint">introduces itself</span>}
-                            {sp.ai && !s.intro && <span className="text-faint">spoken reply</span>}
+                            {s.asksForDoc && <Badge tone="violet">asked for a doc</Badge>}
+                            {s.intro && <span className="text-faint">says hello in the chat</span>}
+                            {sp.ai && !s.intro && <span className="text-faint">in the chat</span>}
                           </div>
                           <p className={cn("mt-0.5 text-[14px] leading-relaxed", s.addressed || sp.ai ? "text-fg" : "text-muted")}>
                             {s.text}
@@ -466,6 +470,7 @@ export default function DemoApp() {
               [
                 ["research", "Look-up"],
                 ["answer", "Answer"],
+                ["doc", "Doc"],
                 ["summary", "Notes"],
               ] as const
             ).map(([id, label]) => (
@@ -479,6 +484,9 @@ export default function DemoApp() {
               >
                 {label}
                 {id === "summary" && state.summary && <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-violet align-middle" />}
+                {id === "doc" && state.doc?.status === "drafting" && (
+                  <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-violet align-middle animate-pulse-soft" />
+                )}
               </Tabs.Trigger>
             ))}
           </Tabs.List>
@@ -525,6 +533,9 @@ export default function DemoApp() {
                 )}
               </div>
             </Tabs.Content>
+            <Tabs.Content value="doc" className="scrollbar-thin absolute inset-0 overflow-y-auto p-5 outline-none" data-scroll>
+              <DocPanel state={state} />
+            </Tabs.Content>
             <Tabs.Content value="summary" className="scrollbar-thin absolute inset-0 overflow-y-auto p-5 outline-none" data-scroll>
               <SummaryPanel state={state} />
             </Tabs.Content>
@@ -563,9 +574,12 @@ function ResearchPanel({ state }: { state: DemoState }) {
         </span>
       </Empty>
     );
-  if (!state.query) return <Empty>When a question needs the web, Lumi's search shows up here.</Empty>;
+  if (!state.query && !state.approval) return <Empty>When a question needs the web, Lumi asks you first, then its search shows up here.</Empty>;
   return (
     <div>
+      {state.approval && <ApprovalCard approval={state.approval} />}
+      {state.query && (
+      <>
       <div className="flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2">
         <Search size={14} strokeWidth={1.75} className="shrink-0 text-faint" />
         <span className="min-w-0 truncate text-[13px] text-fg">{state.query}</span>
@@ -611,6 +625,75 @@ function ResearchPanel({ state }: { state: DemoState }) {
           Lumi opens and reads the best pages, not just the snippets, and answers from what they say.
         </p>
       )}
+      </>
+      )}
+    </div>
+  );
+}
+
+function ApprovalCard({ approval }: { approval: NonNullable<DemoState["approval"]> }) {
+  const chosen = APPROVAL_CHOICES.find((c) => c.decision === approval.decision);
+  return (
+    <div className="mb-4 rounded-md border border-violet/40 bg-surface-1 p-3.5" aria-label="Lumi asks before searching the web">
+      <div className="flex items-center justify-between gap-2 text-[11.5px]">
+        <span className="flex items-center gap-1.5 font-medium text-violet">
+          <Globe size={13} strokeWidth={1.75} /> Web search
+        </span>
+        <span className="text-faint">{chosen ? `You chose \u201c${chosen.label}\u201d` : "Waiting for your OK"}</span>
+      </div>
+      <p className="mt-2 text-[13px] text-muted">
+        {approval.asker} asked: <span className="text-fg">&ldquo;{approval.question}&rdquo;</span>
+      </p>
+      <p className="mt-0.5 text-[13.5px] font-medium text-fg">Can I search the web for this?</p>
+      <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        {APPROVAL_CHOICES.map((c) => (
+          <span
+            key={c.decision}
+            className={cn(
+              "inline-flex h-7 items-center justify-center rounded-sm border px-2 text-[12px] transition-colors duration-200",
+              approval.decision === c.decision ? "border-violet/50 bg-violet-soft text-fg" : "border-line text-muted",
+              approval.decision && approval.decision !== c.decision && "opacity-50",
+            )}
+          >
+            {c.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DocPanel({ state }: { state: DemoState }) {
+  const d = state.doc;
+  if (!d) return <Empty>Ask Lumi for a doc or a whiteboard and it takes shape here while people talk.</Empty>;
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-2 text-[13px] font-medium text-fg">
+          <FileText size={15} strokeWidth={1.75} className="text-violet" /> {d.title}
+        </span>
+        {d.status === "drafting" ? <Badge tone="violet">Drafting</Badge> : <Badge tone="ok">Ready</Badge>}
+      </div>
+      <ul className="mt-4 space-y-2 text-[14px] leading-relaxed">
+        <AnimatePresence initial={false}>
+          {d.lines.map((line) => (
+            <m.li
+              key={line}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+              className={cn("flex gap-2", line.startsWith("Open:") ? "text-muted" : "text-fg")}
+            >
+              <span aria-hidden className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-faint" />
+              {line}
+            </m.li>
+          ))}
+        </AnimatePresence>
+      </ul>
+      {d.status === "drafting" && <span aria-hidden className="mt-2 inline-block h-4 w-[2px] bg-violet animate-blink" />}
+      <p className="mt-6 text-[11.5px] leading-relaxed text-faint">
+        The doc lives on the meeting's page in Lumi. Edit it during the call or after; Lumi keeps what you wrote.
+      </p>
     </div>
   );
 }
@@ -666,7 +749,12 @@ function SummaryPanel({ state }: { state: DemoState }) {
           </ul>
         </div>
       )}
-      <p className="text-[11.5px] text-faint">Copy or export the notes any time, or ask Lumi about them later.</p>
+      {state.recapShared && (
+        <p className="flex items-center gap-2 text-[12.5px] text-muted">
+          <Check size={14} strokeWidth={1.75} className="shrink-0 text-ok" />A recap went to the chat before the call ended.
+        </p>
+      )}
+      <p className="text-[11.5px] text-faint">Edit or export the meeting's page any time, or ask Lumi about it later.</p>
     </div>
   );
 }

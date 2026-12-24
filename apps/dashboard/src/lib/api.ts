@@ -7,7 +7,11 @@
  */
 import type {
   Activity,
+  Artifact,
+  ArtifactKind,
   AskResult,
+  CalendarStatus,
+  EventChoice,
   AuthStatus,
   Detection,
   DetectionResponse,
@@ -18,6 +22,7 @@ import type {
   LoginResult,
   Meeting,
   MeetingDetail,
+  MemoryAnswer,
   Models,
   PublicConfig,
   SearchRecord,
@@ -29,6 +34,9 @@ import type {
   StartMeetingBody,
   Stats,
   Summary,
+  ToolApproval,
+  ToolGrant,
+  WorkItem,
 } from "./types";
 
 export const TOKEN_KEY = "lumi.token";
@@ -86,11 +94,19 @@ export function isDemo(): boolean {
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** The parsed `detail` of the error body, when the server sent JSON (e.g. 409 `{"current": Artifact}`). */
+  readonly detail: unknown;
+  constructor(status: number, message: string, detail?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.detail = detail;
   }
+}
+
+/** True for a 409 "someone else changed it" answer. */
+export function isConflict(e: unknown): e is ApiError {
+  return e instanceof ApiError && e.status === 409;
 }
 
 /** True when the server does not implement the endpoint (older backend). */
@@ -117,6 +133,11 @@ function detailMessage(j: unknown, fallback: string): string {
   if (j && typeof j === "object" && "detail" in j) {
     const d = (j as { detail: unknown }).detail;
     if (typeof d === "string") return d;
+    if (d && typeof d === "object") {
+      const o = d as Record<string, unknown>;
+      if (typeof o.message === "string") return o.message;
+      if ("current" in o) return "Someone changed this in the meantime.";
+    }
     return JSON.stringify(d);
   }
   return fallback;
@@ -144,13 +165,16 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
   }
   if (!res.ok) {
     let msg = res.statusText || `HTTP ${res.status}`;
+    let detail: unknown;
     try {
-      msg = detailMessage(await res.json(), msg);
+      const j: unknown = await res.json();
+      msg = detailMessage(j, msg);
+      if (j && typeof j === "object" && "detail" in j) detail = (j as { detail: unknown }).detail;
     } catch {
       /* not JSON */
     }
     if (res.status === 401) window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, detail);
   }
   if (opts.raw) return (await res.blob()) as T;
   if (res.status === 204) return undefined as T;
@@ -208,6 +232,39 @@ export const api = {
   exportFile: (id: string, format: ExportFormat) =>
     request<Blob>("GET", `/api/meetings/${enc(id)}/export${qs({ format })}`, { raw: true }),
 
+  // v3: notes, action items, recap
+  saveNotes: (id: string, notes: string) => request<Meeting>("PUT", `/api/meetings/${enc(id)}/notes`, { body: { notes } }),
+  unlockNotes: (id: string) => request<Meeting>("POST", `/api/meetings/${enc(id)}/notes/unlock`),
+  saveActionItems: (id: string, items: WorkItem[]) =>
+    request<{ items: WorkItem[] }>("PUT", `/api/meetings/${enc(id)}/action-items`, { body: { items } }),
+  recap: (id: string, post: boolean) => request<{ text: string; posted: boolean }>("POST", `/api/meetings/${enc(id)}/recap`, { body: { post } }),
+
+  // v3: docs and whiteboards
+  artifacts: async (id: string) => {
+    const r = await request<{ artifacts: Artifact[] } | Artifact[]>("GET", `/api/meetings/${enc(id)}/artifacts`);
+    return Array.isArray(r) ? r : (r?.artifacts ?? []);
+  },
+  createArtifact: (id: string, body: { kind: ArtifactKind; request: string; title?: string }) =>
+    request<Artifact | undefined>("POST", `/api/meetings/${enc(id)}/artifacts`, { body }),
+  artifact: (aid: string) => request<Artifact>("GET", `/api/artifacts/${enc(aid)}`),
+  /** `version` must match the stored one, else ApiError 409 with the current artifact in `detail.current`. */
+  updateArtifact: (aid: string, body: { title?: string; content?: Artifact["content"]; version: number }) =>
+    request<Artifact>("PUT", `/api/artifacts/${enc(aid)}`, { body }),
+  deleteArtifact: (aid: string) => request<void>("DELETE", `/api/artifacts/${enc(aid)}`),
+  reviseArtifact: (aid: string, req: string) => request<Artifact | undefined>("POST", `/api/artifacts/${enc(aid)}/revise`, { body: { request: req } }),
+
+  // v3: tool approvals
+  toolApprovals: async (id: string) => {
+    const r = await request<ToolApproval[] | { approvals: ToolApproval[] }>("GET", `/api/meetings/${enc(id)}/tool-approvals`);
+    return Array.isArray(r) ? r : (r?.approvals ?? []);
+  },
+  decideToolApproval: (id: string, approvalId: string, decision: ToolGrant) =>
+    request<{ approval: ToolApproval }>("POST", `/api/meetings/${enc(id)}/tool-approvals/${enc(approvalId)}`, { body: { decision } }),
+
+  // v3: asking about past meetings
+  askMemory: (body: { question: string; meeting_ids?: string[]; days?: number }) =>
+    request<MemoryAnswer>("POST", "/api/memory/ask", { body }),
+
   // intelligence
   searches: (p: { meeting_id?: string; limit?: number } = {}) =>
     request<SearchRecord[]>("GET", `/api/searches${qs({ limit: 50, ...p })}`),
@@ -226,6 +283,9 @@ export const api = {
   detections: (active = false) => request<Detection[]>("GET", `/api/companion/detections${qs({ active: active || undefined })}`),
   respondDetection: (id: string, body: DetectionResponse) =>
     request<DetectionResult>("POST", `/api/companion/detections/${enc(id)}/respond`, { body }),
+  calendar: () => request<CalendarStatus>("GET", "/api/companion/calendar"),
+  setEventChoice: (key: string, lumi: EventChoice) =>
+    request<unknown>("PUT", `/api/companion/calendar/events/${enc(key)}`, { body: { lumi } }),
 
   // v2: first-run setup (model downloads are done by the app)
   setupStatus: () => request<SetupStatus>("GET", "/api/setup/status"),

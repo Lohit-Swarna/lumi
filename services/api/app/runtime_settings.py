@@ -7,6 +7,7 @@ table (one row per section), so they survive restarts.
 from __future__ import annotations
 
 import copy
+import re
 import threading
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -26,7 +27,7 @@ class _Section(BaseModel):
 class AssistantSettings(_Section):
     bot_name: str = Field("Lumi", min_length=1, max_length=60)
     response_policy: Literal["auto", "suggest", "silent"] = "auto"
-    voice_replies: bool = True
+    voice_replies: bool = False  # answers in writing by default; spoken answers are opt-in
     chat_replies: bool = True
 
     @field_validator("bot_name")
@@ -72,9 +73,55 @@ class SearchSettings(_Section):
     safe_search: int = Field(1, ge=0, le=2)
 
 
+class ToolSettings(_Section):
+    """Tools Lumi asks permission for (interfaces.md v3, "Tool approvals"). Web search is Lumi's tool."""
+
+    web_search: Literal["ask", "allow", "never"] = "ask"
+    approval_timeout_s: int = Field(90, ge=10, le=600)
+
+
+_DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+class GuestSettings(_Section):
+    """Outside guests (interfaces.md v3, "Guests"). With no team list nobody counts as a guest."""
+
+    mode: Literal["notes_only", "allow", "stay_out"] = "notes_only"
+    team_domains: list[str] = Field(default_factory=list, max_length=50)
+    team_names: list[str] = Field(default_factory=list, max_length=500)
+
+    @field_validator("team_domains")
+    @classmethod
+    def _domains(cls, domains: list[str]) -> list[str]:
+        out: list[str] = []
+        for d in domains:
+            d = d.strip().lower().lstrip("@")
+            if not d:
+                continue
+            if not _DOMAIN.match(d):
+                raise ValueError(f"not an email domain: {d[:60]!r}")
+            if d not in out:
+                out.append(d)
+        return out
+
+    @field_validator("team_names")
+    @classmethod
+    def _names(cls, names: list[str]) -> list[str]:
+        out: list[str] = []
+        for n in names:
+            n = " ".join(str(n).split())
+            if len(n) > 120:
+                raise ValueError("team names must be at most 120 characters")
+            if n and n.lower() not in {x.lower() for x in out}:
+                out.append(n)
+        return out
+
+
 JoinPolicy = Literal["ask", "auto", "calendar", "quiet", "never"]
 AppPolicy = Literal["inherit", "ask", "auto", "quiet", "never"]
 COMPANION_APPS = ("google_meet", "teams", "zoom", "webex", "slack", "other")
+EVENT_KEY = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+MAX_EVENT_CHOICES = 300
 
 
 class CompanionApps(_Section):
@@ -90,7 +137,8 @@ class CompanionSettings(_Section):
     """When the desktop companion may join a meeting it notices (interfaces.md, "Join permission levels")."""
 
     join_policy: JoinPolicy = "ask"
-    join_mode: Literal["listen_local", "participant_bot"] = "listen_local"
+    # auto: the visible participant for Google Meet / Teams links, listening on this computer otherwise
+    join_mode: Literal["auto", "listen_local", "participant_bot"] = "auto"
     apps: CompanionApps = Field(default_factory=CompanionApps)
     snooze_until: str | None = None  # ISO 8601; nothing is joined before this time
     ask_timeout_s: int = Field(45, ge=5, le=600)
@@ -98,6 +146,18 @@ class CompanionSettings(_Section):
     calendar_ics_urls: list[str] = Field(default_factory=list, max_length=10)
     show_companion: bool = True
     launch_at_login: bool = True
+    # per calendar event (key from GET /api/companion/calendar) -> join | skip; pruned after the event ends
+    event_choices: dict[str, Literal["join", "skip"]] = Field(default_factory=dict)
+
+    @field_validator("event_choices")
+    @classmethod
+    def _choices(cls, v: dict[str, str]) -> dict[str, str]:
+        if len(v) > MAX_EVENT_CHOICES:
+            raise ValueError(f"at most {MAX_EVENT_CHOICES} event choices")
+        for key in v:
+            if not EVENT_KEY.match(key):
+                raise ValueError(f"not a calendar event key: {key[:60]!r}")
+        return v
 
     @field_validator("snooze_until")
     @classmethod
@@ -147,6 +207,8 @@ class RuntimeSettings(_Section):
     privacy: PrivacySettings = Field(default_factory=PrivacySettings)
     search: SearchSettings = Field(default_factory=SearchSettings)
     companion: CompanionSettings = Field(default_factory=CompanionSettings)
+    tools: ToolSettings = Field(default_factory=ToolSettings)
+    guests: GuestSettings = Field(default_factory=GuestSettings)
 
 
 SECTIONS = tuple(RuntimeSettings.model_fields)
@@ -161,7 +223,7 @@ def defaults_from_env(cfg: Settings) -> dict[str, Any]:
     vad = cfg.vad_engine or default_vad_engine()
     return {
         "assistant": {"bot_name": cfg.default_bot_name, "response_policy": cfg.response_policy,
-                      "voice_replies": True, "chat_replies": True},
+                      "voice_replies": False, "chat_replies": True},
         "models": {"llm_model": cfg.ollama_model, "embedding_model": cfg.embedding_model,
                    "whisper_model": cfg.whisper_model, "whisper_device": cfg.whisper_device,
                    "tts_backend": cfg.tts_backend, "piper_voice": _voice_name(cfg.piper_voice)},
@@ -173,6 +235,8 @@ def defaults_from_env(cfg: Settings) -> dict[str, Any]:
         "search": {"results": cfg.search_results, "pages_to_read": cfg.pages_to_read,
                    "cache_ttl_s": cfg.search_cache_ttl_s, "safe_search": cfg.safe_search},
         "companion": CompanionSettings().model_dump(),
+        "tools": ToolSettings().model_dump(),
+        "guests": GuestSettings().model_dump(),
     }
 
 
@@ -232,6 +296,21 @@ class RuntimeSettingsStore:
             new = RuntimeSettings.model_validate(merged)
             changed = {k: getattr(new, k).model_dump(mode="json") for k in patch}
             self.db.put_settings(changed)
+            self._current = new
+        for fn in self._listeners:
+            fn(old, new)
+        return new
+
+    def replace(self, section: str, key: str, value: Any) -> RuntimeSettings:
+        """Set one field to ``value`` without deep-merging (so keys of a dict field can be removed)."""
+        if section not in SECTIONS:
+            raise ValueError(f"unknown settings section: {section}")
+        with self._lock:
+            old = self._current
+            data = old.model_dump()
+            data[section][key] = copy.deepcopy(value)
+            new = RuntimeSettings.model_validate(data)
+            self.db.put_settings({section: getattr(new, section).model_dump(mode="json")})
             self._current = new
         for fn in self._listeners:
             fn(old, new)

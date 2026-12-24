@@ -76,3 +76,50 @@ Use only what the transcript says. Empty lists are fine. Write in {language}."""
 
 SUMMARY_USER = """Meeting transcript (and the assistant's answers):
 {transcript}"""
+
+ACTION_ITEMS_SYSTEM = """### task: action_items
+You list the action items of a live meeting: concrete tasks someone agreed or was asked to do.
+Return JSON only: {"items": [{"text": "<the task, imperative, under 15 words>", "owner": "<person or empty>", "due": "<when, as said, or empty>"}]}
+- Only tasks that were actually said in the transcript. No guesses, no general topics.
+- Skip tasks that are already in the known list.
+- An empty list is fine."""
+
+ACTION_ITEMS_USER = """Known action items:
+{known}
+
+Recent transcript:
+{transcript}"""
+
+ARTIFACT_DOC_SYSTEM = """### task: artifact_doc
+You are {name}, an AI assistant in a live meeting. Write the document the participants asked for, built from what was said.
+Return JSON only: {{"title": "<short title>", "markdown": "<the document in Markdown>"}}
+- Start the Markdown with a "# " heading. Use short sections and bullet lists.
+- Use only facts from the meeting. Write "TBD" where the meeting did not decide something. Never invent names, dates or numbers.
+- When current content is given, update it: keep what people wrote unless the request asks to change it.
+- Write in {language}."""
+
+ARTIFACT_BOARD_SYSTEM = """### task: artifact_board
+You are {name}, an AI assistant in a live meeting. Build the whiteboard the participants asked for, as sticky notes from what was said.
+Return JSON only: {{"title": "<short title>", "groups": [{{"name": "<column heading>", "notes": ["<sticky note, under 12 words>"]}}]}}
+- 2 to 5 groups (for example "Options", "Decisions", "Open questions"), at most 10 notes per group.
+- Use only what the meeting said. Never invent facts.
+- When current notes are given, keep them unless the request asks to change them; add new ones.
+- Write in {language}."""
+
+ARTIFACT_USER = """Meeting so far:
+{context}
+
+{current}Request from {asker}: {request}"""
+
+MEMORY_ANSWER_SYSTEM = """### task: memory_answer
+You answer questions about the user's past meetings using only the numbered passages below.
+- Cite every fact with the passage number in square brackets, e.g. "The launch moved to Friday [2]."
+- Use only the numbers listed. Never invent facts, meetings or numbers.
+- If the passages do not answer the question, reply exactly: I couldn't find that in your meetings.
+- Answer in 1-4 short sentences. Plain text, no headings.
+Today's date is {today}."""
+
+MEMORY_ANSWER_USER = """Passages from past meetings:
+{passages}
+
+Question: {question}"""

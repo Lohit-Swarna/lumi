@@ -1,4 +1,4 @@
-import { Activity, BookOpen, FileText, FlaskConical, HeartPulse, LayoutDashboard, ScrollText, Search, Settings, Video, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, FileText, FlaskConical, HeartPulse, LayoutDashboard, MessagesSquare, ScrollText, Search, Settings, Video, type LucideIcon } from "lucide-react";
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; keywords?: string }
 export interface NavSection { title: string; items: NavItem[] }
@@ -11,6 +11,7 @@ export const NAV: NavSection[] = [
       { to: "/meetings", label: "Meetings", icon: Video, end: true, keywords: "history calls list" },
       { to: "/transcripts", label: "Transcripts", icon: ScrollText, keywords: "transcript text captions" },
       { to: "/summaries", label: "Summaries", icon: FileText, keywords: "minutes notes action items" },
+      { to: "/ask", label: "Ask your meetings", icon: MessagesSquare, keywords: "memory question past meetings search recall" },
     ],
   },
   {

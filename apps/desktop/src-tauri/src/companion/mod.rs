@@ -44,6 +44,68 @@ pub struct Detection {
     pub status: Option<String>,
     #[serde(default)]
     pub source: Option<String>,
+    /// v3: the meeting is on the user's calendar
+    #[serde(default)]
+    pub on_calendar: Option<bool>,
+    /// v3: the calendar invite has attendees outside the user's team
+    #[serde(default)]
+    pub has_guests: Option<bool>,
+}
+
+/// A web search waiting for the user's OK (contract v3, WS `tool_approval`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct ToolApproval {
+    pub id: String,
+    #[serde(default)]
+    pub meeting_id: String,
+    #[serde(default)]
+    pub tool: String,
+    #[serde(default)]
+    pub question: String,
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub asker: Option<String>,
+    #[serde(default)]
+    pub channel: Option<String>,
+    #[serde(default)]
+    pub expires_at: Option<String>,
+    /// epoch ms when the bubble stops waiting (set by the app)
+    #[serde(default)]
+    pub deadline_ms: i64,
+    #[serde(default)]
+    pub shown_at_ms: i64,
+}
+
+/// Answers the owner can give (contract v3, "Tool approvals").
+pub const APPROVAL_DECISIONS: [&str; 4] = ["once", "meeting", "always", "deny"];
+/// The backend's default `tools.approval_timeout_s`, used when an approval has no usable expiry.
+pub const APPROVAL_TIMEOUT_S: i64 = 90;
+
+/// When the approval bubble stops waiting: the approval's expiry, or the default timeout.
+pub fn approval_deadline(now: i64, expires_at: Option<&str>) -> i64 {
+    match parse_epoch_ms(expires_at) {
+        Some(e) if e > now + 1000 => e,
+        _ => now + APPROVAL_TIMEOUT_S * 1000,
+    }
+}
+
+/// Add an approval to the queue (oldest first). Returns false for a duplicate or an empty id.
+pub fn queue_approval(queue: &mut Vec<ToolApproval>, mut a: ToolApproval, now: i64) -> bool {
+    if a.id.is_empty() || queue.iter().any(|q| q.id == a.id) {
+        return false;
+    }
+    a.shown_at_ms = now;
+    a.deadline_ms = approval_deadline(now, a.expires_at.as_deref());
+    queue.push(a);
+    true
+}
+
+/// Remove an approval by id, and any that ran out. Returns true when the queue changed.
+pub fn drop_approval(queue: &mut Vec<ToolApproval>, id: Option<&str>, now: i64) -> bool {
+    let before = queue.len();
+    queue.retain(|a| Some(a.id.as_str()) != id && a.deadline_ms > now);
+    queue.len() != before
 }
 
 pub fn app_label(app: &str) -> &'static str {
@@ -123,6 +185,8 @@ pub struct CState {
     pub toast: Option<Toast>,
     pub meeting: Option<ActiveMeeting>,
     pub answers: Vec<Value>,
+    /// web searches waiting for the user's OK, oldest first (the bubble shows the first)
+    pub approvals: Vec<ToolApproval>,
     pub handled: HashSet<String>,
     /// detector key -> detection id
     pub keys: HashMap<String, String>,
@@ -145,6 +209,10 @@ pub struct Snapshot {
     pub mode: Mode,
     pub side: crate::settings::Side,
     pub prompt: Option<Prompt>,
+    /// the web search waiting for an OK that the bubble shows (after any join prompt)
+    pub approval: Option<ToolApproval>,
+    /// how many more are waiting behind it
+    pub approvals_waiting: usize,
     pub toast: Option<Toast>,
     pub meeting: Option<ActiveMeeting>,
     pub answers: Vec<Value>,
@@ -212,13 +280,23 @@ pub fn describe(st: &CState, comp: &CompanionSettings, now: chrono::DateTime<chr
             ("offline", "Can't reach Lumi right now".into(), "error")
         };
     }
+    let waiting_ok = !st.approvals.is_empty();
     if let Some(m) = &st.meeting {
-        let mascot = if st.prompt.is_some() { "asking" } else { meeting_mascot() };
-        let text = if m.recording { "In a meeting \u{00b7} listening" } else { "In a meeting" };
+        let mascot = if st.prompt.is_some() || waiting_ok { "asking" } else { meeting_mascot() };
+        let text = if waiting_ok {
+            "In a meeting \u{00b7} waiting for your OK"
+        } else if m.recording {
+            "In a meeting \u{00b7} listening"
+        } else {
+            "In a meeting"
+        };
         return ("meeting", text.into(), mascot);
     }
     if st.prompt.is_some() {
         return ("asking", "Hey, can I join in?".into(), "asking");
+    }
+    if waiting_ok {
+        return ("asking", "Waiting for your OK".into(), "asking");
     }
     if st.setup.known && !st.setup.ready {
         return if st.setup.active {
@@ -294,6 +372,8 @@ pub fn snapshot(app: &AppHandle) -> Snapshot {
         mode: st.mode,
         side: st.pos.side,
         prompt: st.prompt.clone(),
+        approval: st.approvals.first().cloned(),
+        approvals_waiting: st.approvals.len().saturating_sub(1),
         toast: st.toast.clone().filter(|t| t.until_ms > now.timestamp_millis()),
         meeting: st.meeting.clone(),
         answers: st.answers.clone(),
@@ -411,7 +491,7 @@ pub fn set_mode(app: &AppHandle, mode: Mode) {
 pub fn settle(app: &AppHandle) {
     let next = {
         let st = comp(app).state.lock().unwrap();
-        if st.prompt.is_some() {
+        if st.prompt.is_some() || !st.approvals.is_empty() {
             Mode::Prompt
         } else if st.toast.as_ref().map(|t| t.until_ms > now_ms()).unwrap_or(false) && st.mode != Mode::Panel {
             Mode::Toast
@@ -425,7 +505,7 @@ pub fn settle(app: &AppHandle) {
     // a prompt shown while the companion is hidden: hide again afterwards
     let hide = {
         let mut st = comp(app).state.lock().unwrap();
-        let h = st.temporarily_shown && st.prompt.is_none() && st.toast.is_none();
+        let h = st.temporarily_shown && st.prompt.is_none() && st.approvals.is_empty() && st.toast.is_none();
         if h {
             st.temporarily_shown = false;
         }
@@ -653,10 +733,19 @@ pub fn handle_detection(app: &AppHandle, det: Detection) {
     }
 }
 
+/// The `mode` to send with a join: only an explicit choice; `auto` (the default) lets the backend pick.
+pub fn explicit_join_mode(join_mode: &str) -> Option<&str> {
+    matches!(join_mode, "listen_local" | "participant_bot").then_some(join_mode)
+}
+
 /// Answer a detection: join | decline | always_app | never_app | snooze.
 pub async fn respond(app: &AppHandle, id: &str, action: &str, snooze_minutes: Option<u32>) -> Result<Value, String> {
     let s = app.state::<AppState>().settings.get();
-    let mut body = json!({ "action": action, "mode": s.companion.join_mode });
+    let mut body = json!({ "action": action });
+    // "auto" is left to the backend, which knows whether the meeting link allows a participant
+    if let Some(mode) = explicit_join_mode(&s.companion.join_mode) {
+        body["mode"] = json!(mode);
+    }
     if let Some(m) = snooze_minutes {
         body["snooze_minutes"] = json!(m);
     }
@@ -816,7 +905,14 @@ fn on_capture_event(app: &AppHandle, e: CaptureEvent) {
 
 /// End the meeting locally. `tell_backend`: send `stop` over the stream (or REST for the bot).
 pub async fn finish_meeting(app: &AppHandle, why: &str, tell_backend: bool) {
-    let meeting = comp(app).state.lock().unwrap().meeting.take();
+    let meeting = {
+        let mut st = comp(app).state.lock().unwrap();
+        let m = st.meeting.take();
+        if let Some(m) = &m {
+            st.approvals.retain(|a| a.meeting_id != m.meeting_id);
+        }
+        m
+    };
     let capture = comp(app).capture.lock().unwrap().take();
     comp(app).capturing.store(false, Ordering::SeqCst);
     let had_capture = capture.is_some();
@@ -905,6 +1001,22 @@ pub fn on_backend_event(app: &AppHandle, kind: &str, meeting_id: &str, data: &Va
                 handle_detection(app, det);
             }
         }
+        "tool_approval" => {
+            if let Ok(mut a) = serde_json::from_value::<ToolApproval>(data.clone()) {
+                if a.meeting_id.is_empty() {
+                    a.meeting_id = meeting_id.to_string();
+                }
+                show_approval(app, a);
+            }
+        }
+        "tool_approval_resolved" => {
+            if let Some(id) = data.get("id").and_then(|v| v.as_str()) {
+                let changed = drop_approval(&mut comp(app).state.lock().unwrap().approvals, Some(id), now_ms());
+                if changed {
+                    settle(app);
+                }
+            }
+        }
         "setup_progress" => {
             if let Some(id) = data.get("id").and_then(|v| v.as_str()) {
                 {
@@ -971,6 +1083,100 @@ pub fn on_backend_event(app: &AppHandle, kind: &str, meeting_id: &str, data: &Va
         }
         _ => {}
     }
+}
+
+/// A web search waits for the user's OK: show the bubble from the orb until it is answered,
+/// resolved elsewhere (dashboard, another client) or runs out.
+pub fn show_approval(app: &AppHandle, a: ToolApproval) {
+    if !app.state::<AppState>().settings.get().onboarding_done {
+        return;
+    }
+    let id = a.id.clone();
+    let (added, deadline) = {
+        let mut st = comp(app).state.lock().unwrap();
+        let added = queue_approval(&mut st.approvals, a, now_ms());
+        let deadline = st.approvals.iter().find(|x| x.id == id).map(|x| x.deadline_ms).unwrap_or(0);
+        (added, deadline)
+    };
+    if !added {
+        return;
+    }
+    if !is_visible(app) {
+        // like the join prompt: show the bubble anyway, hide again once it is answered
+        comp(app).state.lock().unwrap().temporarily_shown = true;
+        if let Some(w) = app.get_webview_window(WINDOW) {
+            comp(app).state.lock().unwrap().mode = Mode::Prompt;
+            apply_geometry(app);
+            let _ = w.show();
+        }
+    }
+    settle(app);
+    let app2 = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let wait = deadline - now_ms();
+        if wait > 0 {
+            tokio::time::sleep(Duration::from_millis(wait as u64 + 250)).await;
+        }
+        let changed = drop_approval(&mut comp(&app2).state.lock().unwrap().approvals, Some(&id), now_ms());
+        if changed {
+            log::info!("tool approval {id} ran out");
+            settle(&app2);
+        }
+    });
+}
+
+/// The user answered a web-search approval: once | meeting | always | deny.
+pub async fn answer_approval(app: &AppHandle, id: &str, decision: &str) -> Result<Value, String> {
+    if !APPROVAL_DECISIONS.contains(&decision) {
+        return Err("unknown decision".into());
+    }
+    let approval = {
+        let mut st = comp(app).state.lock().unwrap();
+        let found = st.approvals.iter().find(|a| a.id == id).cloned();
+        drop_approval(&mut st.approvals, Some(id), now_ms());
+        found
+    };
+    settle(app);
+    let Some(a) = approval else { return Err("This question is no longer waiting.".into()) };
+    let path = format!("/api/meetings/{}/tool-approvals/{}", urlencode(&a.meeting_id), urlencode(&a.id));
+    match api(app).post(&path, &json!({ "decision": decision })).await {
+        Ok(v) => {
+            if decision == "always" {
+                let a2 = app.clone();
+                tauri::async_runtime::spawn(async move { refresh_settings(&a2).await });
+            }
+            Ok(v)
+        }
+        Err(e) => {
+            toast(app, "error", format!("Couldn't send your answer: {e}"), 8);
+            Err(e)
+        }
+    }
+}
+
+/// Pending approvals of the meeting Lumi is in (after a reconnect the events may have been missed).
+pub async fn refresh_approvals(app: &AppHandle) {
+    let Some(mid) = comp(app).state.lock().unwrap().meeting.as_ref().map(|m| m.meeting_id.clone()) else { return };
+    let Ok(v) = api(app).get(&format!("/api/meetings/{}/tool-approvals", urlencode(&mid))).await else { return };
+    let list = v.get("approvals").cloned().unwrap_or(v);
+    for item in list.as_array().cloned().unwrap_or_default() {
+        if let Ok(mut a) = serde_json::from_value::<ToolApproval>(item) {
+            if a.meeting_id.is_empty() {
+                a.meeting_id = mid.clone();
+            }
+            show_approval(app, a);
+        }
+    }
+}
+
+/// Percent-encode a path segment (ids are plain, but never trust them in a URL).
+pub fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// Newest first, at most 5, updates replace by id.
@@ -1238,6 +1444,91 @@ mod tests {
         assert_eq!(describe(&st, &c, now).2, "thinking");
         st.speaking_until_ms = now.timestamp_millis() + 2000;
         assert_eq!(describe(&st, &c, now).2, "speaking");
+    }
+
+    #[test]
+    fn approvals_queue_and_expire() {
+        let now = 1_000_000;
+        let mut q = Vec::new();
+        let a = |id: &str, exp: Option<String>| ToolApproval { id: id.into(), meeting_id: "m".into(), expires_at: exp, ..Default::default() };
+        let soon = chrome_iso(now + 30_000);
+        assert!(queue_approval(&mut q, a("a1", Some(soon)), now));
+        assert_eq!(q[0].deadline_ms, now + 30_000);
+        assert_eq!(q[0].shown_at_ms, now);
+        assert!(!queue_approval(&mut q, a("a1", None), now), "duplicates are ignored");
+        assert!(!queue_approval(&mut q, a("", None), now));
+        assert!(queue_approval(&mut q, a("a2", Some(chrome_iso(now - 5))), now));
+        assert_eq!(q[1].deadline_ms, now + APPROVAL_TIMEOUT_S * 1000, "a past expiry falls back to the timeout");
+        assert_eq!(q.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["a1", "a2"]);
+        assert!(drop_approval(&mut q, Some("a1"), now));
+        assert_eq!(q.len(), 1);
+        assert!(!drop_approval(&mut q, Some("zzz"), now));
+        // running out also removes it
+        assert!(drop_approval(&mut q, None, now + APPROVAL_TIMEOUT_S * 1000));
+        assert!(q.is_empty());
+    }
+
+    fn chrome_iso(ms: i64) -> String {
+        chrono::Utc.timestamp_millis_opt(ms).unwrap().to_rfc3339()
+    }
+
+    #[test]
+    fn approval_event_payload_parses() {
+        let a: ToolApproval = serde_json::from_value(json!({
+            "id": "ap1", "meeting_id": "m1", "tool": "web_search", "question": "What's the venue capacity?",
+            "query": "venue capacity", "asker": "Priya", "channel": "voice", "expires_at": "2026-12-24T10:00:00Z", "extra": true
+        }))
+        .unwrap();
+        assert_eq!(a.asker.as_deref(), Some("Priya"));
+        assert_eq!(a.deadline_ms, 0);
+        let bare: ToolApproval = serde_json::from_value(json!({"id": "ap2"})).unwrap();
+        assert_eq!(bare.question, "");
+        assert_eq!(urlencode("ap 1/x"), "ap%201%2Fx");
+        assert!(APPROVAL_DECISIONS.contains(&"meeting"));
+    }
+
+    #[test]
+    fn waiting_for_an_ok_shows_on_the_orb() {
+        let now = chrono::Utc.with_ymd_and_hms(2026, 12, 23, 10, 0, 0).unwrap();
+        let c = CompanionSettings::default();
+        let mut st = CState { backend_up: true, ..Default::default() };
+        st.setup = SetupState { known: true, ready: true, active: false, percent: Some(100), profile: None };
+        st.approvals.push(ToolApproval { id: "a".into(), ..Default::default() });
+        assert_eq!(describe(&st, &c, now), ("asking", "Waiting for your OK".into(), "asking"));
+        st.meeting = Some(ActiveMeeting {
+            meeting_id: "m".into(),
+            detection_id: None,
+            app: "google_meet".into(),
+            app_label: "Google Meet".into(),
+            title: "x".into(),
+            started_ms: 0,
+            mode: "participant_bot".into(),
+            quiet: false,
+            recording: false,
+            connected: true,
+            warning: None,
+        });
+        let (status, text, mascot) = describe(&st, &c, now);
+        assert_eq!((status, mascot), ("meeting", "asking"));
+        assert!(text.contains("waiting for your OK"));
+        st.approvals.clear();
+        assert_eq!(describe(&st, &c, now).2, "listening");
+    }
+
+    #[test]
+    fn join_mode_sent_only_when_explicit() {
+        assert_eq!(explicit_join_mode("auto"), None);
+        assert_eq!(explicit_join_mode(""), None);
+        assert_eq!(explicit_join_mode("listen_local"), Some("listen_local"));
+        assert_eq!(explicit_join_mode("participant_bot"), Some("participant_bot"));
+    }
+
+    #[test]
+    fn detection_carries_calendar_guests() {
+        let d: Detection = serde_json::from_value(json!({"id": "d", "decision": "ask", "on_calendar": true, "has_guests": true})).unwrap();
+        assert_eq!(d.has_guests, Some(true));
+        let d: Detection = serde_json::from_value(json!({"id": "d", "decision": "ask"})).unwrap();
+        assert_eq!(d.has_guests, None);
     }
 
     #[test]

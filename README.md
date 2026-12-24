@@ -26,9 +26,17 @@ Everything runs on your own computer. Free and open source (Apache-2.0).
 | Join quietly | Listens and takes notes, never speaks or posts |
 | Never join | Paused; or pause for an hour / until tomorrow |
 
-How Lumi joins: **listening on your computer** (any meeting app; nobody else sees a bot) or as a
-**visible participant** in Google Meet and Microsoft Teams, where it introduces itself as an AI assistant
-and waits to be admitted. A Chrome extension adds the same companion to Google Meet in the browser.
+How Lumi joins: by default as a **visible participant** in Google Meet and Microsoft Teams, where it
+introduces itself in chat as an AI assistant and waits to be admitted; for any other app it **listens on your
+computer**. You can pick one way in settings. Make sure everyone on the call is OK with being transcribed.
+
+**In the call:** ask "Lumi, …" or type @Lumi; answers come in the chat (spoken answers are optional).
+Lumi asks you before it searches the web. "Lumi, draft a plan…" or `/doc` starts a doc, "put this on a
+whiteboard" or `/board` starts a whiteboard, and "Lumi, share a recap" or `/recap` posts notes and action items.
+
+**After the call:** every meeting has its own page with notes, action items, docs, whiteboard, transcript and
+answers, all editable and exportable. "Ask your meetings" answers questions about past calls with links to the
+moment it came from. Lumi keeps transcripts and notes, never audio. A Chrome extension adds the same companion to Google Meet in the browser.
 
 Installers: built by `.github/workflows/desktop-release.yml` for macOS (Apple Silicon, Intel), Windows and
 Linux. **Only the Linux build has been built and run so far**; see PROJECT_STATUS.md.

@@ -6,7 +6,9 @@ import { JoinPrompt } from "../ui/JoinPrompt";
 import { isPromptLive } from "../shared/companion";
 import { SessionControls, connLabel, openSettings } from "../ui/SessionControls";
 import { PendingCard, TimelineItems, type Filter } from "./Timeline";
-import { livePending, type Feed } from "../shared/feed";
+import { liveApprovals, livePending, type Feed } from "../shared/feed";
+import { CHAT_COMMANDS } from "../shared/approvals";
+import { ApprovalCard } from "./ApprovalCard";
 import { sendToWorker } from "../shared/messages";
 import { isActive, type SessionState } from "../shared/state";
 import type { Activity, Summary } from "../shared/types";
@@ -170,6 +172,15 @@ function AskBox({ session, botName }: { session: SessionState; botName: string }
         </button>
       </div>
       <div className="mt-1.5 px-0.5 text-[10.5px] text-faint">Only you see this panel. Answers are posted to the meeting only by your policy or approval.</div>
+      <div className="mt-1 px-0.5 text-[10.5px] text-faint" aria-label="Chat commands">
+        In the Meet chat:{" "}
+        {CHAT_COMMANDS.map((c, i) => (
+          <span key={c.command} title={c.detail}>
+            {i > 0 && " · "}
+            <code className="font-mono text-muted">{c.command}</code>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -302,6 +313,8 @@ export function SidePanel() {
   const title = session.title || feed.meeting?.title || (active ? session.meetingCode : "") || "Lumi";
   const recentError = feed.errors.length ? feed.errors[feed.errors.length - 1] : null;
   const c = connLabel(session);
+  const approvals = liveApprovals(feed, now);
+  const pageLink = session.dashboardLink || (session.meetingId ? meetingDashboardUrl(settings, session.meetingId) : "");
 
   useEffect(() => {
     document.title = active ? `Lumi · ${title}` : "Lumi";
@@ -366,6 +379,7 @@ export function SidePanel() {
             {session.error.message}
           </Banner>
         )}
+        {active && approvals.length > 0 && <ApprovalCard approval={approvals[0]} now={now} more={approvals.length - 1} />}
         {recentError && Date.now() - recentError.at < 120_000 && (
           <div className="text-[11.5px] leading-[1.45] text-warn">{recentError.message}</div>
         )}
@@ -385,6 +399,16 @@ export function SidePanel() {
                 { value: "assistant", label: "Assistant" },
               ]}
             />
+            {pageLink && (
+              <a
+                href={pageLink}
+                target="_blank"
+                rel="noreferrer"
+                className="ml-auto inline-flex shrink-0 items-center gap-1 text-[12px] text-muted hover:text-fg"
+              >
+                Open meeting page <ArrowUpRight size={12} strokeWidth={1.75} />
+              </a>
+            )}
           </div>
           <Timeline feed={feed} filter={filter} botName={botName} session={session} settings={settings} />
           <AskBox session={session} botName={botName} />

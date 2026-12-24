@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..companion.service import CompanionError, CompanionService
+from ..runtime_settings import EVENT_KEY
 from .deps import require_token
 
 router = APIRouter(prefix="/api/companion", dependencies=[Depends(require_token)])
@@ -24,7 +25,7 @@ class DetectionBody(BaseModel):
 
 class RespondBody(BaseModel):
     action: Literal["join", "decline", "always_app", "never_app", "snooze"]
-    mode: Literal["listen_local", "participant_bot"] | None = None
+    mode: Literal["auto", "listen_local", "participant_bot"] | None = None
     snooze_minutes: int | None = Field(None, ge=1, le=7 * 24 * 60)
 
 
@@ -55,17 +56,32 @@ async def respond(detection_id: str, body: RespondBody, svc: CompanionService = 
         raise HTTPException(422, str(e)) from e
 
 
+class EventChoiceBody(BaseModel):
+    lumi: Literal["auto", "join", "skip"]
+
+
 @router.get("/calendar")
 async def calendar_status(svc: CompanionService = Depends(companion)) -> dict[str, Any]:
-    """Which calendars could be read and which meetings are coming up (calendar links are not returned)."""
-    if svc.calendar is None:
-        return {"calendars": [], "events": 0, "upcoming": []}
-    return svc.calendar.status()
+    """Which calendars could be read and which meetings are coming up (calendar links are not returned).
+    ``upcoming``: every meeting with a link that has not ended (about two days ahead), with ``key``,
+    ``attendees``, ``has_guests`` and Lumi's per-event choice ``lumi`` (auto | join | skip)."""
+    return svc.calendar_status()
 
 
 @router.post("/calendar/refresh")
 async def calendar_refresh(svc: CompanionService = Depends(companion)) -> dict[str, Any]:
-    if svc.calendar is None:
-        return {"calendars": [], "events": 0, "upcoming": []}
-    await svc.calendar.refresh()
-    return svc.calendar.status()
+    if svc.calendar is not None:
+        await svc.calendar.refresh()
+    return svc.calendar_status()
+
+
+@router.put("/calendar/events/{key}")
+async def set_event_choice(key: str, body: EventChoiceBody, svc: CompanionService = Depends(companion)) -> dict[str, Any]:
+    if not EVENT_KEY.match(key):
+        raise HTTPException(422, "Not a calendar event key")
+    try:
+        return svc.set_event_choice(key, body.lumi)
+    except KeyError as e:
+        raise HTTPException(404, "No such meeting on your calendar") from e
+    except CompanionError as e:
+        raise HTTPException(422, str(e)) from e

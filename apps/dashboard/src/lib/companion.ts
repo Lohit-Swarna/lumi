@@ -49,6 +49,7 @@ export const DECISION_LABELS: Record<DetectionDecision, string> = {
   join: "Joined",
   quiet: "Joined quietly",
   ignore: "Stayed out",
+  never: "Stayed out",
 };
 
 export function policyTitle(p: JoinPolicy): string {
@@ -152,7 +153,7 @@ export function isPending(d: Detection, now = Date.now()): boolean {
 
 /** One line for a detection's outcome. */
 export function detectionOutcome(d: Detection, now = Date.now()): { label: string; tone: "violet" | "green" | "blue" | "neutral" | "amber" } {
-  if (d.decision === "ignore") return { label: "Stayed out", tone: "neutral" };
+  if (d.decision === "ignore" || d.decision === "never") return { label: "Stayed out", tone: "neutral" };
   if (d.status === "joined") return { label: d.decision === "quiet" ? "Joined quietly" : "Joined", tone: "green" };
   if (d.status === "declined") return { label: "Not now", tone: "neutral" };
   if (d.status === "snoozed") return { label: "Paused", tone: "neutral" };

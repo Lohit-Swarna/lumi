@@ -1,13 +1,28 @@
-import { BadgeInfo, Eye, HardDrive, Hand, Trash2, type LucideIcon } from "lucide-react";
+import { AudioLines, BadgeInfo, Eye, Globe, HardDrive, Hand, Trash2, Users, type LucideIcon } from "lucide-react";
 import { Mascot } from "../components/Mascot";
 import { Reveal } from "../components/ui/Reveal";
 import { Section, SectionHeader } from "../components/ui/Section";
 
-const POINTS: { icon: LucideIcon; title: string; body: string }[] = [
+export const POINTS: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: HardDrive,
     title: "Everything happens on your computer",
     body: "Listening, transcription, answers, translation and notes all run on your own machine. No recording or transcript is sent anywhere.",
+  },
+  {
+    icon: AudioLines,
+    title: "The words, never the audio",
+    body: "Lumi keeps the transcript and the notes of a meeting. The audio itself is never saved.",
+  },
+  {
+    icon: Globe,
+    title: "It asks before it searches",
+    body: "When a question needs the web, Lumi asks you first: once, for this meeting, always, or not at all. Only the search words go out.",
+  },
+  {
+    icon: Users,
+    title: "Careful with outside guests",
+    body: "When someone from outside your team is in the call, Lumi keeps its answers and recaps to you, or stays out of the meeting. Your choice.",
   },
   {
     icon: Hand,
@@ -17,7 +32,7 @@ const POINTS: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: BadgeInfo,
     title: "It says it's an AI",
-    body: "When Lumi joins a call as a participant, it introduces itself as an AI assistant. It never pretends to be a person.",
+    body: "When Lumi joins a call as a participant, it shows up under its own name and says hello in the chat as an AI assistant. It never pretends to be a person.",
   },
   {
     icon: Eye,
@@ -44,8 +59,8 @@ export function Privacy() {
             <div className="mt-8 flex max-w-md items-start gap-4 rounded-lg border border-line bg-surface-1 p-4">
               <Mascot size={40} state="listening" className="mt-0.5" />
               <p className="text-[13.5px] leading-relaxed text-muted">
-                When you ask Lumi to look something up, only the search words go out to the web, never the audio or the
-                transcript. Prefer no web at all? Turn web answers off.
+                Lumi asks before it looks anything up, and then only the search words go out to the web, never the audio
+                or the transcript. Prefer no web at all? Set web search to Never.
               </p>
             </div>
           </Reveal>
@@ -54,7 +69,7 @@ export function Privacy() {
           {POINTS.map((p, i) => {
             const Icon = p.icon;
             return (
-              <Reveal as="li" key={p.title} delay={(i % 2) * 0.05} className={`bg-bg p-6 sm:p-7 ${i === 0 ? "sm:col-span-2" : ""}`}>
+              <Reveal as="li" key={p.title} delay={(i % 2) * 0.05} className={`bg-bg p-6 sm:p-7 ${i === 0 || (i === POINTS.length - 1 && i % 2 === 1) ? "sm:col-span-2" : ""}`}>
                 <Icon size={18} strokeWidth={1.75} className="text-violet" aria-hidden />
                 <h3 className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-fg">{p.title}</h3>
                 <p className="mt-2 text-[14px] leading-relaxed text-muted">{p.body}</p>

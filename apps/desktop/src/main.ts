@@ -8,6 +8,23 @@ import { formatBytes } from "./lib/format";
 import { mascotSvg, setMascot } from "./lib/mascot";
 import { APP_POLICY_OPTIONS, APP_ROWS, JOIN_MODES, POLICY_CARDS, appPatch, effectivePolicy, parseIcsUrls, policyLabel } from "./lib/policy";
 import { componentLabel, PROFILE_INFO, statusLabel } from "./lib/setup";
+import {
+  GUEST_MODES,
+  WEB_SEARCH_OPTIONS,
+  calendarEvents,
+  eventChoiceOptions,
+  eventChoicePath,
+  formatEventTime,
+  isEventChoice,
+  meetingSettings,
+  parseDomains,
+  parseNames,
+  patches,
+  type CalendarEvent,
+  type GuestMode,
+  type MeetingSettings,
+  type WebSearch,
+} from "./lib/meetings";
 const BUNDLED_MAX = 1_000_000;
 import { SECTIONS, dotClass, headline, overall, parseRoute, type Route, type ServicesStatus } from "./lib/shell";
 import { api, call, esc, on } from "./lib/tauri";
@@ -54,6 +71,8 @@ const ui = {
   sys: null as SystemInfo | null,
   licences: null as Licence[] | null,
   about: null as { components: { technical_name?: string; license?: string; homepage?: string }[] } | null,
+  calendar: null as CalendarEvent[] | null,
+  meetingSettings: null as MeetingSettings | null,
   message: "",
   error: "",
   saving: false,
@@ -115,7 +134,11 @@ function statusView() {
       <h2>Meetings</h2>
       <p class="muted">${snap?.meeting ? `In ${esc(snap.meeting.app_label)}: ${esc(snap.meeting.title)}` : esc(snap ? (snap.status === "paused" ? snap.status_text : "No meeting right now.") : "")}</p>
       <p class="small muted">Joining: <b>${esc(policyLabel(ui.comp?.join_policy ?? "ask"))}</b> \u00b7 <a href="#/settings/joining">Change</a></p>
-      ${snap && !snap.companion.show_companion ? `<div class="row-actions"><button class="btn" data-act="show-companion">Show Lumi on screen</button></div>` : ""}
+      <div class="row-actions">
+        ${snap?.meeting ? `<button class="btn" data-act="meeting-page">Open meeting page</button>` : ""}
+        <button class="btn" data-act="ask-page" ${ui.status?.backend.up ? "" : "disabled"}>Ask your meetings</button>
+        ${snap && !snap.companion.show_companion ? `<button class="btn" data-act="show-companion">Show Lumi on screen</button>` : ""}
+      </div>
     </article>
     <article class="card">
       <h2>Setup</h2>
@@ -172,9 +195,9 @@ function joining() {
     }).join("")}</div>
 
     <h2>How Lumi joins</h2>
-    <div class="cards two">${JOIN_MODES.map(
+    <div class="cards">${JOIN_MODES.map(
       (m) => `<label class="rcard"><input type="radio" name="join_mode" value="${m.value}" ${c.join_mode === m.value ? "checked" : ""} ${disabled ? "disabled" : ""}/>
-        <span class="dot"></span><span><b>${m.title}</b><small>${m.detail}</small><small class="note">${m.note}</small></span></label>`,
+        <span class="dot"></span><span><b>${m.title}${m.value === "auto" ? ` <span class="badge">Default</span>` : ""}</b><small>${m.detail}</small><small class="note">${m.note}</small></span></label>`,
     ).join("")}</div>
 
     <h2>Calendars</h2>
@@ -187,6 +210,60 @@ function joining() {
       <label class="toggle"><span><b>Ask for</b><small>After this, the question quietly counts as \u201cNot now\u201d.</small></span>
         <select data-field="ask_timeout_s" ${disabled ? "disabled" : ""}>${[20, 30, 45, 60, 90, 120].map((n) => `<option value="${n}" ${c.ask_timeout_s === n ? "selected" : ""}>${n} seconds</option>`).join("")}</select></label>
       ${toggle("remind_consent", "Remind me to tell people Lumi is taking notes", "Recording laws differ: let everyone in the call know.", c.remind_consent, disabled)}
+    </div>
+    ${flash()}`;
+}
+
+function meetings() {
+  const ms = ui.meetingSettings;
+  const disabled = !ui.status?.backend.up;
+  if (!ms) return `<h1>Meetings</h1><p class="muted">${disabled ? "Start Lumi's engine to change these." : "Loading\u2026"}</p>`;
+  const policy = ui.comp?.join_policy ?? "ask";
+  const events = ui.calendar ?? [];
+  const options = eventChoiceOptions(policy);
+  const upcoming = events.length
+    ? `<div class="table">${events
+        .map(
+          (e) => `<div class="trow"><span><b>${esc(e.title)}</b><br><small class="muted">${esc(formatEventTime(e.start))}${e.has_guests ? ` \u00b7 <span class="warn">Outside guests</span>` : ""}</small></span>
+        <span></span>
+        <select data-event="${esc(e.key)}" aria-label="${esc(`What Lumi does for ${e.title}`)}" ${disabled ? "disabled" : ""}>${options
+          .map((o) => `<option value="${o.value}" ${o.value === e.lumi ? "selected" : ""}>${esc(o.label)}</option>`)
+          .join("")}</select></div>`,
+        )
+        .join("")}</div>`
+    : `<p class="muted small">${
+        (ui.comp?.calendar_ics_urls ?? []).length
+          ? "No meetings with a call link coming up."
+          : `Add your calendar links under <a href="#/settings/joining">Joining</a> to see your upcoming meetings here.`
+      }</p>`;
+  return `<h1>Meetings</h1>
+    <p class="muted lead">What Lumi does in your meetings, and who it answers.</p>
+    ${disabled ? `<p class="flash">Lumi's engine is not running; changes can't be saved right now.</p>` : ""}
+    <h2>Upcoming meetings</h2>
+    <p class="muted small">Pick what Lumi does for each meeting on your calendar.</p>
+    ${upcoming}
+
+    <h2>Outside guests</h2>
+    <p class="muted small">Someone counts as an outside guest when their name isn't on your team list, or their calendar email isn't at one of your team's domains. With no team list, nobody does.</p>
+    <div class="cards">${GUEST_MODES.map(
+      (g) => `<label class="rcard"><input type="radio" name="guest_mode" value="${g.value}" ${ms.guests.mode === g.value ? "checked" : ""} ${disabled ? "disabled" : ""}/>
+        <span class="dot"></span><span><b>${esc(g.title)}${g.value === "notes_only" ? ` <span class="badge">Default</span>` : ""}</b><small>${esc(g.detail)}</small></span></label>`,
+    ).join("")}</div>
+    <label class="field"><span>Team email domains<small>For example acme.com. Separate them with commas.</small></span>
+      <input data-field="team_domains" spellcheck="false" value="${esc(ms.guests.team_domains.join(", "))}" placeholder="acme.com" ${disabled ? "disabled" : ""}/></label>
+    <label class="field"><span>Team members<small>One name per line, as they appear in calls.</small></span>
+      <textarea data-field="team_names" spellcheck="false" placeholder="Priya Shah" ${disabled ? "disabled" : ""}>${esc(ms.guests.team_names.join("\n"))}</textarea></label>
+    <div class="row-actions"><button class="btn" data-act="save-team" ${disabled ? "disabled" : ""}>Save team</button></div>
+
+    <h2>Tools</h2>
+    <div class="group">
+      <label class="toggle"><span><b>Web search</b><small>${esc(WEB_SEARCH_OPTIONS.find((o) => o.value === ms.web_search)?.detail ?? "")}</small></span>
+        <select data-field="web_search" ${disabled ? "disabled" : ""}>${WEB_SEARCH_OPTIONS.map((o) => `<option value="${o.value}" ${o.value === ms.web_search ? "selected" : ""}>${o.label}</option>`).join("")}</select></label>
+    </div>
+
+    <h2>Answers</h2>
+    <div class="group">
+      ${toggle("voice_replies", "Also speak answers out loud", "Lumi answers in writing, in the meeting chat and in your apps. Turn this on to hear answers too.", ms.voice_replies, disabled)}
     </div>
     ${flash()}`;
 }
@@ -275,7 +352,7 @@ function about() {
 }
 
 function settingsView(section: string) {
-  const body = { general, joining, audio, models, advanced, about }[section as "general"]?.() ?? general();
+  const body = { general, joining, meetings, audio, models, advanced, about }[section as "general"]?.() ?? general();
   return `<div class="settings">${sectionNav(section)}<div class="section">${body}</div></div>`;
 }
 
@@ -300,10 +377,28 @@ async function loadFor(route: Route) {
       ui.about ??= await api<{ components: [] }>("GET", "/api/setup/about").catch(() => null);
     }
     if (route.section === "joining") await loadComp();
+    if (route.section === "meetings") await loadMeetings();
   }
   if (route.view === "status" || (route.view === "settings" && route.section === "models")) {
     ui.setup = await api<SetupStatus>("GET", "/api/setup/status").catch(() => ui.setup);
   }
+}
+
+async function loadMeetings() {
+  if (!ui.comp) await loadComp();
+  const [doc, cal] = await Promise.all([
+    api<unknown>("GET", "/api/settings").catch(() => null),
+    api<unknown>("GET", "/api/companion/calendar").catch(() => null),
+  ]);
+  ui.meetingSettings = doc ? meetingSettings(doc) : ui.meetingSettings;
+  ui.calendar = calendarEvents(cal);
+}
+
+async function patchRuntime(patch: Record<string, unknown>, ok = "Saved") {
+  await act(async () => {
+    const doc = await api<unknown>("PUT", "/api/settings", patch);
+    ui.meetingSettings = meetingSettings(doc);
+  }, ok);
 }
 
 async function patchCompanion(patch: Partial<CompanionSettings> | { apps: Partial<Record<AppKey, AppPolicy>> }, ok = "Saved") {
@@ -328,6 +423,20 @@ app.addEventListener("click", async (ev) => {
   switch (el.dataset.act) {
     case "dashboard":
       return act(() => call("open_dashboard", { path: null }));
+    case "meeting-page":
+      return act(() => call("open_dashboard_page", { page: "meeting" }));
+    case "ask-page":
+      return act(() => call("open_dashboard_page", { page: "ask" }));
+    case "save-team": {
+      const dom = app.querySelector<HTMLInputElement>("[data-field=team_domains]");
+      const names = app.querySelector<HTMLTextAreaElement>("[data-field=team_names]");
+      const { domains, errors } = parseDomains(dom?.value ?? "");
+      if (errors.length) {
+        ui.error = `Not an email domain: ${errors.join(", ")}`;
+        return render();
+      }
+      return patchRuntime(patches.guests({ team_domains: domains, team_names: parseNames(names?.value ?? "") }), "Team saved");
+    }
     case "start":
       return act(() => call("start_services"));
     case "restart":
@@ -376,6 +485,7 @@ app.addEventListener("change", async (ev) => {
     const name = t.dataset.toggle;
     if (name === "show_companion") return act(() => call("companion_set_visible", { visible: t.checked }), "Saved");
     if (name === "voice_muted") return act(() => call("set_voice_muted", { muted: t.checked }), "Saved");
+    if (name === "voice_replies") return patchRuntime(patches.voiceReplies(t.checked));
     if (name === "capture_system_audio") {
       return act(async () => {
         ui.settings = await call<DesktopSettings>("set_audio_devices", { input: ui.settings?.input_device ?? null, output: null, systemAudio: t.checked });
@@ -385,6 +495,17 @@ app.addEventListener("change", async (ev) => {
   }
   if (t.name === "join_policy") return patchCompanion({ join_policy: t.value as JoinPolicy });
   if (t.name === "join_mode") return patchCompanion({ join_mode: t.value as JoinMode });
+  if (t.name === "guest_mode") return patchRuntime(patches.guests({ mode: t.value as GuestMode }));
+  if (t.dataset.field === "web_search") return patchRuntime(patches.webSearch(t.value as WebSearch));
+  if (t.dataset.event) {
+    const key = t.dataset.event;
+    const value = t.value;
+    if (!isEventChoice(value)) return;
+    return act(async () => {
+      await api("PUT", eventChoicePath(key), { lumi: value });
+      ui.calendar = (ui.calendar ?? []).map((e) => (e.key === key ? { ...e, lumi: value } : e));
+    }, "Saved");
+  }
   if (t.dataset.app) return patchCompanion(appPatch(t.dataset.app as AppKey, t.value as AppPolicy));
   if (t.dataset.field === "ask_timeout_s") return patchCompanion({ ask_timeout_s: Number(t.value) });
   if (t.dataset.audio === "input") {

@@ -10,7 +10,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from sqlalchemy import (JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, delete, func,
                         inspect, select, text)
@@ -57,10 +57,16 @@ class Meeting(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-    running_summary: Mapped[str] = mapped_column(Text, default="")
+    running_summary: Mapped[str] = mapped_column(Text, default="")  # the live notes (API: "notes")
+    notes_locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    action_items: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
+    guests: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    guest_mode: Mapped[str] = mapped_column(String(12), default="notes_only", server_default="notes_only")
+    tool_grants: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
 
     segments: Mapped[list["Segment"]] = relationship(back_populates="meeting", cascade="all, delete-orphan", order_by="Segment.id")
     interactions: Mapped[list["Interaction"]] = relationship(back_populates="meeting", cascade="all, delete-orphan", order_by="Interaction.id")
+    artifacts: Mapped[list["Artifact"]] = relationship(back_populates="meeting", cascade="all, delete-orphan")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -83,6 +89,12 @@ class Meeting(Base):
             "started_at": _iso(self.started_at),
             "ended_at": _iso(self.ended_at),
             "summary": self.summary,
+            "notes": self.running_summary or "",
+            "notes_locked": bool(self.notes_locked),
+            "action_items": [dict(a) for a in (self.action_items or [])],
+            "guests": list(self.guests or []),
+            "guest_mode": self.guest_mode or "notes_only",
+            "tool_grants": dict(self.tool_grants or {}),
         }
 
 
@@ -150,6 +162,47 @@ class Interaction(Base):
             "grounded": bool(self.grounded),
             "latency_ms": self.latency_ms,
         }
+
+
+ARTIFACT_KINDS = ("doc", "whiteboard")
+ARTIFACT_STATUSES = ("drafting", "ready", "failed")
+
+
+def new_artifact_id() -> str:
+    return "art_" + uuid.uuid4().hex[:16]
+
+
+class Artifact(Base):
+    """A doc or whiteboard Lumi builds during a meeting (interfaces.md v3, "Artifacts")."""
+
+    __tablename__ = "artifacts"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_artifact_id)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12), default="doc")
+    title: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(12), default="drafting")
+    request: Mapped[str] = mapped_column(Text, default="")
+    requested_by: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    error: Mapped[str] = mapped_column(Text, default="")
+    content: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+    meeting: Mapped[Meeting] = relationship(back_populates="artifacts")
+
+    def to_dict(self) -> dict[str, Any]:
+        content = dict(self.content or {})
+        if self.kind == "whiteboard":
+            content.setdefault("notes", [])
+            content.setdefault("groups", [])
+        else:
+            content.setdefault("markdown", "")
+        return {"id": self.id, "meeting_id": self.meeting_id, "kind": self.kind, "title": self.title,
+                "status": self.status, "request": self.request, "requested_by": self.requested_by,
+                "created_at": _iso(self.created_at), "updated_at": _iso(self.updated_at), "version": self.version,
+                "error": self.error or "", "content": content}
 
 
 class SearchRecord(Base):
@@ -337,6 +390,27 @@ class Database:
         with self.session() as s:
             return list(s.scalars(select(Meeting).order_by(Meeting.created_at.desc()).limit(limit)))
 
+    def meetings_by_ids(self, ids: list[str] | None = None, since: datetime | None = None,
+                        limit: int = 1000) -> list[Meeting]:
+        with self.session() as s:
+            q = select(Meeting).order_by(Meeting.created_at.desc()).limit(limit)
+            if ids is not None:
+                q = q.where(Meeting.id.in_(ids))
+            if since is not None:
+                q = q.where(Meeting.created_at >= since)
+            return list(s.scalars(q))
+
+    def mutate_meeting(self, meeting_id: str, fn: Callable[[Meeting], Any]) -> tuple[Meeting | None, Any]:
+        """Read-modify-write one meeting in a single transaction; returns (meeting, fn's result)."""
+        with self.session() as s:
+            m = s.get(Meeting, meeting_id)
+            if m is None:
+                return None, None
+            out = fn(m)
+            s.flush()
+            s.refresh(m)
+            return m, out
+
     def update_meeting(self, meeting_id: str, **fields: Any) -> Meeting | None:
         with self.session() as s:
             m = s.get(Meeting, meeting_id)
@@ -371,7 +445,7 @@ class Database:
     def delete_everything(self) -> int:
         with self.session() as s:
             n = s.scalar(select(func.count()).select_from(Meeting)) or 0
-            for model in (Interaction, Segment, MemoryChunk, SearchRecord, Activity, DetectionRow, Meeting):
+            for model in (Artifact, Interaction, Segment, MemoryChunk, SearchRecord, Activity, DetectionRow, Meeting):
                 s.execute(delete(model))
             return int(n)
 
@@ -435,6 +509,51 @@ class Database:
             if meeting_id:
                 q = q.where(Interaction.meeting_id == meeting_id)
             return list(s.scalars(q))
+
+    # ---- artifacts ---------------------------------------------------------------
+    def add_artifact(self, meeting_id: str, **fields: Any) -> Artifact:
+        with self.session() as s:
+            a = Artifact(meeting_id=meeting_id, **fields)
+            s.add(a)
+            s.flush()
+            s.refresh(a)
+            return a
+
+    def get_artifact(self, artifact_id: str) -> Artifact | None:
+        with self.session() as s:
+            return s.get(Artifact, artifact_id)
+
+    def artifacts(self, meeting_id: str) -> list[Artifact]:
+        with self.session() as s:
+            q = select(Artifact).where(Artifact.meeting_id == meeting_id).order_by(Artifact.created_at.desc(),
+                                                                                    Artifact.id.desc())
+            return list(s.scalars(q))
+
+    def update_artifact(self, artifact_id: str, expect_version: int | None = None,
+                        **fields: Any) -> tuple[Artifact | None, bool]:
+        """Update an artifact and bump its version. With ``expect_version`` the update only happens when
+        the stored version still matches (optimistic locking); returns (artifact, updated)."""
+        with self.session() as s:
+            a = s.get(Artifact, artifact_id)
+            if a is None:
+                return None, False
+            if expect_version is not None and a.version != expect_version:
+                return a, False
+            for k, v in fields.items():
+                setattr(a, k, v)
+            a.version = (a.version or 0) + 1
+            a.updated_at = utcnow()
+            s.flush()
+            s.refresh(a)
+            return a, True
+
+    def delete_artifact(self, artifact_id: str) -> bool:
+        with self.session() as s:
+            a = s.get(Artifact, artifact_id)
+            if a is None:
+                return False
+            s.delete(a)
+            return True
 
     # ---- search history ------------------------------------------------------
     def add_search(self, **fields: Any) -> SearchRecord:
@@ -509,10 +628,21 @@ class Database:
             m = s.get(Meeting, meeting_id)
             if m is not None:
                 m.running_summary = ""
+                m.notes_locked = False
 
     def memory_chunks(self, meeting_id: str) -> list[MemoryChunk]:
         with self.session() as s:
             q = select(MemoryChunk).where(MemoryChunk.meeting_id == meeting_id).order_by(MemoryChunk.id)
+            return list(s.scalars(q))
+
+    def memory_chunks_for(self, meeting_ids: list[str] | None, model: str, dim: int,
+                          limit: int = 50_000) -> list[MemoryChunk]:
+        """Passages of many meetings (all when ``meeting_ids`` is None) embedded with ``model``."""
+        with self.session() as s:
+            q = select(MemoryChunk).where(MemoryChunk.model == model, MemoryChunk.dim == dim).order_by(
+                MemoryChunk.id.desc()).limit(limit)
+            if meeting_ids is not None:
+                q = q.where(MemoryChunk.meeting_id.in_(meeting_ids))
             return list(s.scalars(q))
 
     # ---- stats ------------------------------------------------------------------

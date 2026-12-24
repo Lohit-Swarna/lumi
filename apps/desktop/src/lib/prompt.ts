@@ -13,7 +13,7 @@ export interface Countdown {
  * Countdown of a prompt. `skewMs` = (Rust clock - browser clock), measured when the snapshot
  * arrived, so the bar matches the moment the app will quietly answer "Not now".
  */
-export function countdown(p: Prompt, browserNowMs: number, skewMs = 0): Countdown {
+export function countdown(p: Pick<Prompt, "deadline_ms" | "shown_at_ms">, browserNowMs: number, skewMs = 0): Countdown {
   const now = browserNowMs + skewMs;
   const total = Math.max(1, p.deadline_ms - p.shown_at_ms);
   const left = Math.max(0, p.deadline_ms - now);
@@ -64,4 +64,12 @@ export function meetingName(title: string | null | undefined, url: string | null
 export function promptSubtitle(p: Prompt): string {
   const t = meetingName(p.detection.title, p.detection.url);
   return t ? `${p.app_label} \u00b7 ${t}` : p.app_label;
+}
+
+/** Short lines under "Hey, can I join in?": the consent reminder and outside guests on the invite. */
+export function promptNotes(p: Prompt, remindConsent: boolean): string[] {
+  const notes: string[] = [];
+  if (p.detection.has_guests) notes.push("Outside guests are on the invite");
+  if (remindConsent) notes.push("Make sure everyone's OK with being transcribed.");
+  return notes;
 }

@@ -220,7 +220,7 @@ async def delete_meeting_memory(meeting_id: str, svc: Services = Depends(service
     if session is not None:
         session.clear_memory()
     svc.db.clear_memory(meeting_id)
-    svc.bus.publish(meeting_id, "notes", {"notes": ""})
+    svc.bus.publish(meeting_id, "notes", {"notes": "", "locked": False})
     return {"deleted": True}
 
 
@@ -273,12 +273,12 @@ async def export(meeting_id: str, format: str = Query("md", pattern="^(md|txt|sr
     m = svc.db.get_meeting(meeting_id)
     if m is None:
         raise HTTPException(404, "Meeting not found")
-    segs, its = svc.db.segments(meeting_id), svc.db.interactions(meeting_id)
+    segs, its, arts = svc.db.segments(meeting_id), svc.db.interactions(meeting_id), svc.db.artifacts(meeting_id)
     body, mime = {
-        "md": (lambda: exports.to_markdown(m, segs, its), "text/markdown"),
+        "md": (lambda: exports.to_markdown(m, segs, its, arts), "text/markdown"),
         "txt": (lambda: exports.to_text(segs), "text/plain"),
         "srt": (lambda: exports.to_srt(segs), "application/x-subrip"),
-        "json": (lambda: exports.to_json(m, segs, its), "application/json"),
+        "json": (lambda: exports.to_json(m, segs, its, arts), "application/json"),
     }[format]
     return Response(body(), media_type=f"{mime}; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="meeting-{meeting_id}.{format}"'})

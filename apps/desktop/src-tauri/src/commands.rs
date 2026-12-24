@@ -257,6 +257,31 @@ pub fn open_dashboard(app: AppHandle, path: Option<String>) -> Result<(), String
     Ok(())
 }
 
+/// Dashboard path of a meeting's page (`/meetings/:id`), or of "Ask your meetings" (`/ask`).
+pub fn dashboard_page(page: &str, meeting_id: Option<&str>) -> Result<String, String> {
+    match page {
+        "meeting" => {
+            let id = meeting_id.map(str::trim).filter(|m| !m.is_empty()).ok_or("Lumi isn't in a meeting right now.")?;
+            Ok(format!("meetings/{}", companion::urlencode(id)))
+        }
+        "ask" => Ok("ask".into()),
+        _ => Err("unknown page".into()),
+    }
+}
+
+/// Open the dashboard page of the current meeting, or "Ask your meetings".
+pub fn open_page(app: &AppHandle, page: &str) -> Result<(), String> {
+    let meeting = app.state::<AppState>().companion.state.lock().unwrap().meeting.as_ref().map(|m| m.meeting_id.clone());
+    let path = dashboard_page(page, meeting.as_deref())?;
+    open_dashboard(app.clone(), Some(path))
+}
+
+/// "Open meeting page" (`page = "meeting"`) and "Ask your meetings" (`page = "ask"`).
+#[tauri::command]
+pub fn open_dashboard_page(app: AppHandle, page: String) -> Result<(), String> {
+    open_page(&app, &page)
+}
+
 #[tauri::command]
 pub fn open_lumi_window(app: AppHandle) {
     open_lumi(&app)
@@ -590,6 +615,12 @@ pub async fn companion_respond(app: AppHandle, id: String, action: String, snooz
     companion::respond(&app, &id, &action, snooze_minutes).await
 }
 
+/// Answer a web-search approval from the bubble: once | meeting | always | deny.
+#[tauri::command]
+pub async fn companion_tool_approval(app: AppHandle, id: String, decision: String) -> Result<Value, String> {
+    companion::answer_approval(&app, &id, &decision).await
+}
+
 #[tauri::command]
 pub async fn companion_leave(app: AppHandle) {
     companion::leave(&app).await
@@ -658,6 +689,8 @@ pub fn companion_context_menu(app: AppHandle) -> Result<(), String> {
         .map_err(e)?;
     let menu = MenuBuilder::new(&app)
         .item(&MenuItemBuilder::with_id("open", "Open Lumi").build(&app).map_err(e)?)
+        .item(&MenuItemBuilder::with_id("meeting_page", "Open meeting page").enabled(snap.meeting.is_some()).build(&app).map_err(e)?)
+        .item(&MenuItemBuilder::with_id("ask_page", "Ask your meetings").build(&app).map_err(e)?)
         .item(&MenuItemBuilder::with_id("leave", "Leave meeting").enabled(snap.meeting.is_some()).build(&app).map_err(e)?)
         .item(&pause)
         .item(&MenuItemBuilder::with_id("settings", "Settings\u{2026}").build(&app).map_err(e)?)
@@ -713,6 +746,16 @@ mod tests {
         // 12 GB machines report a little less than 12 GiB
         assert_eq!(recommend_profile(12 * GB - 300 * 1024 * 1024), "standard");
         assert_eq!(recommend_profile(0), "light");
+    }
+
+    #[test]
+    fn dashboard_pages() {
+        assert_eq!(dashboard_page("meeting", Some("m_123")).unwrap(), "meetings/m_123");
+        assert_eq!(dashboard_page("meeting", Some("a/b?c")).unwrap(), "meetings/a%2Fb%3Fc");
+        assert!(dashboard_page("meeting", None).is_err());
+        assert!(dashboard_page("meeting", Some(" ")).is_err());
+        assert_eq!(dashboard_page("ask", None).unwrap(), "ask");
+        assert!(dashboard_page("settings/../x", None).is_err());
     }
 
     #[test]

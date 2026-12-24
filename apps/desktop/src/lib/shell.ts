@@ -1,9 +1,10 @@
 // Pure logic of the main window shell (routes, status headline). Unit-tested.
 
-export type Section = "general" | "joining" | "audio" | "models" | "advanced" | "about";
+export type Section = "general" | "joining" | "meetings" | "audio" | "models" | "advanced" | "about";
 export const SECTIONS: { id: Section; label: string }[] = [
   { id: "general", label: "General" },
   { id: "joining", label: "Joining" },
+  { id: "meetings", label: "Meetings" },
   { id: "audio", label: "Audio" },
   { id: "models", label: "Setup" },
   { id: "advanced", label: "Advanced" },

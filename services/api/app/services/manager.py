@@ -50,7 +50,7 @@ class SessionManager:
     async def start(self, *, url: str, platform: str = "", bot_name: str = "", language: str | None = None,
                     translate_to: str | None = None, voice_replies: bool | None = None, chat_replies: bool | None = None,
                     post_translations: bool | None = None, title: str = "", response_policy: str | None = None,
-                    mode: str = "bot") -> dict[str, Any]:
+                    mode: str = "bot", guests: list[str] | None = None) -> dict[str, Any]:
         rt = self.s.runtime.current()
         if mode == "bot" and self.active_count("bot") >= self.s.settings.max_concurrent_bots:
             raise CapacityError(f"Already running {self.active_count('bot')} bots (limit {self.s.settings.max_concurrent_bots})")
@@ -75,7 +75,8 @@ class SessionManager:
             chat_replies=rt.assistant.chat_replies if chat_replies is None else chat_replies,
             post_translations=rt.language.post_translations if post_translations is None else post_translations,
             response_policy=response_policy or rt.assistant.response_policy,
-            title=title or _default_title(platform, mode), participants=[])
+            title=title or _default_title(platform, mode), participants=[], action_items=[], tool_grants={},
+            guests=list(guests or [])[:100], guest_mode=rt.guests.mode, notes_locked=False)
         if mode == "extension":  # the user is already in the call
             fields.update(status="in_meeting", status_detail="Listening through the browser extension", started_at=now)
         elif mode == "local":

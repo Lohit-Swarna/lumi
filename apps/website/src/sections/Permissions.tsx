@@ -1,4 +1,4 @@
-import { CalendarCheck, Check, Clock, Moon } from "lucide-react";
+import { CalendarCheck, Check, Clock, Moon, UserRound } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AskButtons, Bubble } from "../components/Bubble";
@@ -7,7 +7,7 @@ import { Reveal } from "../components/ui/Reveal";
 import { Section, SectionHeader } from "../components/ui/Section";
 import { cn } from "../lib/cn";
 import { useReducedMotion } from "../lib/useReducedMotion";
-import { LEVELS, type JoinPolicy } from "./permissions";
+import { JOIN_WAYS, LEVELS, type JoinPolicy } from "./permissions";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -39,6 +39,7 @@ function Preview({ level }: { level: JoinPolicy }) {
         <Bubble tail="right" className="w-[200px] p-3.5 sm:w-[236px]">
           <p className="text-[14px] font-medium tracking-[-0.01em] text-fg">Hey, can I join in?</p>
           <p className="mt-1 text-[11.5px] text-muted">Weekly launch sync · Google Meet</p>
+          <p className="mt-1 text-[11px] leading-snug text-faint">Make sure everyone's OK with being transcribed.</p>
           <div className="mt-3">
             <AskButtons size="sm" onJoin={() => setAnswer("join")} onDecline={() => setAnswer("decline")} />
           </div>
@@ -64,7 +65,7 @@ function Preview({ level }: { level: JoinPolicy }) {
         <p className="flex items-center gap-1.5 text-[13px] font-medium text-fg">
           <Check size={14} strokeWidth={2} className="text-ok" /> Joined Weekly launch sync
         </p>
-        <p className="mt-1 text-[11.5px] text-muted">I'm listening and taking notes.</p>
+        <p className="mt-1 text-[11.5px] text-muted">I said hello in the chat and I'm taking notes.</p>
         <span className="mt-3 inline-flex h-7 items-center rounded-sm border border-line px-2.5 text-[12px] text-muted">Leave</span>
       </Bubble>
     );
@@ -95,7 +96,7 @@ function Preview({ level }: { level: JoinPolicy }) {
     bubble = (
       <Bubble tail="right" className="w-[200px] px-3.5 py-3 sm:w-[236px]">
         <p className="text-[13px] font-medium text-fg">Listening quietly</p>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-muted">Notes only. I won't speak in the meeting; answers stay on your screen.</p>
+        <p className="mt-1 text-[11.5px] leading-relaxed text-muted">Notes only. I won't post or speak in the meeting; answers stay on your screen.</p>
       </Bubble>
     );
   } else {
@@ -225,8 +226,26 @@ export function Permissions() {
         </div>
       </Reveal>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Reveal className="card p-6">
+          <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">How Lumi joins</h3>
+          <p className="mt-1.5 text-[14px] leading-relaxed text-muted">
+            Automatic by default: as a visible participant when the meeting app allows it, with its own name and a hello in
+            the chat. Otherwise it listens on your computer, where nobody else sees it.
+          </p>
+          <ul className="mt-5 divide-y divide-line rounded-md border border-line">
+            {JOIN_WAYS.map((w) => (
+              <li key={w.app} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]">
+                <span className="text-fg">{w.app}</span>
+                <span className="flex items-center gap-1.5 text-muted">
+                  {w.how.startsWith("Joins") && <UserRound size={12} strokeWidth={1.75} className="text-violet" aria-hidden />}
+                  {w.how}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Reveal>
+        <Reveal className="card p-6" delay={0.05}>
           <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">A rule for each app</h3>
           <p className="mt-1.5 text-[14px] leading-relaxed text-muted">Ask for work calls, stay out of everything else. Each app can follow its own level.</p>
           <ul className="mt-5 divide-y divide-line rounded-md border border-line">
@@ -238,7 +257,7 @@ export function Permissions() {
             ))}
           </ul>
         </Reveal>
-        <Reveal className="card p-6" delay={0.05}>
+        <Reveal className="card p-6 md:col-span-2 lg:col-span-1" delay={0.1}>
           <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">Need a break? Pause it.</h3>
           <p className="mt-1.5 text-[14px] leading-relaxed text-muted">
             Pause Lumi for an hour or until tomorrow, and it wakes up by itself. While paused, it doesn't listen and

@@ -112,7 +112,7 @@ def test_dashboard_broadcast_counts_as_approval_in_suggest_mode(client, services
 
 def test_agent_activity_is_recorded_and_streamed(client, services):
     services.stt.push("Hey Lumi, what is the capital of France?")
-    mid, bot = start(client)
+    mid, bot = start(client, voice_replies=True)
     with client.websocket_connect(f"/api/ws?meeting={mid}") as ws:
         client.portal.call(bot.say_something)
         agents = set()

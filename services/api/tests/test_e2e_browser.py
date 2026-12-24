@@ -80,6 +80,7 @@ def _loop(app):
 def test_bot_joins_listens_answers_and_speaks(server, platform):
     base, app = server
     c = httpx.Client(base_url=base, timeout=30)
+    assert c.put("/api/settings", json={"assistant": {"voice_replies": True}}).status_code == 200  # opt in to speech
     meeting = c.post("/api/meetings/test", params={"platform": platform, "bot_name": "Lumi"}).json()
     mid = meeting["id"]
 
@@ -117,7 +118,7 @@ def test_bot_joins_listens_answers_and_speaks(server, platform):
 
     # chat commands from a participant
     c.post(f"/api/meetings/{mid}/simulate", json={"chat": "/summary", "sender": "Priya"})
-    wait(lambda: any(m["text"].startswith("Summary so far") for m in page_stats(app, mid)["chats"]))
+    wait(lambda: any(m["text"].startswith("Recap so far") for m in page_stats(app, mid)["chats"]))
     seg_sources = {s["source"] for s in detail()["segments"]}
     assert {"audio", "chat", "assistant"} <= seg_sources
 

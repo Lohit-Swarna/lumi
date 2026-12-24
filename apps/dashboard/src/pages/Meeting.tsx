@@ -3,17 +3,22 @@ import {
   Bot,
   Check,
   ChevronLeft,
+  ClipboardCopy,
   ExternalLink,
   FileText,
   Languages,
+  ListChecks,
   Loader2,
   LogOut,
   MessageSquare,
   Mic,
   NotebookPen,
-  ScrollText,
   Send,
+  ScrollText,
+  Share2,
   Sparkles,
+  StickyNote,
+  UserRoundX,
   Users,
   Volume2,
   Wand2,
@@ -21,16 +26,20 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { AnswerCard, AnswerText, CitationLegend, SourceList } from "../components/Answer";
 import { ActivityRailItem } from "../components/ActivityRow";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorState } from "../components/ErrorState";
 import { ExportMenu } from "../components/ExportMenu";
+import { ActionItemsPanel } from "../components/meeting/ActionItemsPanel";
+import { ArtifactsPanel } from "../components/meeting/ArtifactsPanel";
+import { NotesPanel } from "../components/meeting/NotesPanel";
 import { Avatar, ModeBadge, PlatformIcon, speakerColor, StatusBadge } from "../components/meeting-bits";
 import { Page } from "../components/PageHeader";
+import { ToolApprovalCard } from "../components/ToolApprovalCard";
 import { Badge, Dot } from "../components/ui/badge";
-import { Button, buttonVariants } from "../components/ui/button";
+import { Button } from "../components/ui/button";
 import { Card, CardHeader } from "../components/ui/card";
 import { EmptyState } from "../components/ui/empty-state";
 import { Input, Textarea } from "../components/ui/input";
@@ -41,24 +50,28 @@ import { toast } from "../components/ui/toast";
 import { Tooltip } from "../components/ui/tooltip";
 import { useMeetings } from "../hooks/useMeetings";
 import { useNow } from "../hooks/useNow";
+import { stillPending, useToolApprovals } from "../hooks/useToolApprovals";
 import { api, isUnsupported } from "../lib/api";
 import { useEvents } from "../lib/events";
+import { recapText } from "../lib/exporters";
 import { clock, languageName, meetingTitle, ms, platformLabel, when } from "../lib/format";
 import { initialLiveState, liveMeetingReducer, participantsOf, pendingSuggestions } from "../lib/meetingReducer";
-import type { Interaction, MeetingDetail, Segment } from "../lib/types";
-import { cn } from "../lib/utils";
+import type { Interaction, Segment } from "../lib/types";
+import { cn, copyText } from "../lib/utils";
 
 const POLICY_LABEL = { auto: "Answers automatically", suggest: "Suggests for approval", silent: "Never interrupts" } as const;
 
-function TranscriptLine({ s, botName }: { s: Segment; botName: string }) {
+function TranscriptLine({ s, botName, flash }: { s: Segment; botName: string; flash?: boolean }) {
   const ai = s.source === "assistant";
   return (
     <motion.li
+      id={`seg-${s.id}`}
+      data-offset={s.offset_s}
       layout="position"
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-      className={cn("group flex gap-3 rounded-sm px-3 py-2", ai && "bg-violet-soft")}
+      className={cn("group flex scroll-mt-24 gap-3 rounded-sm px-3 py-2", ai && "bg-violet-soft", flash && "ring-2 ring-[var(--mm-ring)]")}
     >
       <Avatar name={s.speaker} assistant={ai} className="mt-0.5" />
       <div className="min-w-0 flex-1">
@@ -225,47 +238,48 @@ function Simulator({ id, botName }: { id: string; botName: string }) {
   );
 }
 
-function NotesView({ detail }: { detail: MeetingDetail }) {
-  const lines = detail.notes.split("\n").map((l) => l.trim()).filter(Boolean);
-  const summary = detail.meeting.summary;
-  return (
-    <div className="space-y-4">
-      {summary && (
-        <Card className="p-4">
-          <div className="flex items-center gap-2 text-[12px] text-muted"><FileText className="size-3.5" />Summary</div>
-          <p className="mt-1.5 text-[13.5px] leading-relaxed">{summary.overview}</p>
-          <Link to={`/summaries/${detail.meeting.id}`} className="mt-3 inline-flex text-[12.5px] font-medium text-violet hover:underline">Open full minutes</Link>
-        </Card>
-      )}
-      <Card className="p-4">
-        <div className="flex items-center gap-2 text-[12px] text-muted"><NotebookPen className="size-3.5" />Running notes</div>
-        {lines.length ? (
-          <ul className="mt-2 space-y-1.5">
-            {lines.map((l, i) => (
-              <li key={i} className="flex gap-2.5 text-[13.5px] leading-relaxed">
-                <span className="mt-[9px] size-1 shrink-0 rounded-full bg-faint" />
-                {l.replace(/^[-*]\s*/, "")}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState compact icon={<NotebookPen />} title="No notes yet">Lumi keeps short running notes as the meeting goes on.</EmptyState>
-        )}
-      </Card>
-    </div>
-  );
-}
 
-export default function LiveMeetingPage() {
+const TAB_IDS = ["notes", "actions", "docs", "board", "transcript", "answers"] as const;
+type TabId = (typeof TAB_IDS)[number];
+const isTab = (v: string | null): v is TabId => !!v && (TAB_IDS as readonly string[]).includes(v);
+
+/**
+ * The meeting's page: notes, action items, docs, whiteboards, transcript and answers, live while the meeting
+ * runs. `?tab=` opens a tab; `?t=<seconds>` opens the transcript at that moment (used by "Ask your meetings").
+ */
+export default function MeetingPage() {
   const { id = "" } = useParams();
+  const [params, setParams] = useSearchParams();
   const { upsert } = useMeetings();
+  const approvals = useToolApprovals();
   const [state, dispatch] = useReducer(liveMeetingReducer, initialLiveState);
   const [error, setError] = useState<unknown>(null);
-  const [tab, setTab] = useState("transcript");
-  const [follow, setFollow] = useState(true);
+  const [tabChoice, setTabChoice] = useState<TabId | null>(() => {
+    const t = params.get("tab");
+    return isTab(t) ? t : params.get("t") !== null ? "transcript" : null;
+  });
+  const [jump] = useState<number | null>(() => {
+    const raw = params.get("t");
+    const t = raw === null ? NaN : Number(raw);
+    return Number.isFinite(t) ? t : null;
+  });
+  const [flash, setFlash] = useState<number | null>(null);
+  const [follow, setFollow] = useState(jump === null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [activityMissing, setActivityMissing] = useState(false);
+  const [artifactsMissing, setArtifactsMissing] = useState(false);
+  const [recapBusy, setRecapBusy] = useState<"" | "copy" | "share">("");
   const scroller = useRef<HTMLDivElement>(null);
+
+  const loadArtifacts = useCallback(async () => {
+    try {
+      dispatch({ type: "artifacts", artifacts: await api.artifacts(id) });
+      setArtifactsMissing(false);
+    } catch (e) {
+      if (isUnsupported(e)) setArtifactsMissing(true);
+      dispatch({ type: "artifacts", artifacts: [] });
+    }
+  }, [id]);
 
   const load = useCallback(async () => {
     try {
@@ -275,13 +289,14 @@ export default function LiveMeetingPage() {
           if (isUnsupported(e)) setActivityMissing(true);
           return undefined;
         }),
+        loadArtifacts(),
       ]);
       dispatch({ type: "load", detail, activity });
       setError(null);
     } catch (e) {
       setError(e);
     }
-  }, [id]);
+  }, [id, loadArtifacts]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -307,15 +322,41 @@ export default function LiveMeetingPage() {
   }, [state.speaking]);
 
   const d = state.detail;
+  const tab: TabId = tabChoice ?? (d?.live ? "transcript" : "notes");
+  const setTab = (v: string) => {
+    if (!isTab(v)) return;
+    setTabChoice(v);
+    setParams((p) => {
+      const n = new URLSearchParams(p);
+      n.set("tab", v);
+      n.delete("t");
+      return n;
+    }, { replace: true });
+  };
+
   const segCount = d?.segments.length ?? 0;
   useEffect(() => {
     const el = scroller.current;
-    if (follow && el && tab === "transcript") el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (follow && el && tab === "transcript") el.scrollTo?.({ top: el.scrollHeight, behavior: "smooth" });
   }, [segCount, follow, tab, state.thinking]);
+
+  // Open the transcript at ?t= once it has loaded.
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (jump === null || jumped.current || !d?.segments.length) return;
+    jumped.current = true;
+    const target = [...d.segments].reverse().find((s) => s.offset_s <= jump + 0.5) ?? d.segments[0];
+    setFlash(target.id);
+    requestAnimationFrame(() => document.getElementById(`seg-${target.id}`)?.scrollIntoView?.({ block: "center" }));
+    const t = window.setTimeout(() => setFlash(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [jump, d]);
 
   const suggestions = useMemo(() => (d ? pendingSuggestions(d.interactions) : []), [d]);
   const answers = useMemo(() => (d ? d.interactions.filter((i) => i.status !== "suggested" && i.status !== "dismissed").slice().reverse() : []), [d]);
   const people = useMemo(() => (d ? participantsOf(d) : []), [d]);
+  // Expired cards stay a few seconds to say Lumi answered without the web (each card drops itself).
+  const waiting = useMemo(() => stillPending(approvals.pending.filter((a) => a.meeting_id === id), Date.now() - 5000), [approvals.pending, id]);
 
   if (error)
     return (
@@ -340,6 +381,43 @@ export default function LiveMeetingPage() {
   const inCall = m.status === "in_meeting";
   const mock = m.platform.startsWith("mock");
   const policy = m.response_policy;
+  const items = d.action_items ?? [];
+  const docs = (state.artifacts ?? []).filter((a) => a.kind === "doc");
+  const boards = (state.artifacts ?? []).filter((a) => a.kind === "whiteboard");
+  const guests = new Set(m.guests ?? []);
+  const notesOnly = guests.size > 0 && (m.guest_mode ?? "notes_only") === "notes_only";
+
+  async function copyRecap() {
+    setRecapBusy("copy");
+    try {
+      let text: string;
+      try {
+        text = (await api.recap(m.id, false)).text;
+      } catch (e) {
+        if (!isUnsupported(e)) throw e;
+        text = recapText(d!);
+      }
+      if (await copyText(text)) toast.success("Recap copied", "Paste it wherever you like.");
+      else toast.error("Couldn't copy the recap");
+    } catch (e) {
+      toast.error("Couldn't write the recap", e);
+    } finally {
+      setRecapBusy("");
+    }
+  }
+
+  async function shareRecap() {
+    setRecapBusy("share");
+    try {
+      const r = await api.recap(m.id, true);
+      if (r.posted) toast.success("Recap shared in the call", "Notes so far and the action items.");
+      else toast.info(`${m.bot_name} kept the recap here`, notesOnly ? "Outside guests are in the call, so it doesn't post. Use Copy recap to share it yourself." : "This meeting's settings don't let it post in the call. Use Copy recap to share it yourself.");
+    } catch (e) {
+      toast.error(isUnsupported(e) ? "This server can't share recaps yet" : "Couldn't share the recap", e);
+    } finally {
+      setRecapBusy("");
+    }
+  }
 
   return (
     <Page wide>
@@ -353,6 +431,7 @@ export default function LiveMeetingPage() {
             <StatusBadge status={m.status} />
             {inCall && <RecordingIndicator startedAt={m.started_at} />}
             <ModeBadge mode={m.mode} />
+            {guests.size > 0 && <Badge tone="amber" title={[...guests].join(", ")}><UserRoundX />Outside guests</Badge>}
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted [&_svg]:size-3.5">
             <span>{platformLabel(m.platform)}</span>
@@ -372,15 +451,27 @@ export default function LiveMeetingPage() {
           {m.status === "waiting_admission" && <p className="mt-2 text-[12.5px] text-warn">Admit “{m.bot_name}” from the meeting lobby.</p>}
           {m.status === "failed" && m.status_detail && <p className="mt-2 text-[12.5px] text-bad">{m.status_detail}</p>}
           {m.status !== "in_meeting" && m.status !== "failed" && m.status !== "ended" && m.status_detail && m.status !== "waiting_admission" && <p className="mt-2 text-[12.5px] text-muted">{m.status_detail}</p>}
+          {live && notesOnly && <p className="mt-2 text-[12.5px] text-muted">Outside guests are in this call, so {m.bot_name} only takes notes. Answers come here instead of into the call.</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={`/transcripts/${m.id}`} className={buttonVariants({ variant: "outline" })}><ScrollText />Transcript</Link>
-          <ExportMenu id={m.id} name={meetingTitle(m)} />
+          <Button variant="outline" icon={<ClipboardCopy />} loading={recapBusy === "copy"} disabled={!!recapBusy} onClick={copyRecap}>Copy recap</Button>
+          {live && inCall && <Button variant="outline" icon={<Share2 />} loading={recapBusy === "share"} disabled={!!recapBusy} onClick={shareRecap}>Share recap in the call</Button>}
+          <ExportMenu id={m.id} name={meetingTitle(m)} page={() => ({ detail: d, artifacts: state.artifacts ?? [] })} />
           {live && <Button variant="danger-soft" icon={<LogOut />} disabled={m.status === "ending"} onClick={() => setLeaveOpen(true)}>Leave</Button>}
         </div>
       </header>
 
       <AnimatePresence>{state.speaking && <SpeakingBar text={state.speaking.text} botName={m.bot_name} />}</AnimatePresence>
+
+      {waiting.length > 0 && (
+        <section aria-label="Waiting for your OK" className="mb-6 space-y-3">
+          <AnimatePresence initial={false}>
+            {waiting.map((a) => (
+              <ToolApprovalCard key={a.id} approval={a} onDecide={(dec) => approvals.decide(a, dec)} onExpired={() => window.setTimeout(() => approvals.drop(a.id), 4000)} />
+            ))}
+          </AnimatePresence>
+        </section>
+      )}
 
       {suggestions.length > 0 && (
         <section aria-label="Suggestions waiting for approval" className="mb-6 space-y-3">
@@ -394,13 +485,40 @@ export default function LiveMeetingPage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Tabs value={tab} onValueChange={setTab} className="min-w-0">
-          <div className="flex items-center gap-3">
-            <TabsList className="flex-1">
-              <TabsTrigger value="transcript"><ScrollText />Transcript <Count n={d.segments.length} /></TabsTrigger>
-              <TabsTrigger value="answers"><MessageSquare />Answers <Count n={answers.length} /></TabsTrigger>
-              <TabsTrigger value="notes"><NotebookPen />Notes</TabsTrigger>
-            </TabsList>
-          </div>
+          <TabsList className="scroll-thin overflow-x-auto">
+            <TabsTrigger value="notes"><NotebookPen />Notes</TabsTrigger>
+            <TabsTrigger value="actions"><ListChecks />Action items <Count n={items.filter((i) => !i.done).length} /></TabsTrigger>
+            <TabsTrigger value="docs"><FileText />Docs <Count n={docs.length} /></TabsTrigger>
+            <TabsTrigger value="board"><StickyNote />Whiteboard <Count n={boards.length} /></TabsTrigger>
+            <TabsTrigger value="transcript"><ScrollText />Transcript <Count n={d.segments.length} /></TabsTrigger>
+            <TabsTrigger value="answers"><MessageSquare />Answers <Count n={answers.length} /></TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="notes" className="mt-3 outline-none">
+            <NotesPanel
+              meetingId={m.id}
+              notes={d.notes}
+              locked={!!d.notes_locked}
+              live={live}
+              botName={m.bot_name}
+              summary={m.summary}
+              onChange={(notes, locked) => dispatch({ type: "notes", notes, locked })}
+            />
+          </TabsContent>
+
+          <TabsContent value="actions" className="mt-3 outline-none">
+            <ActionItemsPanel meetingId={m.id} items={items} live={live} botName={m.bot_name} onChange={(next) => dispatch({ type: "action_items", items: next })} />
+          </TabsContent>
+
+          <TabsContent value="docs" className="mt-3 outline-none">
+            <ArtifactsPanel kind="doc" meetingId={m.id} artifacts={state.artifacts} botName={m.bot_name} unsupported={artifactsMissing}
+              onUpsert={(a) => dispatch({ type: "artifact", artifact: a })} onRemove={(aid) => dispatch({ type: "artifact_removed", id: aid })} onReload={loadArtifacts} />
+          </TabsContent>
+
+          <TabsContent value="board" className="mt-3 outline-none">
+            <ArtifactsPanel kind="whiteboard" meetingId={m.id} artifacts={state.artifacts} botName={m.bot_name} unsupported={artifactsMissing}
+              onUpsert={(a) => dispatch({ type: "artifact", artifact: a })} onRemove={(aid) => dispatch({ type: "artifact_removed", id: aid })} onReload={loadArtifacts} />
+          </TabsContent>
 
           <TabsContent value="transcript" className="mt-3 outline-none">
             <Card className="relative">
@@ -412,7 +530,7 @@ export default function LiveMeetingPage() {
                   </EmptyState>
                 ) : (
                   <ul className="space-y-0.5">
-                    {d.segments.map((s) => <TranscriptLine key={s.id} s={s} botName={m.bot_name} />)}
+                    {d.segments.map((s) => <TranscriptLine key={s.id} s={s} botName={m.bot_name} flash={flash === s.id} />)}
                   </ul>
                 )}
                 <AnimatePresence>
@@ -426,11 +544,10 @@ export default function LiveMeetingPage() {
                 </AnimatePresence>
               </div>
               {live && !follow && (
-                <button type="button" onClick={() => setFollow(true)} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "absolute bottom-3 left-1/2 -translate-x-1/2 shadow-elevated")}>
-                  <ArrowDown />Follow live
-                </button>
+                <Button size="sm" variant="outline" icon={<ArrowDown />} onClick={() => setFollow(true)} className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-elevated">Follow live</Button>
               )}
             </Card>
+            {d.segments.length > 0 && <Link to={`/transcripts/${m.id}`} className="mt-2 inline-flex text-[12px] text-muted hover:text-fg">Search and filter in the transcript viewer</Link>}
           </TabsContent>
 
           <TabsContent value="answers" className="mt-3 space-y-3 outline-none">
@@ -443,8 +560,6 @@ export default function LiveMeetingPage() {
               ))
             )}
           </TabsContent>
-
-          <TabsContent value="notes" className="mt-3 outline-none"><NotesView detail={d} /></TabsContent>
         </Tabs>
 
         <aside className="space-y-4" aria-label="Meeting tools">
@@ -484,6 +599,7 @@ export default function LiveMeetingPage() {
                   <li key={p.name} className="flex items-center gap-2.5">
                     <Avatar name={p.name} className="size-6 text-[10px]" />
                     <span className="truncate text-[13px]">{p.name}</span>
+                    {guests.has(p.name) && <Badge tone="amber">Guest</Badge>}
                     <span className="ml-auto text-[11.5px] tabular-nums text-faint">{p.lines ? `${p.lines} line${p.lines === 1 ? "" : "s"}` : "silent"}</span>
                   </li>
                 ))}
@@ -497,6 +613,8 @@ export default function LiveMeetingPage() {
               <ul className="space-y-1.5">
                 <li>Say “Hey {m.bot_name}, …” and ask a question</li>
                 <li>Type <code className="rounded bg-surface-3 px-1 text-fg">@{m.bot_name} question</code> in chat</li>
+                <li>Say “{m.bot_name}, draft a plan for …” or type <code className="rounded bg-surface-3 px-1 text-fg">/doc</code> or <code className="rounded bg-surface-3 px-1 text-fg">/board</code></li>
+                <li>Say “{m.bot_name}, share a recap” or type <code className="rounded bg-surface-3 px-1 text-fg">/recap</code></li>
                 <li>Use <code className="rounded bg-surface-3 px-1 text-fg">/summary</code> or <code className="rounded bg-surface-3 px-1 text-fg">/translate es …</code></li>
               </ul>
             </Card>

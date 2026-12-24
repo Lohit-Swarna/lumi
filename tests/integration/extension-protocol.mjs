@@ -60,6 +60,14 @@ ws.send(JSON.stringify({ type: "participants", names: ["Priya", "Sam"] }));
 ws.send(JSON.stringify({ type: "chat", sender: "Priya", text: "@Lumi what is the capital of France?" }));
 await waitFor((e) => e.type === "segment" && e.data.source === "chat", "chat segment").catch((e) => fail(e.message));
 ok("chat line stored as a segment");
+// v3: a web search asked for from the call waits for the owner's OK (tools.web_search "ask", the default)
+const first = await waitFor((e) => e.type === "suggestion" || e.type === "tool_approval", "suggestion or tool approval").catch((e) => fail(e.message));
+if (first.type === "tool_approval") {
+  const r = await fetch(`${BASE}/api/meetings/${meeting.id}/tool-approvals/${first.data.id}`, {
+    method: "POST", headers: { "Content-Type": "application/json", ...auth }, body: JSON.stringify({ decision: "once" }) });
+  if (!r.ok) fail(`tool approval decision ${r.status} ${await r.text()}`);
+  ok(`web search approved once by the owner (approval ${first.data.id})`);
+}
 const sug = await waitFor((e) => e.type === "suggestion", "suggestion").catch((e) => fail(e.message));
 if (sug.data.status !== "suggested") fail("suggestion status " + sug.data.status);
 if (events.some((e) => e.type === "send_chat")) fail("posted before approval");

@@ -10,9 +10,10 @@ import { answerHtml, citedSources, sourceLabel } from "./lib/answers";
 import { formatElapsed, formatUntil } from "./lib/format";
 import { mascotSvg, setLevel, setMascot } from "./lib/mascot";
 import { policyLabel, policySummary } from "./lib/policy";
-import { countdown, keyAction, meetingName, promptMenu, promptSubtitle, type PromptAction } from "./lib/prompt";
+import { APPROVAL_CHOICES, approvalKey, approvalText, isDecision } from "./lib/approval";
+import { countdown, keyAction, meetingName, promptMenu, promptNotes, promptSubtitle, type PromptAction } from "./lib/prompt";
 import { call, esc, inTauri, on } from "./lib/tauri";
-import type { Answer, Mode, Snapshot } from "./lib/types";
+import type { Answer, ApprovalDecision, Mode, Snapshot } from "./lib/types";
 import { installDemo } from "./demo";
 
 const stage = document.getElementById("stage")!;
@@ -21,6 +22,7 @@ let skew = 0;
 let menuOpen = false;
 let pauseOpen = false;
 let asking = false;
+let approving = false;
 let askError = "";
 let lastKeys: Record<string, string> = {};
 
@@ -45,6 +47,8 @@ const ICON = {
   send: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M3.5 10h11M10.5 5.5L15 10l-4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   speaker: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M3.5 8h3l4-3.5v11L6.5 12h-3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.5 7.5a3.5 3.5 0 010 5M15.5 5.5a6.5 6.5 0 010 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
   muted: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M3.5 8h3l4-3.5v11L6.5 12h-3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.5 8l4 4M17.5 8l-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  globe: `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.6"/><path d="M3 10h14M10 3c2 2.2 2.8 4.6 2.8 7s-.8 4.8-2.8 7c-2-2.2-2.8-4.6-2.8-7S8 5.2 10 3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+  page: `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true"><path d="M5.5 2.5h6l3 3v11a1 1 0 01-1 1h-8a1 1 0 01-1-1v-13a1 1 0 011-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 9.5h5M7.5 12.5h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
   open: `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true"><path d="M8 4.5H5.5a1 1 0 00-1 1v9a1 1 0 001 1h9a1 1 0 001-1V12M11 4.5h4.5V9M15.5 4.5L9 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
@@ -65,7 +69,7 @@ function render() {
   setMascot(orb, s.mascot, { recording: !!s.meeting?.recording });
   orbWrap.setAttribute("aria-label", `Lumi: ${s.status_text}`);
   orbWrap.title = `Lumi \u2014 ${s.status_text}`;
-  if (changed("bubble", [s.prompt?.detection.id, s.prompt?.detection.title, menuOpen])) {
+  if (changed("bubble", [s.prompt?.detection.id, s.prompt?.detection.title, s.prompt?.detection.has_guests, s.companion.remind_consent, menuOpen, s.prompt ? null : s.approval?.id, s.approvals_waiting, approving])) {
     renderBubble();
     if (menuOpen) bubble.querySelector<HTMLButtonElement>(".menu button")?.focus();
   }
@@ -74,13 +78,41 @@ function render() {
   tick();
 }
 
-function renderBubble() {
-  const p = snap?.prompt;
-  if (!p) {
+function renderApproval() {
+  const a = snap?.approval;
+  if (!a) {
     bubble.innerHTML = "";
     return;
   }
+  const t = approvalText(a);
+  const more = snap?.approvals_waiting ?? 0;
+  bubble.innerHTML = `
+    <div class="bubble-card approval">
+      <div class="bubble-head">
+        <span class="chip">${ICON.globe}Web search</span>
+        <span class="count" aria-hidden="true"></span>
+      </div>
+      <p class="lead">${esc(t.lead)}</p>
+      ${t.quote ? `<p class="quote">\u201c${esc(t.quote)}\u201d</p>` : ""}
+      <h2 id="bubble-title">${esc(t.ask)}</h2>
+      <div class="choices">${APPROVAL_CHOICES.map(
+        (c, i) => `<button class="btn ${i === 0 ? "btn-primary" : c.decision === "deny" ? "btn-ghost" : ""}" data-act="approve" data-decision="${c.decision}" title="${esc(c.hint)}${c.decision === "deny" ? " (Esc)" : ""}" ${approving ? "disabled" : ""}>${esc(c.label)}</button>`,
+      ).join("")}</div>
+      ${more > 0 ? `<p class="more">${more} more waiting</p>` : ""}
+      <div class="timer" aria-hidden="true"><i></i></div>
+    </div>
+    <span class="tail" aria-hidden="true"></span>`;
+  bubble.setAttribute("aria-label", t.full);
+}
+
+function renderBubble() {
+  const p = snap?.prompt;
+  if (!p) {
+    renderApproval();
+    return;
+  }
   const menu = promptMenu(p.app_label);
+  const notes = promptNotes(p, !!snap?.companion.remind_consent);
   bubble.innerHTML = `
     <div class="bubble-card">
       <div class="bubble-head">
@@ -89,6 +121,7 @@ function renderBubble() {
       </div>
       <h2 id="bubble-title">Hey, can I join in?</h2>
       <p class="sub">${esc(meetingName(p.detection.title, p.detection.url) || "I'll listen and take notes for you.")}</p>
+      ${notes.map((n) => `<p class="note${n.startsWith("Outside") ? " guests" : ""}">${esc(n)}</p>`).join("")}
       <div class="actions">
         <button class="btn btn-primary" data-act="join" title="Join (Enter)">Join</button>
         <button class="btn" data-act="decline" title="Not now (Esc)">Not now</button>
@@ -98,7 +131,7 @@ function renderBubble() {
     </div>
     ${menuOpen ? `<div class="menu" role="menu">${menu.map((m, i) => `<button role="menuitem" data-menu="${i}">${esc(m.label)}</button>`).join("")}</div>` : ""}
     <span class="tail" aria-hidden="true"></span>`;
-  bubble.setAttribute("aria-label", `Hey, can I join in? ${promptSubtitle(p)}`);
+  bubble.setAttribute("aria-label", `Hey, can I join in? ${promptSubtitle(p)}${notes.length ? `. ${notes.join(". ")}` : ""}`);
 }
 
 function renderToast() {
@@ -172,7 +205,8 @@ function meetingCard(s: Snapshot): string {
     ${m.warning ? `<p class="warn small">${esc(m.warning)}</p>` : ""}
     <div class="meeting-actions">
       <button class="btn btn-danger" data-act="leave">Leave</button>
-      <button class="btn btn-ghost" data-act="mute" aria-pressed="${s.voice_muted}">${s.voice_muted ? ICON.muted : ICON.speaker}${s.voice_muted ? "Voice off" : "Voice on"}</button>
+      <button class="btn btn-ghost" data-act="meeting-page" title="Notes, action items and docs of this meeting">${ICON.page}Meeting page</button>
+      <button class="btn btn-ghost" data-act="mute" aria-pressed="${s.voice_muted}" aria-label="${s.voice_muted ? "Voice off" : "Voice on"}" title="${s.voice_muted ? "Voice off: spoken answers are muted" : "Voice on"}">${s.voice_muted ? ICON.muted : ICON.speaker}</button>
     </div>
   </div>`;
 }
@@ -215,7 +249,7 @@ function renderPanel() {
         <button class="btn btn-primary btn-icon" aria-label="Ask" ${asking || !s.backend_up ? "disabled" : ""}>${asking ? `<span class="spinner"></span>` : ICON.send}</button>
       </form>
       ${askError ? `<p class="ask-error small">${esc(askError)}</p>` : ""}
-      <footer class="panel-foot"><button class="link" data-act="open">${ICON.open} Open Lumi</button></footer>
+      <footer class="panel-foot"><button class="link" data-act="open">${ICON.open} Open Lumi</button><button class="link" data-act="ask-page">Ask your meetings</button></footer>
     </div>`;
   setMascot(panel.querySelector<HTMLElement>(".lumi.mini"), s.mascot, { recording: !!s.meeting?.recording });
 }
@@ -223,7 +257,7 @@ function renderPanel() {
 /** Countdown bar and meeting clock, every 250 ms without re-rendering. */
 function tick() {
   if (!snap) return;
-  const p = snap.prompt;
+  const p = snap.prompt ?? snap.approval;
   if (p && snap.mode === "prompt") {
     const c = countdown(p, Date.now(), skew);
     const bar = bubble.querySelector<HTMLElement>(".timer > i");
@@ -242,6 +276,22 @@ window.setInterval(tick, 250);
 // ----------------------------------------------------------------------------- actions
 async function setMode(mode: Mode) {
   await call("companion_set_mode", { mode });
+}
+
+async function answerApproval(decision: ApprovalDecision) {
+  const a = snap?.approval;
+  if (!a || approving) return;
+  approving = true;
+  render();
+  try {
+    await call("companion_tool_approval", { id: a.id, decision });
+  } catch (e) {
+    console.warn(e);
+  } finally {
+    approving = false;
+    lastKeys.bubble = "";
+    render();
+  }
 }
 
 async function doPromptAction(a: PromptAction) {
@@ -286,6 +336,18 @@ stage.addEventListener("click", async (ev) => {
       return doPromptAction({ kind: "respond", action: "join" });
     case "decline":
       return doPromptAction({ kind: "respond", action: "decline" });
+    case "approve":
+      if (isDecision(el.dataset.decision)) return answerApproval(el.dataset.decision);
+      return;
+    case "meeting-page":
+      await setMode("idle");
+      return call("open_dashboard_page", { page: "meeting" }).catch((e) => {
+        askError = String(e).replace(/^Error:\s*/, "");
+        render();
+      });
+    case "ask-page":
+      await setMode("idle");
+      return call("open_dashboard_page", { page: "ask" }).catch(() => {});
     case "menu":
       menuOpen = !menuOpen;
       lastKeys.bubble = "";
@@ -357,6 +419,12 @@ document.addEventListener("keydown", (ev) => {
       ev.preventDefault();
       void doPromptAction(a);
     }
+  } else if (snap?.mode === "prompt" && snap.approval) {
+    const d = approvalKey(ev.key);
+    if (d) {
+      ev.preventDefault();
+      void answerApproval(d);
+    }
   } else if (snap?.mode === "panel" && ev.key === "Escape") {
     if (pauseOpen) {
       pauseOpen = false;
@@ -393,7 +461,7 @@ orbWrap.addEventListener("pointerup", async () => {
   }
   if (!snap) return;
   if (snap.mode === "prompt") {
-    bubble.querySelector<HTMLButtonElement>("[data-act=join]")?.focus();
+    bubble.querySelector<HTMLButtonElement>("[data-act=join], [data-act=approve]")?.focus();
     return;
   }
   await setMode(snap.mode === "panel" ? "idle" : "panel");

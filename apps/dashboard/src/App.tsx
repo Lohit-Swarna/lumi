@@ -7,12 +7,14 @@ import { Toaster } from "./components/ui/toast";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { CompanionProvider } from "./hooks/useCompanion";
 import { MeetingsProvider } from "./hooks/useMeetings";
+import { ToolApprovalsProvider } from "./hooks/useToolApprovals";
 import { api, ApiError, getToken, isUnsupported, UNAUTHORIZED_EVENT } from "./lib/api";
 import LoginPage from "./pages/Login";
 import OverviewPage from "./pages/Overview";
 
 const MeetingsPage = lazy(() => import("./pages/Meetings"));
-const LiveMeetingPage = lazy(() => import("./pages/LiveMeeting"));
+const MeetingPage = lazy(() => import("./pages/Meeting"));
+const AskPage = lazy(() => import("./pages/Ask"));
 const TranscriptsPage = lazy(() => import("./pages/Transcripts"));
 const SummariesPage = lazy(() => import("./pages/Summaries"));
 const SearchesPage = lazy(() => import("./pages/Searches"));
@@ -90,15 +92,17 @@ export default function App() {
         ) : (
           <MeetingsProvider enabled>
             <CompanionProvider>
+            <ToolApprovalsProvider>
             <AppShell>
               <Suspense fallback={<PageFallback />}>
                 <Routes>
                   <Route path="/" element={<OverviewPage />} />
                   <Route path="/meetings" element={<MeetingsPage />} />
-                  <Route path="/meetings/:id" element={<LiveMeetingPage />} />
+                  <Route path="/meetings/:id" element={<MeetingPage />} />
                   <Route path="/meetings/:id/transcript" element={<TranscriptsPage />} />
                   <Route path="/transcripts" element={<TranscriptsPage />} />
                   <Route path="/transcripts/:id" element={<TranscriptsPage />} />
+                  <Route path="/ask" element={<AskPage />} />
                   <Route path="/summaries" element={<SummariesPage />} />
                   <Route path="/summaries/:id" element={<SummariesPage />} />
                   <Route path="/searches" element={<SearchesPage />} />
@@ -111,6 +115,7 @@ export default function App() {
                 </Routes>
               </Suspense>
             </AppShell>
+            </ToolApprovalsProvider>
             </CompanionProvider>
           </MeetingsProvider>
         )}

@@ -2,7 +2,8 @@
 
 export type JoinPolicy = "ask" | "auto" | "calendar" | "quiet" | "never";
 export type AppPolicy = "inherit" | "ask" | "auto" | "quiet" | "never";
-export type JoinMode = "listen_local" | "participant_bot";
+/** v3: "auto" (default) joins as a participant when the link allows it, otherwise listens on this computer. */
+export type JoinMode = "auto" | "listen_local" | "participant_bot";
 export type AppKey = "google_meet" | "teams" | "zoom" | "webex" | "slack" | "other";
 export type Mode = "idle" | "prompt" | "toast" | "panel";
 export type MascotState = "idle" | "asking" | "listening" | "thinking" | "speaking" | "paused" | "error";
@@ -28,7 +29,28 @@ export interface Detection {
   reason: string | null;
   expires_at: string | null;
   status?: string | null;
+  /** v3: the meeting is on the user's calendar */
+  on_calendar?: boolean | null;
+  /** v3: the calendar invite has attendees outside the user's team */
+  has_guests?: boolean | null;
 }
+
+/** v3: a web search waiting for the user's OK (WS `tool_approval`). */
+export interface ToolApproval {
+  id: string;
+  meeting_id: string;
+  tool: string;
+  question: string;
+  query: string;
+  asker?: string | null;
+  channel?: string | null;
+  expires_at?: string | null;
+  /** epoch ms (app clock) when the bubble stops waiting */
+  deadline_ms: number;
+  shown_at_ms: number;
+}
+
+export type ApprovalDecision = "once" | "meeting" | "always" | "deny";
 
 export interface Prompt {
   detection: Detection;
@@ -89,6 +111,9 @@ export interface Snapshot {
   mode: Mode;
   side: "left" | "right";
   prompt: Prompt | null;
+  /** the web search waiting for an OK, shown after any join prompt */
+  approval?: ToolApproval | null;
+  approvals_waiting?: number;
   toast: Toast | null;
   meeting: ActiveMeeting | null;
   answers: Answer[];

@@ -1,4 +1,4 @@
-import { AlertTriangle, AudioLines, Bot, Brain, Check, Copy, DoorOpen, Download, Eye, EyeOff, Globe, Languages, Puzzle, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, AudioLines, Bot, Brain, CalendarDays, Check, Copy, DoorOpen, Download, Eye, EyeOff, Globe, Languages, Puzzle, ShieldCheck, Trash2, UserRoundX, Wrench } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -23,11 +23,17 @@ import { bytes, LANGUAGES } from "../lib/format";
 import { diff, isEmptyPatch, setPath } from "../lib/settings";
 import type { ModelPull, ResponsePolicy, Settings } from "../lib/types";
 import { cn, copyText } from "../lib/utils";
+import { CalendarSettings } from "./settings/Calendar";
+import { GuestsSettings } from "./settings/Guests";
 import { JoiningSettings } from "./settings/Joining";
+import { ToolsSettings } from "./settings/Tools";
 
 const SECTIONS = [
   { id: "joining", label: "Joining", icon: DoorOpen, group: "General" },
+  { id: "calendar", label: "Upcoming meetings", icon: CalendarDays, group: "General" },
   { id: "assistant", label: "Assistant", icon: Bot, group: "General" },
+  { id: "tools", label: "Tools", icon: Wrench, group: "General" },
+  { id: "guests", label: "Guests", icon: UserRoundX, group: "General" },
   { id: "language", label: "Language & translation", icon: Languages, group: "General" },
   { id: "privacy", label: "Privacy & data", icon: ShieldCheck, group: "General" },
   { id: "extension", label: "Chrome extension", icon: Puzzle, group: "General" },
@@ -284,6 +290,10 @@ export default function SettingsPage() {
               <JoiningSettings c={d.companion} botName={d.assistant.bot_name} set={set} onPause={pause} pausing={pausing} disabled={readOnly || companionMissing} />
             </Section>
 
+            <Section id="calendar" title="Upcoming meetings" description="Pick what Lumi does for each meeting on your calendars. Saved right away.">
+              <CalendarSettings staysOut={d.guests.mode === "stay_out"} />
+            </Section>
+
             <Section id="assistant" title="Assistant" description="How Lumi introduces itself in a meeting and when it speaks up.">
               <Field label="Name" hint={<>People call it by name: “Hey {d.assistant.bot_name || "Lumi"}” or <code>@{d.assistant.bot_name || "Lumi"}</code> in chat. It always says it is an AI assistant.</>}>
                 {(id) => <Input id={id} className="max-w-xs" value={d.assistant.bot_name} maxLength={60} disabled={readOnly} onChange={(e) => set("assistant.bot_name", e.target.value)} />}
@@ -293,9 +303,17 @@ export default function SettingsPage() {
                 <PolicyPicker value={d.assistant.response_policy} onChange={(v) => set("assistant.response_policy", v)} disabled={readOnly} />
               </div>
               <div className="divide-y divide-line rounded-sm border border-line px-3">
-                <div className="py-2"><SwitchRow label="Voice replies" hint="Speak answers into the call with text-to-speech." checked={d.assistant.voice_replies} onCheckedChange={(v) => set("assistant.voice_replies", v)} disabled={readOnly} /></div>
-                <div className="py-2"><SwitchRow label="Chat replies" hint="Post answers in the meeting chat, with clickable sources." checked={d.assistant.chat_replies} onCheckedChange={(v) => set("assistant.chat_replies", v)} disabled={readOnly} /></div>
+                <div className="py-2"><SwitchRow label="Chat replies" hint="Answers are written in the meeting chat, with clickable sources." checked={d.assistant.chat_replies} onCheckedChange={(v) => set("assistant.chat_replies", v)} disabled={readOnly} /></div>
+                <div className="py-2"><SwitchRow label="Also speak answers out loud" hint="Off by default. When on, Lumi also says its answers in the call with its voice." checked={d.assistant.voice_replies} onCheckedChange={(v) => set("assistant.voice_replies", v)} disabled={readOnly} /></div>
               </div>
+            </Section>
+
+            <Section id="tools" title="Tools" description="Lumi asks before it uses a tool. Decide when it may search the web.">
+              <ToolsSettings tools={d.tools} set={set} disabled={readOnly} />
+            </Section>
+
+            <Section id="guests" title="Guests" description="People from outside your team. By default Lumi only takes notes when they're in a call.">
+              <GuestsSettings guests={d.guests} set={set} disabled={readOnly} />
             </Section>
 
             <Section id="models" title="Models" badge={<Badge>Advanced</Badge>} description="Everything runs locally. Larger models answer better but need more memory.">

@@ -20,11 +20,16 @@ src-tauri/src/
   companion/   state, prompt/join/leave, window modes and edge snapping (layout.rs)
   detect/      meeting detection: processes (sysinfo), microphone users (pactl / registry /
                CoreAudio), window titles (X11 / EnumWindows / CGWindowList), debouncing
-  capture/     listen on this computer: mic + system audio, resampling to 16 kHz, mixer,
-               WebSocket stream with reconnect, playback of spoken answers
+  capture/     listen on this computer: mic + system audio, resampling to 16 kHz, one tagged
+               stream per source (v4), WebSocket stream with reconnect, playback of spoken answers
   sidecar.rs   engine supervisor (MA_DESKTOP=1, bundled llama-server / Piper paths)
+  engine_link.rs  v4: local engine tokens, engine.json for the browser extension
+  nmhost.rs    v4: Chrome/Edge/Brave native messaging host (manifests + host mode in main.rs)
+  updater.rs   v4: auto-updates from GitHub Releases (release builds with an update key)
+  capture/sck.rs  v4: macOS system audio through ScreenCaptureKit
 src-tauri/tests/linux_real.rs  real detection + capture tests (Xvfb, PulseAudio, espeak-ng)
-scripts/   build-sidecar.sh/.ps1 (engine), fetch-llama-server.sh/.ps1 (model runtime),
+scripts/   smoke-test.py (built app: native host + headless start), set-version.mjs (CI),
+           build-sidecar.sh/.ps1 (engine), fetch-llama-server.sh/.ps1 (model runtime),
            fetch-piper.sh/.ps1 (voice), prepare-resources.mjs, linux-real-tests.sh,
            mock_backend.py (engine mock for UI work and tests)
 icons-src/ SVG sources of the tray icons (light/dark/recording/paused, macOS template)

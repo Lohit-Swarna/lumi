@@ -8,8 +8,10 @@ import { build } from "../shared/protocol";
 import type { ClientMessage, ServerEvent } from "../shared/protocol";
 import {
   BackendError, createSession, sessionBody, stopMeeting, streamUrl, approveInteraction, dismissInteraction, answerToolApproval,
-  listDetections, reportDetection, respondDetection, wsUrlFor, type Conn,
+  describeScreen, getHealth, listDetections, reportDetection, respondDetection, wsUrlFor, type Conn,
 } from "../shared/backend";
+import { resolveConn, type ResolvedConn } from "../shared/conn";
+import { PAIRING_KEY, UNPAIRED, connectNativeSend, pair, sanitizePairState, type PairState } from "../shared/pairing";
 import {
   ASK_GRACE_MS, PROMPTS_KEY, REPORTED_KEY, answered, badgeFor, isPromptLive, makePrompt, planFor, type JoinPrompt,
 } from "../shared/companion";
@@ -18,6 +20,7 @@ import { applyEvent, emptyFeed, resolveApproval, setInteractionStatus, type Feed
 import { isApprovalDecision } from "../shared/approvals";
 import { isFor, type OffscreenStartConfig, type Reply, type ToContent, type ToOffscreen, type ToWorker } from "../shared/messages";
 import { isLocalUrl, loadSettings, meetingDashboardUrl, migrateStoredSettings, originPattern, SETTINGS_KEY, type Settings } from "../shared/settings";
+import { friendlyText } from "../shared/words";
 import {
   CONSENT_KEY, FEED_KEY, IDLE_SESSION, isActive, isMeetPageUrl, MEET_TABS_KEY, SESSION_KEY, canonicalMeetUrl, meetingCodeFromUrl,
   type ErrorKind, type MeetState, type SessionState,
@@ -53,6 +56,75 @@ const ready: Promise<void> = (async () => {
   consented = (got[CONSENT_KEY] as Record<string, boolean> | undefined) ?? {};
   await recoverAfterRestart();
 })();
+
+// ------------------------------------------------------------------ pairing with the Lumi app (native messaging)
+
+let pairing: PairState = { ...UNPAIRED };
+let pairingLoaded: Promise<void> | null = null;
+let pairingRun: Promise<PairState> | null = null;
+/** Test builds can swap the native messaging transport and shorten the retries. */
+let pairOpts: { attempts?: number; delayMs?: number } = TEST_BUILD ? { attempts: 6, delayMs: 300 } : {};
+
+async function loadPairing(): Promise<void> {
+  pairingLoaded ??= chrome.storage.local.get(PAIRING_KEY).then((got) => {
+    pairing = sanitizePairState(got[PAIRING_KEY]);
+  });
+  await pairingLoaded;
+}
+
+async function savePairing(next: PairState): Promise<void> {
+  pairing = next;
+  await chrome.storage.local.set({ [PAIRING_KEY]: next });
+}
+
+/**
+ * Pair with the Lumi app on this computer (one run at a time). `force` asks again even when paired (the app
+ * picks a new address and key every time it starts, so a refused or failed call re-pairs).
+ */
+async function ensurePaired(force = false): Promise<PairState> {
+  await loadPairing();
+  if (!force && pairing.status === "paired") return pairing;
+  pairingRun ??= (async () => {
+    if (pairing.status !== "paired") await savePairing({ ...pairing, status: "checking" });
+    const next = await pair(connectNativeSend(), {
+      ...pairOpts,
+      onProgress: (st) => void savePairing({ ...st, account: pairing.account }),
+    });
+    await savePairing(next);
+    return next;
+  })().finally(() => {
+    pairingRun = null;
+  });
+  return pairingRun;
+}
+
+/** Where to reach Lumi now: the team address, else the paired app (pairing first when needed). */
+async function currentConn(settings?: Settings): Promise<ResolvedConn | null> {
+  const s = settings ?? (await loadSettings());
+  if (s.backendUrl) return resolveConn(s, pairing);
+  await loadPairing();
+  return resolveConn(s, pairing.status === "paired" ? pairing : await ensurePaired());
+}
+
+const NOT_CONNECTED = "Lumi isn't open on this computer. Open Lumi, then try again.";
+
+/**
+ * Run a call against Lumi. With the paired app, a refused key or no answer means the app restarted (new
+ * address and key): pair again once and retry.
+ */
+async function withConn<T>(fn: (conn: ResolvedConn) => Promise<T>, settings?: Settings): Promise<T> {
+  const conn = await currentConn(settings);
+  if (!conn) throw new BackendError("network", NOT_CONNECTED);
+  try {
+    return await fn(conn);
+  } catch (e) {
+    if (conn.team || !(e instanceof BackendError) || (e.kind !== "auth" && e.kind !== "network")) throw e;
+    const again = await ensurePaired(true);
+    const next = resolveConn({ backendUrl: "", apiToken: "" }, again);
+    if (!next) throw new BackendError("network", NOT_CONNECTED);
+    return fn(next);
+  }
+}
 
 async function setSession(patch: Partial<SessionState>): Promise<void> {
   session = { ...session, ...patch };
@@ -139,7 +211,7 @@ async function ensureOffscreen(): Promise<void> {
     .createDocument({
       url: OFFSCREEN_URL,
       reasons: [chrome.offscreen.Reason.USER_MEDIA],
-      justification: "Capture the Google Meet tab audio the user asked Lumi to transcribe, and stream it to the user's own backend.",
+      justification: "Capture the Google Meet tab audio the user asked Lumi to transcribe, and send it to the user's own Lumi.",
     })
     .finally(() => {
       creatingOffscreen = null;
@@ -198,14 +270,16 @@ function errorKindOf(e: unknown): ErrorKind {
 }
 
 async function hasBackendPermission(s: Settings): Promise<boolean> {
-  if (isLocalUrl(s.backendUrl)) return true;
+  // Lumi on this computer answers on a loopback address, which the manifest already allows.
+  if (!s.backendUrl || isLocalUrl(s.backendUrl)) return true;
   const pattern = originPattern(s.backendUrl);
   if (!pattern) return false;
   return chrome.permissions.contains({ origins: [pattern] });
 }
 
-function connOf(s: Settings): Conn {
-  return { backendUrl: s.backendUrl, apiToken: s.apiToken };
+/** Link to a meeting's page: on a team's Lumi (or the hidden override); the app on this computer has its own window. */
+function pageLink(s: Settings, conn: ResolvedConn, meetingId: string): string {
+  return meetingDashboardUrl(s, conn.team ? conn.backendUrl : "", meetingId);
 }
 
 interface StartOpts {
@@ -238,7 +312,7 @@ async function startSession(tabId: number, consent: boolean, opts: StartOpts = {
     return { ok: false, errorKind: "consent", error: "Confirm that you have told participants this meeting is transcribed." };
   }
   if (!(await hasBackendPermission(settings))) {
-    return { ok: false, errorKind: "permission", error: `Lumi needs permission to reach ${settings.backendUrl}. Open Settings and save the backend URL to grant it.` };
+    return { ok: false, errorKind: "permission", error: "Chrome needs your OK before Lumi can reach your team's Lumi. Open Settings > For IT teams and press Save." };
   }
   consented[code] = true;
   await chrome.storage.session.set({ [CONSENT_KEY]: consented });
@@ -262,18 +336,32 @@ async function startSession(tabId: number, consent: boolean, opts: StartOpts = {
     includeMic: settings.includeMic,
   });
 
-  const conn = connOf(settings);
+  let conn: ResolvedConn | null = null;
   let meetingId: string;
   let wsUrl: string | null = null;
   try {
+    conn = await currentConn(settings);
+    if (!conn) throw new BackendError("network", NOT_CONNECTED);
+    if (!conn.team) {
+      // make sure the key still works (the app may have restarted since pairing)
+      try {
+        await getHealth(conn);
+      } catch (e) {
+        if (e instanceof BackendError && (e.kind === "auth" || e.kind === "network")) {
+          const again = resolveConn(settings, await ensurePaired(true));
+          if (!again) throw new BackendError("network", NOT_CONNECTED);
+          conn = again;
+        }
+      }
+    }
     let meeting: Meeting | undefined;
     if (detectionId) {
       // The backend creates the session for an answered detection (mode "local", same stream protocol).
       try {
-        const r = await respondDetection(conn, detectionId, { action: "join", mode: "listen_local" });
+        const r = await respondDetection(conn!, detectionId, { action: "join", mode: "listen_local" });
         if (r?.meeting?.id) {
           meeting = r.meeting;
-          wsUrl = r.stream_url ? wsUrlFor(conn, r.stream_url) : null;
+          wsUrl = r.stream_url ? wsUrlFor(conn!, r.stream_url) : null;
         }
       } catch (e) {
         if (e instanceof BackendError && (e.kind === "auth" || e.kind === "network")) throw e;
@@ -283,7 +371,7 @@ async function startSession(tabId: number, consent: boolean, opts: StartOpts = {
     }
     if (!meeting) {
       const body = sessionBody(quiet ? { ...settings, responsePolicy: "silent" } : settings, session.meetingUrl, session.title || undefined);
-      meeting = await createSession(conn, body);
+      meeting = await createSession(conn!, body);
     }
     meetingId = meeting.id;
     feed = { ...emptyFeed(meeting.id), meeting };
@@ -293,32 +381,33 @@ async function startSession(tabId: number, consent: boolean, opts: StartOpts = {
     await failSession(kind, (e as Error).message);
     return { ok: false, errorKind: kind, error: (e as Error).message };
   }
-  await setSession({ meetingId, dashboardLink: meetingDashboardUrl(settings, meetingId) });
+  const c = conn!;
+  await setSession({ meetingId, dashboardLink: pageLink(settings, c, meetingId) });
 
   let streamId: string;
   try {
     if (TEST_BUILD && opts.synthetic) streamId = "synthetic";
     else streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
   } catch (e) {
-    void stopMeeting(conn, meetingId).catch(() => undefined);
-    const message = `Chrome refused to capture this tab (${(e as Error).message}). Click the Lumi toolbar icon while the Meet tab is active, then press Start.`;
+    void stopMeeting(c, meetingId).catch(() => undefined);
+    const message = "Chrome didn't let Lumi hear this tab. Click the Lumi icon in the toolbar while the meeting tab is open, then press Start.";
     await failSession("capture", message);
     return { ok: false, errorKind: "capture", error: message };
   }
 
   const config: OffscreenStartConfig = {
     meetingId,
-    wsUrl: wsUrl ?? streamUrl(conn, meetingId),
-    backendUrl: settings.backendUrl,
-    apiToken: settings.apiToken,
+    wsUrl: wsUrl ?? streamUrl(c, meetingId),
+    backendUrl: c.backendUrl,
+    apiToken: c.apiToken,
     streamId,
     includeMic: settings.includeMic,
   };
   await ensureOffscreen();
   const reply = await toOffscreen({ target: "offscreen", kind: "offscreen/start", config });
   if (!reply?.ok) {
-    void stopMeeting(conn, meetingId).catch(() => undefined);
-    const message = reply?.error ?? "The audio capture document did not start.";
+    void stopMeeting(c, meetingId).catch(() => undefined);
+    const message = friendlyText(reply?.error, "Lumi couldn't start listening to this tab.");
     await failSession("capture", message);
     await closeOffscreen();
     return { ok: false, errorKind: "capture", error: message };
@@ -346,8 +435,8 @@ async function stopSession(reason = ""): Promise<Reply> {
   if (await hasOffscreen()) {
     await toOffscreen({ target: "offscreen", kind: "offscreen/stop" });
   } else if (session.meetingId) {
-    const s = await loadSettings();
-    await stopMeeting({ backendUrl: s.backendUrl, apiToken: s.apiToken }, session.meetingId).catch(() => undefined);
+    const id = session.meetingId;
+    await withConn((conn) => stopMeeting(conn, id)).catch(() => undefined);
     await finishEnded("");
   }
   return { ok: true };
@@ -397,6 +486,16 @@ async function onServerEvent(ev: ServerEvent): Promise<void> {
       return;
     }
     case "ping":
+      return;
+    case "capture_screen":
+      // Lumi asks for a look at the shared screen ("Lumi, what's on the screen?")
+      if (isActive(session)) void captureScreen(ev.data.request_id);
+      return;
+    case "stopped_listening":
+      feed = applyEvent(feed, ev);
+      saveFeedSoon(true);
+      // "Lumi, stop listening" works for anyone: stop capturing right away
+      if (isActive(session) && session.status !== "stopping") await stopSession("");
       return;
     default:
       feed = applyEvent(feed, ev);
@@ -496,7 +595,8 @@ async function maybeReportMeeting(tabId: number): Promise<void> {
   await saveReported();
   const settings = await loadSettings();
   if (!(await hasBackendPermission(settings))) return;
-  const conn = connOf(settings);
+  const conn = await currentConn(settings).catch(() => null);
+  if (!conn) return; // Lumi isn't open: the manual Start flow still explains what to do
   let d: Detection;
   try {
     d = await reportDetection(conn, { source: "extension", app: "google_meet", url: canonicalMeetUrl(m.url), ...(m.title ? { title: m.title } : {}), started_at: new Date().toISOString() });
@@ -537,10 +637,7 @@ async function answerPrompt(tabId: number, action: "join" | "decline", consent: 
   const p = prompts[String(tabId)];
   if (action === "decline") {
     await clearPrompt(tabId);
-    if (p) {
-      const s = await loadSettings();
-      void respondDetection(connOf(s), p.detectionId, { action: "decline" }).catch(() => undefined);
-    }
+    if (p) void withConn((conn) => respondDetection(conn, p.detectionId, { action: "decline" })).catch(() => undefined);
     return { ok: true };
   }
   return startSession(tabId, consent, { ...opts, detectionId: p?.detectionId ?? null, quiet: p?.decision === "quiet" });
@@ -556,8 +653,7 @@ async function refreshPrompt(tabId: number): Promise<Reply> {
     return { ok: true, prompt: false };
   }
   try {
-    const s = await loadSettings();
-    const found = (await listDetections(connOf(s))).find((x) => x.id === p.detectionId);
+    const found = (await withConn((conn) => listDetections(conn))).find((x) => x.id === p.detectionId);
     if (found && answered(found)) {
       await clearPrompt(tabId);
       return { ok: true, prompt: false };
@@ -566,6 +662,64 @@ async function refreshPrompt(tabId: number): Promise<Reply> {
     /* keep it */
   }
   return { ok: true, prompt: true };
+}
+
+// ------------------------------------------------------------------ v4: describe the shared screen
+
+let capturing = false;
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [head, b64 = ""] = dataUrl.split(",", 2);
+  const type = /data:([^;]+)/.exec(head)?.[1] ?? "image/png";
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+/**
+ * Take a picture of the meeting tab (what the call shows, including a shared screen) and ask Lumi to describe
+ * it. The picture goes only to the user's Lumi and is not kept there. Asked by the side panel's button or by
+ * Lumi itself (`capture_screen`, when someone says "Lumi, what's on the screen?").
+ */
+async function captureScreen(requestId?: string): Promise<Reply> {
+  await ready;
+  if (!isActive(session) || session.tabId === null || !session.meetingId) return { ok: false, error: "Start Lumi in a meeting first." };
+  if (capturing) return { ok: false, error: "Lumi is already looking at the screen." };
+  capturing = true;
+  const meetingId = session.meetingId;
+  try {
+    let tab: chrome.tabs.Tab;
+    try {
+      tab = await chrome.tabs.get(session.tabId);
+      if (!tab.active) tab = await chrome.tabs.update(session.tabId, { active: true }) ?? tab;
+    } catch {
+      return { ok: false, error: "The meeting tab is no longer open." };
+    }
+    let dataUrl: string;
+    try {
+      dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    } catch {
+      return {
+        ok: false,
+        errorKind: "permission",
+        error: "Chrome didn't let Lumi see the meeting tab. Click the Lumi icon in the toolbar on the meeting tab once, then try again.",
+      };
+    }
+    const r = await withConn((conn) => describeScreen(conn, meetingId, dataUrlToBlob(dataUrl), requestId));
+    if (r.text) {
+      feed = applyEvent(feed, { type: "screen_description", meeting_id: meetingId, data: { text: r.text, asked_by: requestId ? undefined : "You" } });
+      saveFeedSoon(true);
+    } else if (!requestId && session.status === "live") {
+      // Lumi keeps the picture for a moment; asking about it makes Lumi describe it (screen_description event)
+      sendToStream(build.ask("What's on the screen?"));
+    }
+    return { ok: true, text: r.text, waiting: !r.text };
+  } catch (e) {
+    return { ok: false, error: e instanceof BackendError ? e.message : "Lumi couldn't describe the screen just now." };
+  } finally {
+    capturing = false;
+  }
 }
 
 function sendToStream(msg: ClientMessage): void {
@@ -616,11 +770,10 @@ async function handle(msg: ToWorker, sender: chrome.runtime.MessageSender): Prom
       if (session.status === "live") {
         sendToStream(msg.kind === "session/approve" ? build.approve(id, { chat: msg.chat, voice: msg.voice }) : build.dismiss(id));
       } else if (session.meetingId) {
-        const s = await loadSettings();
-        const conn = { backendUrl: s.backendUrl, apiToken: s.apiToken };
+        const mid = session.meetingId;
         try {
-          if (msg.kind === "session/approve") await approveInteraction(conn, session.meetingId, id, { chat: msg.chat, voice: msg.voice });
-          else await dismissInteraction(conn, session.meetingId, id);
+          if (msg.kind === "session/approve") await withConn((conn) => approveInteraction(conn, mid, id, { chat: msg.chat, voice: msg.voice }));
+          else await withConn((conn) => dismissInteraction(conn, mid, id));
         } catch (e) {
           return { ok: false, error: (e as Error).message };
         }
@@ -632,9 +785,8 @@ async function handle(msg: ToWorker, sender: chrome.runtime.MessageSender): Prom
     case "session/toolApproval": {
       const meetingId = (feed.approvals ?? []).find((a) => a.id === msg.approvalId)?.meeting_id || session.meetingId;
       if (!meetingId || !msg.approvalId || !isApprovalDecision(msg.decision)) return { ok: false, error: "Nothing is waiting for an answer." };
-      const s = await loadSettings();
       try {
-        await answerToolApproval({ backendUrl: s.backendUrl, apiToken: s.apiToken }, meetingId, msg.approvalId, msg.decision);
+        await withConn((conn) => answerToolApproval(conn, meetingId, msg.approvalId, msg.decision));
       } catch (e) {
         // already answered elsewhere or ran out: drop it here too
         if (e instanceof BackendError && (e.kind === "not_found" || e.status === 409)) {
@@ -647,6 +799,14 @@ async function handle(msg: ToWorker, sender: chrome.runtime.MessageSender): Prom
       saveFeedSoon(true);
       return { ok: true };
     }
+    case "pair/refresh": {
+      const s = await loadSettings();
+      if (s.backendUrl) return { ok: true, team: true, pairing };
+      const p = await ensurePaired(!!msg.force);
+      return { ok: p.status === "paired", team: false, pairing: p };
+    }
+    case "session/screen":
+      return captureScreen();
     case "prompt/answer":
       return answerPrompt(msg.tabId, msg.action, msg.consent);
     case "prompt/refresh":
@@ -658,9 +818,12 @@ async function handle(msg: ToWorker, sender: chrome.runtime.MessageSender): Prom
       saveFeedSoon(true);
       await refreshAllBadges();
       return { ok: true };
-    case "settings/changed":
+    case "settings/changed": {
       await syncMainWorldHook();
+      const s = await loadSettings();
+      if (!s.backendUrl) void ensurePaired(false).catch(() => undefined);
       return { ok: true };
+    }
     case "offscreen/event":
       await onServerEvent(msg.event);
       return { ok: true };
@@ -681,18 +844,18 @@ async function handle(msg: ToWorker, sender: chrome.runtime.MessageSender): Prom
     case "offscreen/fatal":
       if (msg.fatal === "ended") {
         if (session.status === "stopping") await finishEnded("");
-        else if (session.status === "live" || session.status === "starting") await finishEnded("The backend ended the session.");
+        else if (session.status === "live" || session.status === "starting") await finishEnded("Lumi ended the session.");
       } else if (isActive(session)) {
-        await failSession(msg.fatal === "auth" ? "auth" : "not_found", msg.message);
+        await failSession(msg.fatal === "auth" ? "auth" : "not_found", friendlyText(msg.message, msg.fatal === "auth" ? "Lumi didn't let this browser in." : "Lumi no longer has this session."));
       }
       return { ok: true };
     case "offscreen/audioError":
       if (msg.mic) await setSession({ micError: msg.message });
-      else await failSession("capture", msg.message);
+      else await failSession("capture", friendlyText(msg.message, "Lumi couldn't hear this tab."));
       return { ok: true };
     case "offscreen/closed":
-      if (session.status === "stopping") await finishEnded(feed.summary ? "" : "The backend did not send a summary in time. It may still appear in the dashboard.");
-      else if (session.status === "live") await failSession("other", "The connection to the backend closed.");
+      if (session.status === "stopping") await finishEnded(feed.summary ? "" : "The summary didn't arrive in time. It will be on the meeting's page in Lumi.");
+      else if (session.status === "live") await failSession("other", "Lumi stopped answering, so the session ended.");
       setTimeout(() => void closeOffscreenIfIdle(), 1000);
       return { ok: true };
   }
@@ -786,13 +949,19 @@ async function injectIntoOpenMeetTabs(): Promise<void> {
 
 chrome.runtime.onInstalled.addListener((details) => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
-  if (details?.reason === "update") void migrateStoredSettings().catch(() => undefined);
+  void (async () => {
+    if (details?.reason === "update") await migrateStoredSettings().catch(() => undefined);
+    // find Lumi on this computer right away (no settings to type)
+    const s = await loadSettings();
+    if (!s.backendUrl) void ensurePaired(true).catch(() => undefined);
+  })();
   void syncMainWorldHook();
   void injectIntoOpenMeetTabs();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   void syncMainWorldHook();
+  void loadSettings().then((s) => (s.backendUrl ? undefined : ensurePaired(true))).catch(() => undefined);
 });
 
 // ------------------------------------------------------------------ test hooks (test builds only)
@@ -802,6 +971,9 @@ if (TEST_BUILD) {
     startSession: (tabId: number, consent = true) => startSession(tabId, consent, { synthetic: true }),
     answerPrompt: (tabId: number, action: "join" | "decline", consent = false) => answerPrompt(tabId, action, consent, { synthetic: true }),
     setGraceMs: (ms: number) => void (graceMs = ms),
+    pair: (force = true) => ensurePaired(force),
+    setPairOptions: (o: { attempts?: number; delayMs?: number }) => void (pairOpts = o),
+    captureScreen: (requestId?: string) => captureScreen(requestId),
     stopSession: () => stopSession(),
     state: async () => {
       await ready;

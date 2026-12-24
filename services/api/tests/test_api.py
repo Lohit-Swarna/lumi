@@ -48,7 +48,8 @@ def test_detect_platform(client):
         "url": MEET, "platform": "google_meet"}
     r = client.get("/api/meetings/detect", params={"url": "https://teams.microsoft.com/l/meetup-join/19%3a"}).json()
     assert r["platform"] == "teams"
-    assert client.post("/api/meetings", json={"url": "https://zoom.us/j/1"}).status_code == 422
+    assert client.post("/api/meetings", json={"url": "https://example.webex.com/meet/someone"}).status_code == 422
+    assert client.get("/api/meetings/detect", params={"url": "https://zoom.us/j/123456789?pwd=x"}).json()["platform"] == "zoom"
 
 
 def test_full_meeting_lifecycle_voice_and_chat(client, services):

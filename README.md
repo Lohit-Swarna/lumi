@@ -12,9 +12,11 @@ Everything runs on your own computer. Free and open source (Apache-2.0).
 | ![Lumi website](apps/website/screenshots/desktop-dark-hero.png) | ![Lumi asking to join](apps/desktop/screenshots/11-asking-desktop.png) |
 
 ## For users
-1. Download Lumi for your computer and open it. There is nothing else to install.
-2. On first launch Lumi sets itself up (one-time download, about 3-4 GB) and asks how it should join meetings.
-3. Join your meeting as usual. Lumi asks, you choose.
+1. Download Lumi for your computer (Mac, Windows or Linux) and open it. There is nothing else to install.
+2. Continue with Google, Microsoft or Claude. Google and Microsoft can also show Lumi your upcoming meetings.
+3. Lumi sets itself up (one-time download, about 3-6 GB, sized to your computer) and asks how it should join.
+   The optional Chrome extension connects to the app by itself; there is nothing to type.
+4. Join your meeting as usual. Lumi asks, you choose.
 
 **Join permissions** (change any time, per app too):
 
@@ -26,7 +28,7 @@ Everything runs on your own computer. Free and open source (Apache-2.0).
 | Join quietly | Listens and takes notes, never speaks or posts |
 | Never join | Paused; or pause for an hour / until tomorrow |
 
-How Lumi joins: by default as a **visible participant** in Google Meet and Microsoft Teams, where it
+How Lumi joins: by default as a **visible participant** in Google Meet, Microsoft Teams and Zoom, named "Lumi" with an orb as its camera, where it
 introduces itself in chat as an AI assistant and waits to be admitted; for any other app it **listens on your
 computer**. You can pick one way in settings. Make sure everyone on the call is OK with being transcribed.
 

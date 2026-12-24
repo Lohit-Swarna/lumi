@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mock Zoom</title>
+<!-- Imitates the Zoom web client (selectors/zoom.json) for the end-to-end tests.
+     /mock/zoom/j/<id>?pwd=... is the launcher page, /mock/zoom/wc/join/<id>?pwd=... the web client.
+     Extra parameters: need_pwd=<passcode> (the meeting's passcode), terms=1 (terms prompt after Join),
+     not_started_ms (the host starts the meeting after that long), launcher=1 (web client shows the launcher). -->
+<style>
+ body{font-family:Lato,system-ui,sans-serif;background:#1a1a1a;color:#fff;margin:0}
+ .center{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:14px}
+ button{padding:8px 16px;border-radius:8px;border:0;background:#0e72ed;color:#fff;cursor:pointer}
+ input{padding:8px;border-radius:6px;border:1px solid #555;background:#2a2a2a;color:#fff}
+ #call{display:none} #gallery{display:flex;flex-wrap:wrap;gap:6px;padding:8px;margin-right:330px}
+ .gallery-video-container__video-frame{width:300px;height:170px;background:#232323;position:relative;border-radius:6px}
+ .gallery-video-container__video-frame--active{box-shadow:inset 0 0 0 3px #23d959}
+ .video-avatar__avatar-footer{position:absolute;left:8px;bottom:6px}
+ #footer{position:fixed;bottom:0;left:0;right:330px;display:flex;gap:6px;justify-content:center;padding:10px;background:#000}
+ #chat-panel{position:fixed;right:0;top:0;bottom:0;width:320px;background:#fff;color:#222;display:none;flex-direction:column}
+ .chat-container__chat-list{flex:1;overflow:auto;padding:8px}
+ .chat-rtf-box__editor-outer [contenteditable]{border:1px solid #999;min-height:40px;padding:6px}
+ #banner{display:none;background:#ffb000;color:#000;padding:8px;text-align:center}
+ #sharee-container{display:none} #self-view{width:240px;height:135px;background:#000}
+ #audio-dialog{position:fixed;top:30%;left:30%;background:#333;padding:20px;border-radius:8px}
+ .terms{position:fixed;top:30%;left:30%;background:#333;padding:20px;border-radius:8px;display:none}
+</style></head>
+<body>
+<div id="launcher" class="center" style="display:none"><p>Click Open Zoom Meetings on the dialog shown by your browser</p>
+  <button>Launch Meeting</button>
+  <p>Having issues with Zoom Client? <a web_client id="web-link" href="#">Join from your browser</a></p></div>
+<div id="preview" class="center" style="display:none">
+  <h2>Enter Meeting Info</h2>
+  <input id="input-for-pwd" type="password" aria-label="Meeting Passcode" placeholder="Meeting Passcode" style="display:none">
+  <input id="input-for-name" type="text" aria-label="Your Name" placeholder="Your Name">
+  <div><button class="preview-video-control-button" aria-label="Start Video" id="pv-video">Start Video</button>
+       <button aria-label="Mute" id="pv-audio">Mute</button></div>
+  <button class="preview-join-button zm-btn--primary" id="join">Join</button>
+</div>
+<div id="terms" class="terms"><p>By clicking "I Agree", you agree to our Terms of Service and Privacy Statement.</p>
+  <button id="wc_agree1">I Agree</button><button>Cancel</button></div>
+<div id="waiting" class="center" style="display:none"><p id="waiting-text">Please wait, the meeting host will let you in soon.</p></div>
+<div id="denied" class="center" style="display:none"><p>The host has removed you from the waiting room</p></div>
+<div id="auth" class="center" style="display:none"><p>This meeting is for authorized attendees only</p><button>Sign in to join</button></div>
+<div id="invalid" class="center" style="display:none"><p>Invalid meeting ID. Please check and try again.</p></div>
+<div id="pwdwrong" class="center" style="display:none"><p>Passcode wrong, please try again.</p></div>
+<div id="ended" class="center" style="display:none"><p>This meeting has been ended by host</p></div>
+<div id="removed" class="center" style="display:none"><p>The host has removed you from this meeting</p></div>
+<div id="disconnected" class="center" style="display:none"><p>Unable to connect to the meeting. Please check your network.</p><button>Retry</button></div>
+<div id="call">
+  <div id="banner" role="status"></div>
+  <div>Mock Zoom call <video id="self-view" autoplay muted playsinline></video></div>
+  <div id="sharee-container"><canvas id="share-canvas" class="sharee-container__canvas" width="640" height="360"></canvas></div>
+  <div id="gallery" data-mock-group="participants"></div>
+  <div id="audio-dialog"><button class="join-audio-by-voip__join-btn" id="join-audio">Join Audio by Computer</button></div>
+  <div id="footer">
+    <button class="footer-button__button" aria-label="unmute my microphone" id="mic">Audio</button>
+    <button class="footer-button__button" aria-label="start my video" id="video">Video</button>
+    <button class="footer-button__button" aria-label="open the participants list pane,[1] particpants" id="participants" data-mock-group="participants">Participants <span class="footer-button__number-counter" id="count">1</span></button>
+    <button class="footer-button__button" aria-label="open the chat panel" id="chatbtn" data-mock-group="chat">Chat</button>
+    <button class="footer__leave-btn" aria-label="Leave" id="leave" data-mock-group="leave">Leave</button>
+  </div>
+  <div id="leave-options" style="display:none"><button class="leave-meeting-options__btn" id="leave-confirm">Leave Meeting</button></div>
+  <div id="chat-panel" data-mock-group="chat"><div class="chat-container__chat-list" id="list"></div>
+    <div class="chat-rtf-box__editor-outer"><div contenteditable="true" aria-label="Type message here" id="editor"></div></div></div>
+</div>
+<script src="/mock/assets/mockcore.js"></script>
+<script>
+const M = MockCore, S = M.stats, P = M.params; const $ = (id) => document.getElementById(id);
+const SCREENS = ["launcher", "preview", "waiting", "denied", "auth", "invalid", "pwdwrong", "ended", "removed", "disconnected"];
+const isWebClient = /\/wc\/join\//.test(location.pathname) && !P.get("launcher");
+const meetingId = (location.pathname.match(/\/(\d{9,11})/) || [])[1] || "";
+let videoOn = false, audioJoined = false;
+function show(id){ for (const s of SCREENS) $(s).style.display = s === id ? "flex" : "none";
+  $("call").style.display = id === "call" ? "block" : "none"; }
+function addChat(sender, text){
+  const m = document.createElement("div"); m.className = "new-chat-message__container";
+  m.innerHTML = '<div class="chat-item__sender"></div><div class="new-chat-message__content"></div>';
+  m.querySelector(".chat-item__sender").textContent = sender;
+  m.querySelector(".new-chat-message__content").textContent = text;
+  $("list").appendChild(m); S.chats.push({sender, text});
+}
+function tile(name, speaking){
+  const d = document.createElement("div");
+  d.className = "gallery-video-container__video-frame" + (speaking ? " gallery-video-container__video-frame--active" : "");
+  d.innerHTML = '<div class="video-avatar__avatar"><div class="video-avatar__avatar-footer"><span></span></div></div>';
+  d.querySelector("span").textContent = name; return d;
+}
+function renderPeople(people, speaking){
+  const g = $("gallery"); if (!g) return; g.innerHTML = "";
+  people.forEach((p) => g.appendChild(tile(p, speaking.has(p))));
+  g.appendChild(tile(S.joinedName || "Me", false));
+  if ($("count")) $("count").textContent = String(people.length + 1);
+}
+// --- launcher and preview
+const qs = new URLSearchParams(location.search);
+$("web-link").href = location.pathname.replace(/\/j\/|\/wc\/join\//, "/wc/join/").replace(/^(.*\/mock\/zoom)\/.*?(\d{9,11}).*$/, "$1/wc/join/$2") + "?" + (() => { const q = new URLSearchParams(location.search); q.delete("launcher"); return q.toString(); })();
+const needPwd = P.get("need_pwd") || "";
+if (needPwd && (!qs.get("pwd") || P.get("ask_pwd"))) $("input-for-pwd").style.display = "block";
+$("pv-video").onclick = () => { videoOn = !videoOn; $("pv-video").setAttribute("aria-label", videoOn ? "Stop Video" : "Start Video"); };
+$("join").onclick = async () => {
+  S.cameraOnAtJoin = videoOn;
+  const pwd = $("input-for-pwd").style.display !== "none" ? $("input-for-pwd").value : (qs.get("pwd") || "");
+  S.passcodeEntered = $("input-for-pwd").value;
+  if (needPwd && pwd !== needPwd) { if ($("input-for-pwd").style.display === "none" || pwd) return show("pwdwrong"); return; }
+  if (P.get("terms")) {
+    $("terms").style.display = "block";
+    await new Promise((r) => { $("wc_agree1").onclick = () => { S.termsAccepted = true; $("terms").style.display = "none"; r(); }; });
+  }
+  await M.requestToJoin($("input-for-name").value);
+};
+// --- in call
+$("join-audio").onclick = async () => {
+  audioJoined = true; S.audioJoined = true; $("audio-dialog").style.display = "none";
+  if (!P.get("mute_on_entry")) M.setMic(false);
+  await M.connect();
+};
+$("mic").onclick = () => M.botToggleMic();
+$("video").onclick = () => { videoOn = !videoOn; $("video").setAttribute("aria-label", videoOn ? "stop my video" : "start my video"); };
+$("chatbtn").onclick = () => { $("chat-panel").style.display = "flex"; };
+const ed = $("editor");
+ed.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault();
+  const v = ed.innerText.trim(); if (v) addChat("Me", v); ed.innerText = ""; } });
+$("leave").onclick = () => { $("leave-options").style.display = "block"; };
+$("leave-confirm").onclick = () => { S.left = true; M.inCall = false; show("ended"); };
+M.install({
+  show, addChat, renderPeople, connectOnAudioJoin: true,
+  beforeLobby: async () => {
+    const ms = parseInt(P.get("not_started_ms") || "0", 10);
+    if (ms) { show("waiting"); $("waiting-text").textContent = "Please wait for the host to start this meeting."; await M.wait(ms);
+              $("waiting-text").textContent = "Please wait, the meeting host will let you in soon."; }
+    return false;
+  },
+  setMicButton: (muted) => $("mic").setAttribute("aria-label", muted ? "unmute my microphone" : "mute my microphone"),
+  banner: (text) => { $("banner").textContent = text || ""; $("banner").style.display = text ? "block" : "none"; },
+  share: (who) => { $("sharee-container").style.display = who ? "block" : "none"; },
+  texts: { networkLost: "Reconnecting… Your internet connection is unstable.", mutedBy: () => "The host muted you",
+           cantUnmute: "You cannot unmute yourself since the host muted you" },
+});
+M.setMic(true);  // Zoom: muted until computer audio is joined
+show(isWebClient ? "preview" : "launcher");
+</script></body></html>

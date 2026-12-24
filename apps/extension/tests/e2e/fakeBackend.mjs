@@ -26,6 +26,10 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
     requests: [],
     /** v3: answers to web-search approvals ({ meeting, id, decision }) */
     approvals: [],
+    /** v4: screen pictures posted for a description ({ meeting, contentType, bytes, png, requestId }) */
+    screens: [],
+    /** v4: Authorization header of every request, to check the paired key is used */
+    auths: [],
     // v2 companion: off by default (404, like an older backend) so the classic flow is tested unchanged
     companion: {
       enabled: false,
@@ -55,9 +59,13 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
     state.requests.push(`${req.method} ${url.pathname}`);
+    state.auths.push(req.headers.authorization || "");
+    const chunks = [];
     let raw = "";
-    req.on("data", (c) => (raw += c));
+    req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
+      const rawBuf = Buffer.concat(chunks);
+      raw = rawBuf.toString("utf8");
       const p = url.pathname;
       if (req.method === "OPTIONS") {
         // CORS preflight (the contract allows chrome-extension:// origins; the harness serves pages over http)
@@ -152,6 +160,18 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
         state.approvals.push({ meeting: decodeURIComponent(ta[1]), id: decodeURIComponent(ta[2]), decision: body.decision });
         return send(res, 200, { approval: { id: decodeURIComponent(ta[2]), decision: body.decision } });
       }
+      const sc = p.match(/^\/api\/meetings\/([^/]+)\/screen$/);
+      if (sc && req.method === "POST") {
+        // multipart form: field "image" (PNG), optional "request_id"
+        const contentType = req.headers["content-type"] || "";
+        const pngAt = rawBuf.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+        const rid = /name="request_id"\r\n\r\n([^\r]*)/.exec(raw)?.[1];
+        state.screens.push({ meeting: decodeURIComponent(sc[1]), contentType, bytes: rawBuf.length, png: pngAt >= 0, field: /name="image"/.test(raw), requestId: rid });
+        // like the engine: the picture is kept for a moment and described when someone asks (or Lumi asked for it)
+        state.lastScreen = { meeting: decodeURIComponent(sc[1]), at: Date.now() };
+        if (rid) setTimeout(() => describeScreen("Lumi"), 50);
+        return send(res, 200, { received: true, bytes: rawBuf.length });
+      }
       const m = p.match(/^\/api\/meetings\/([^/]+)(\/stop)?$/);
       if (m) {
         const s = state.sessions.find((x) => x.meeting.id === m[1]);
@@ -186,6 +206,7 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
         }
         const msg = JSON.parse(String(data));
         state.texts.push(msg);
+        if (msg.type === "ask" && /on the screen/i.test(msg.question) && state.lastScreen) setTimeout(() => describeScreen("You"), 50);
         if (msg.type === "stop") {
           const s = state.sessions.find((x) => x.meeting.id === ws.meetingId);
           const meeting = { ...(s?.meeting ?? {}), status: "ended" };
@@ -209,6 +230,14 @@ export async function startFakeBackend({ port = 0, token = "" } = {}) {
       });
     });
   });
+
+  function describeScreen(askedBy) {
+    const n = state.screens.length;
+    const seg = { id: 9000 + n, meeting_id: state.lastScreen.meeting, source: "screen", speaker: "Shared screen", offset_s: 30 + n, text: `A shared slide titled "Q3 revenue" with a bar chart (${n}).` };
+    state.lastScreen = null;
+    push({ type: "segment", data: seg });
+    push({ type: "screen_description", data: { text: seg.text, segment_id: seg.id, asked_by: askedBy } });
+  }
 
   function push(event) {
     const ws = state.sockets.filter((s) => s.readyState === 1).at(-1);

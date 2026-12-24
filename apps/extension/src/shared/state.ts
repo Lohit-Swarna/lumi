@@ -34,6 +34,7 @@ export interface MeetState {
 
 export type SessionStatus = "idle" | "starting" | "live" | "stopping" | "ended" | "error";
 
+/** Internal kinds; what people read is in the UI ("backend_down" = Lumi isn't answering). */
 export type ErrorKind = "backend_down" | "auth" | "capture" | "not_found" | "meet" | "other";
 
 export interface SessionState {

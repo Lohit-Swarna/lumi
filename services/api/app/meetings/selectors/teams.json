@@ -1,0 +1,132 @@
+{
+  "platform": "teams",
+  "version": "2026.12.24-1",
+  "checked": "2026-12-24",
+  "notes": "Best current knowledge of the new Teams web client (teams.microsoft.com/v2 and the anonymous 'light meetings' join at teams.microsoft.com/light-meetings and teams.live.com). data-tid attributes are Microsoft's own test ids and are the most stable hooks; aria-labels and visible text in several languages are fallbacks. Not re-verified against the live site from the build machine; the mock room in ../mock/teams.html mirrors this structure.",
+  "elements": {
+    "launcher_continue": [
+      "[data-tid=\"joinOnWeb\"]",
+      "button:has-text(\"Continue on this browser\")",
+      "a:has-text(\"Continue on this browser\")",
+      "button:has-text(\"Join on the web instead\")",
+      "a:has-text(\"Join on the web instead\")",
+      "button:has-text(\"Use the web app instead\")",
+      "button:has-text(\"In diesem Browser fortfahren\")",
+      "button:has-text(\"Continuer sur ce navigateur\")",
+      "button:has-text(\"Continuar en este explorador\")"
+    ],
+    "name_input": [
+      "[data-tid=\"prejoin-display-name-input\"]",
+      "input[placeholder=\"Type your name\"]",
+      "input[placeholder=\"Enter your name\"]",
+      "input[placeholder=\"Namen eingeben\"]",
+      "input[placeholder=\"Tapez votre nom\"]",
+      "input[placeholder=\"Escriba su nombre\"]",
+      "input[aria-label*=\"name\" i]"
+    ],
+    "join_button": [
+      "[data-tid=\"prejoin-join-button\"]",
+      "button:has-text(\"Join now\")",
+      "button:has-text(\"Jetzt teilnehmen\")",
+      "button:has-text(\"Rejoindre maintenant\")",
+      "button:has-text(\"Unirse ahora\")"
+    ],
+    "camera_off_button": [
+      "[data-tid=\"toggle-video\"][aria-checked=\"false\"]",
+      "[data-tid=\"toggle-video\"][title^=\"Turn camera on\" i]",
+      "button[aria-label^=\"Turn camera on\" i]",
+      "button[aria-label^=\"Kamera einschalten\"]"
+    ],
+    "mic_off_button": [
+      "[data-tid=\"toggle-mute\"][aria-checked=\"false\"]",
+      "#microphone-button[aria-label^=\"Unmute\"]",
+      "button[aria-label^=\"Unmute\" i]",
+      "button[aria-label^=\"Stummschaltung aufheben\"]",
+      "button[aria-label^=\"Réactiver\"]"
+    ],
+    "popup_dismiss": [
+      "button:has-text(\"Dismiss\")",
+      "button:has-text(\"Got it\")",
+      "button:has-text(\"Continue without audio or video\")",
+      "button:has-text(\"Not now\")",
+      "button[aria-label=\"Close\"]:visible"
+    ],
+    "leave_button": [
+      "#hangup-button",
+      "[data-tid=\"hangup-main-btn\"]",
+      "[data-tid=\"call-hangup\"]",
+      "button[aria-label=\"Leave\"]",
+      "button[aria-label^=\"Leave\" i]",
+      "button[aria-label=\"Verlassen\"]",
+      "button[aria-label=\"Quitter\"]",
+      "button[aria-label=\"Salir\"]"
+    ],
+    "leave_confirm": ["button:has-text(\"Leave meeting\")", "[data-tid=\"hangup-leave-button\"]"],
+    "rejoin_button": ["button:has-text(\"Rejoin\")", "[data-tid=\"rejoin-button\"]", "button:has-text(\"Erneut teilnehmen\")"],
+    "chat_toggle": [
+      "#chat-button",
+      "[data-tid=\"chat-button\"]",
+      "button[aria-label=\"Chat\"]",
+      "button[aria-label*=\"Show conversation\" i]",
+      "button[aria-label^=\"Chat\"]"
+    ],
+    "chat_input": [
+      "[data-tid=\"ckeditor\"][contenteditable=\"true\"]",
+      "div[role=\"textbox\"][aria-label*=\"Type a message\" i]",
+      "div[role=\"textbox\"][aria-label*=\"Type a new message\" i]",
+      "div[role=\"textbox\"][aria-label*=\"Nachricht eingeben\" i]",
+      "div[role=\"textbox\"][aria-label*=\"Tapez un message\" i]",
+      "[contenteditable=\"true\"][aria-label*=\"message\" i]"
+    ],
+    "participants_toggle": ["#roster-button", "[data-tid=\"roster-button\"]", "button[aria-label^=\"People\"]", "button[aria-label^=\"Personen\"]", "button[aria-label^=\"Participants\"]"],
+    "participant_tile": ["[data-cid=\"calling-participant-stream\"]", "[data-tid=\"video-tile\"]", "[data-stream-type=\"Video\"]"],
+    "captions": ["[data-tid=\"closed-caption-renderer-wrapper\"]", "[data-tid=\"closed-captions-renderer\"]"]
+  },
+  "chat": {
+    "message": "[data-tid=\"chat-pane-message\"]",
+    "sender": "[data-tid=\"message-author-name\"]",
+    "sender_attr": "",
+    "body": "[data-tid=\"chat-pane-message-body\"], [id^=\"content-\"]",
+    "container": ["[data-tid=\"message-pane-list-viewport\"]", "[data-tid=\"chat-pane-list\"]", "#chatpane"]
+  },
+  "participants": {
+    "tile": ["[data-cid=\"calling-participant-stream\"]", "[data-tid=\"video-tile\"]"],
+    "tile_name": ["[data-tid=\"participant-name\"]", "[data-tid=\"display-name\"]", "span[title]"],
+    "list_item": ["[data-tid^=\"participantsInCall-\"]", "[data-cid=\"roster-participant\"]"],
+    "list_name": ["[data-tid=\"roster-participant-name\"]", "span[title]"],
+    "name_attrs": ["data-tid-name", "aria-label", "title"],
+    "count": ["[data-participant-count]", "#roster-button [data-tid=\"roster-button-tile\"]", "#roster-button", "[data-tid=\"roster-button\"]"],
+    "ignore_names": []
+  },
+  "speaker": {
+    "tile": ["[data-cid=\"calling-participant-stream\"]", "[data-tid=\"video-tile\"]"],
+    "speaking": ["[data-tid=\"voice-level-stream-outline\"].vdi-frame-occlusion", "[data-tid=\"voice-level-stream-outline\"][data-speaking=\"true\"]", "[data-is-speaking=\"true\"]"],
+    "active_name": []
+  },
+  "screen_share": {
+    "selectors": ["[data-cid=\"calling-screen-share\"] video", "[data-tid=\"screen-share-viewer\"] video", "[data-tid=\"content-share-stream\"] video", "[data-stream-type=\"ScreenSharing\"] video", "[data-cid=\"calling-screen-share\"] canvas", "[data-stream-type=\"ScreenSharing\"] canvas"],
+    "tiles": [],
+    "label_patterns": [],
+    "media": "video, canvas"
+  },
+  "texts": {
+    "waiting": ["Someone in the meeting should let you in soon", "we'll let people know you're waiting", "When the meeting starts, we'll let people know", "Waiting for others to join", "Jemand in der Besprechung sollte Sie in Kürze einlassen", "Quelqu'un dans la réunion devrait vous laisser entrer", "Alguien de la reunión debería permitirle entrar"],
+    "declined": ["Sorry, but you were denied access to the meeting", "You've been denied", "denied your request to join", "Ihnen wurde der Zugriff auf die Besprechung verweigert", "l'accès à la réunion vous a été refusé"],
+    "admission_timeout": ["Nobody let you in", "No one let you in", "Your request to join timed out"],
+    "blocked": [],
+    "auth_required": ["Your organization doesn't allow", "sign in to join", "Sign in to join this meeting", "Anonymous users can't join", "Only people with access can join", "Melden Sie sich an, um teilzunehmen"],
+    "invalid_link": ["We couldn't find this meeting", "This link is invalid", "Diese Besprechung wurde nicht gefunden"],
+    "ended_before_join": ["This meeting has ended", "The meeting has ended"],
+    "removed": ["You've been removed from this meeting", "Someone removed you from the meeting", "You were removed from the meeting", "Sie wurden aus dieser Besprechung entfernt", "Vous avez été retiré de cette réunion"],
+    "ended": ["The meeting has ended", "Your call ended", "You left the meeting", "Call ended", "Die Besprechung wurde beendet", "La réunion est terminée", "La reunión ha finalizado"],
+    "network_lost": ["Reconnecting", "We're having trouble connecting", "You're offline", "Your network connection was lost", "Poor network quality", "Verbindung wird wiederhergestellt", "Reconnexion"],
+    "network_failed": ["We couldn't reconnect", "You've been disconnected", "Call dropped", "Your call was dropped"],
+    "muted_by_host": ["muted you", "You've been muted", "You were muted", "hat Sie stummgeschaltet", "vous a désactivé le micro"]
+  },
+  "self_check": {
+    "chat": ["chat_input", "chat_toggle"],
+    "leave": ["leave_button"],
+    "participants": ["participants_toggle", "participant_tile"],
+    "speaker": ["participant_tile", "captions"]
+  }
+}

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { BackendError, createSession, sessionBody, streamUrl, testConnection } from "../../src/shared/backend";
-import { DEFAULT_SETTINGS } from "../../src/shared/settings";
+import { DEFAULT_SETTINGS as BASE } from "../../src/shared/settings";
+
+// a team address (Lumi on this computer is reached through pairing instead)
+const DEFAULT_SETTINGS = { ...BASE, backendUrl: "http://localhost:8000" };
 import { canonicalMeetUrl, meetingCodeFromUrl } from "../../src/shared/state";
 
 function fakeFetch(routes: Record<string, (init: RequestInit) => Response | Promise<Response>>) {

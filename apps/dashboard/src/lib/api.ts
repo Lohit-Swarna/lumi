@@ -6,6 +6,7 @@
  * - In demo mode (VITE_DEMO=1 or `?demo=1`) every call is answered by the in-browser fixture server instead.
  */
 import type {
+  AccountStatus,
   Activity,
   Artifact,
   ArtifactKind,
@@ -25,6 +26,8 @@ import type {
   MemoryAnswer,
   Models,
   PublicConfig,
+  RecapEmail,
+  SearchHit,
   SearchRecord,
   Settings,
   SetupProfile,
@@ -260,6 +263,14 @@ export const api = {
   },
   decideToolApproval: (id: string, approvalId: string, decision: ToolGrant) =>
     request<{ approval: ToolApproval }>("POST", `/api/meetings/${enc(id)}/tool-approvals/${enc(approvalId)}`, { body: { decision } }),
+
+  // v4: email recap, search across meetings, the signed-in account (managed by the desktop app)
+  recapEmail: (id: string) => request<RecapEmail>("GET", `/api/meetings/${enc(id)}/recap-email`),
+  search: async (q: string, limit = 50) => {
+    const r = await request<{ results: SearchHit[] } | SearchHit[]>("GET", `/api/search${qs({ q, limit })}`);
+    return Array.isArray(r) ? r : (r?.results ?? []);
+  },
+  account: () => request<AccountStatus>("GET", "/api/account"),
 
   // v3: asking about past meetings
   askMemory: (body: { question: string; meeting_ids?: string[]; days?: number }) =>

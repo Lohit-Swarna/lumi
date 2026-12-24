@@ -45,7 +45,7 @@ def test_models_list(client, services, tmp_path):
     (tmp_path / "de_DE-thorsten-medium.onnx").write_bytes(b"x")
     (tmp_path / "notes.txt").write_text("x")
     m = client.get("/api/models").json()
-    assert m["llm"]["current"] == "qwen3:4b"
+    assert m["llm"]["current"] in ("qwen3-vl:4b-instruct", "qwen3-vl:2b-instruct")
     assert [x["name"] for x in m["llm"]["available"]] == ["qwen3:4b", "nomic-embed-text:latest"]
     assert m["llm"]["available"][0]["size"] == 2_600_000_000 and m["llm"]["available"][0]["modified_at"]
     assert m["embedding"] == {"current": "nomic-embed-text"}

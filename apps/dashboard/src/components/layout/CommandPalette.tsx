@@ -1,7 +1,7 @@
 import { Command } from "cmdk";
 import * as D from "@radix-ui/react-dialog";
-import { CornerDownLeft, FlaskConical, Moon, ScrollText, Sun, Video } from "lucide-react";
-import { useEffect } from "react";
+import { CornerDownLeft, FlaskConical, Moon, ScrollText, SearchCheck, Sun, Video } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMeetings } from "../../hooks/useMeetings";
 import { useTheme } from "../../hooks/useTheme";
@@ -37,6 +37,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     onOpenChange(false);
     nav(to);
   };
+  const [query, setQuery] = useState("");
   const list = meetings ?? [];
   const sorted = [...list.filter((m) => isActive(m.status)), ...list.filter((m) => !isActive(m.status))].slice(0, 30);
 
@@ -52,11 +53,18 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           <D.Description className="sr-only">Jump to a page or a meeting, or run an action.</D.Description>
           <Command loop className="flex flex-col">
             <div className="flex items-center border-b border-line px-4">
-              <Command.Input autoFocus placeholder="Jump to a page, meeting or action…" className="h-12 w-full bg-transparent text-[14px] text-fg outline-none placeholder:text-faint" />
+              <Command.Input autoFocus value={query} onValueChange={setQuery} placeholder="Jump to a page, meeting or action…" className="h-12 w-full bg-transparent text-[14px] text-fg outline-none placeholder:text-faint" />
               <Kbd>esc</Kbd>
             </div>
             <Command.List className="scroll-thin max-h-[min(420px,60vh)] overflow-y-auto p-1.5">
               <Command.Empty className="py-10 text-center text-[13px] text-muted">No results</Command.Empty>
+              {query.trim() && (
+                <Command.Group heading="Search" className={groupCls}>
+                  <Command.Item value={`search all meetings ${query}`} onSelect={() => { go(`/search?q=${encodeURIComponent(query.trim())}`); setQuery(""); }} className={itemCls}>
+                    <SearchCheck strokeWidth={1.75} />Search all meetings for “{query.trim()}”
+                  </Command.Item>
+                </Command.Group>
+              )}
               {NAV.map((s) => (
                 <Command.Group key={s.title} heading={s.title} className={groupCls}>
                   {s.items.map(({ to, label, icon: Icon, keywords }) => (

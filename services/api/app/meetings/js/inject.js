@@ -97,6 +97,25 @@
   const origGUM = navigator.mediaDevices && navigator.mediaDevices.getUserMedia
     ? navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices) : null;
 
+  // Lumi's camera: Chromium's fake camera plays the orb clip (--use-file-for-fake-video-capture) when the
+  // automation side set nativeVideo; otherwise (no clip) the canvas avatar above.
+  const NATIVE_VIDEO = !!(window.__maConfig && window.__maConfig.nativeVideo);
+  async function cameraTrack(video) {
+    if (NATIVE_VIDEO && origGUM) {
+      try {
+        const v = typeof video === "object" ? { ...video } : {};
+        delete v.deviceId; delete v.groupId; // our device ids are made up; the fake camera is the only one
+        const s = await origGUM({ video: Object.keys(v).length ? v : true });
+        const t = s.getVideoTracks()[0];
+        if (t) { state.camera = "orb"; return t; }
+      } catch (e) {
+        state.errors.push("camera: " + e);
+      }
+    }
+    state.camera = "canvas";
+    return avatar().getVideoTracks()[0].clone();
+  }
+
   async function fakeGetUserMedia(constraints) {
     const tracks = [];
     if (constraints && constraints.audio) {
@@ -104,7 +123,7 @@
       tracks.push(micDest.stream.getAudioTracks()[0].clone());
     }
     if (constraints && constraints.video) {
-      tracks.push(avatar().getVideoTracks()[0].clone());
+      tracks.push(await cameraTrack(constraints.video));
     }
     if (!tracks.length && origGUM) return origGUM(constraints);
     return new MediaStream(tracks);
@@ -192,6 +211,30 @@
     window.__maOriginalRTCPeerConnection = NativePC; // used by the bundled mock meeting only
   }
 
+  // Web clients that decode audio themselves (Zoom's web client plays WebAssembly-decoded audio through
+  // WebAudio, not through an RTCPeerConnection track) are tapped where their audio reaches the speakers.
+  if (window.__maConfig && window.__maConfig.tapOutput && window.AudioNode) {
+    const origConnect = AudioNode.prototype.connect;
+    const taps = new WeakMap();
+    AudioNode.prototype.connect = function (dest, ...rest) {
+      const out = origConnect.call(this, dest, ...rest);
+      try {
+        if (dest instanceof AudioDestinationNode && this.context !== capCtx && this.context !== outCtx) {
+          let tap = taps.get(this.context);
+          if (!tap) {
+            tap = this.context.createMediaStreamDestination();
+            taps.set(this.context, tap);
+            const tr = tap.stream.getAudioTracks()[0];
+            if (tr) tapTrack(tr);
+            state.outputTaps = (state.outputTaps || 0) + 1;
+          }
+          origConnect.call(this, tap);
+        }
+      } catch (e) { state.errors.push("tap: " + e); }
+      return out;
+    };
+  }
+
   // ------------------------------------------------------------------ chat helpers
   function textOf(el) { return (el && (el.innerText || el.textContent) || "").trim(); }
 
@@ -226,11 +269,141 @@
     try { document.querySelectorAll(selector).forEach((n) => n.setAttribute("data-ma-seen", "1")); } catch (e) {}
   }
 
+  // ------------------------------------------------------------------ call state helpers (v4)
+  function each(sels, root) {
+    const out = [];
+    for (const sel of sels || []) {
+      if (!sel) continue;
+      try { (root || document).querySelectorAll(sel).forEach((n) => out.push(n)); } catch (e) {}
+    }
+    return out;
+  }
+  function visible(el) {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    const st = getComputedStyle(el);
+    return st.visibility !== "hidden" && st.display !== "none" && st.opacity !== "0";
+  }
+  function matchesAny(el, sels) {
+    for (const sel of sels || []) {
+      if (!sel) continue;
+      try { if (el.matches(sel) || el.querySelector(sel)) return true; } catch (e) {}
+    }
+    return false;
+  }
+  function cleanName(n) {
+    n = (n || "").split("\n")[0].trim().replace(/\s+/g, " ");
+    n = n.replace(/\s*\((you|guest|host|me|gast|invité|invitado)\)\s*$/i, "").trim();
+    return n.slice(0, 120);
+  }
+  function nameOf(el, sels, attrs) {
+    for (const sel of sels || []) {
+      let n = null;
+      try { n = el.matches(sel) ? el : el.querySelector(sel); } catch (e) {}
+      if (n) {
+        const t = cleanName(textOf(n));
+        if (t) return t;
+        for (const a of attrs || []) { const v = n.getAttribute(a); if (v && v.trim()) return cleanName(v); }
+      }
+    }
+    for (const a of attrs || []) {
+      const v = el.getAttribute(a);
+      if (v && v.trim()) return cleanName(v);
+      try {
+        const d = el.querySelector("[" + a + "]");
+        if (d && d.getAttribute(a).trim()) return cleanName(d.getAttribute(a));
+      } catch (e) {}
+    }
+    return "";
+  }
+  function ignored(name, cfg) {
+    const low = name.toLowerCase();
+    return !name || (cfg.ignore_names || []).some((p) => low.includes(p.toLowerCase()));
+  }
+
+  /** Visible page text without the chat (so a chat message can't look like "the call has ended"). */
+  function pageText(excludeSels) {
+    let t = document.body ? document.body.innerText || "" : "";
+    for (const el of each(excludeSels)) {
+      const s = el.innerText;
+      if (s && s.length > 0) t = t.split(s).join(" ");
+    }
+    return t;
+  }
+
+  /** {names, count}: other people from the video tiles and the participant list; count from the badge. */
+  function scanParticipants(cfg) {
+    const names = new Set();
+    for (const el of each(cfg.tile)) {
+      const n = nameOf(el, cfg.tile_name, cfg.name_attrs);
+      if (n && !ignored(n, cfg)) names.add(n);
+    }
+    for (const el of each(cfg.list_item)) {
+      const n = nameOf(el, cfg.list_name, cfg.name_attrs);
+      if (n && !ignored(n, cfg)) names.add(n);
+    }
+    let count = null;
+    for (const el of each(cfg.count)) {
+      const attr = el.getAttribute("data-participant-count");
+      let m = attr ? [attr, attr] : null;
+      if (!m) m = ((el.innerText || "") + " " + (el.getAttribute("aria-label") || "")).match(/\b(\d{1,4})\b/);
+      if (m) { count = parseInt(m[1], 10); break; }
+    }
+    return { names: [...names], count };
+  }
+
+  /** Names of the people whose tiles show the speaking indicator right now. */
+  function scanSpeakers(cfg) {
+    const out = new Set();
+    for (const el of each(cfg.tile)) {
+      if (matchesAny(el, cfg.speaking)) {
+        const n = nameOf(el, cfg.tile_name, cfg.name_attrs);
+        if (n) out.add(n);
+      }
+    }
+    for (const el of each(cfg.active_name)) {
+      const n = cleanName(textOf(el));
+      if (n && visible(el)) out.add(n);
+    }
+    return [...out].filter((n) => !ignored(n, cfg));
+  }
+
+  /** Mark the largest visible presented-content element with data-ma-share; returns its size or null. */
+  function findShare(cfg) {
+    document.querySelectorAll("[data-ma-share]").forEach((n) => n.removeAttribute("data-ma-share"));
+    const cands = each(cfg.selectors);
+    const pats = (cfg.label_patterns || []).map((p) => p.toLowerCase());
+    if (pats.length) {
+      for (const tile of each(cfg.tiles)) {
+        const label = ((tile.innerText || "") + " " + (tile.getAttribute("aria-label") || "")).toLowerCase();
+        if (pats.some((p) => label.includes(p))) cands.push(...each([cfg.media || "video, canvas"], tile));
+      }
+    }
+    let best = null, area = 0;
+    for (const el of cands) {
+      if (!visible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 80 || r.height < 45) continue;
+      if (el.tagName === "VIDEO" && (el.readyState < 2 || !el.videoWidth)) continue;
+      if (r.width * r.height > area) { best = el; area = r.width * r.height; }
+    }
+    if (!best) return null;
+    best.setAttribute("data-ma-share", "1");
+    const r = best.getBoundingClientRect();
+    return { width: Math.round(r.width), height: Math.round(r.height), tag: best.tagName.toLowerCase() };
+  }
+
+  state.offline = !navigator.onLine;
+  window.addEventListener("offline", () => { state.offline = true; });
+  window.addEventListener("online", () => { state.offline = false; });
+
   window.__ma = {
-    play, stopSpeaking, scanChat, markChatSeen,
+    play, stopSpeaking, scanChat, markChatSeen, pageText, scanParticipants, scanSpeakers, findShare,
     state: () => ({
       remoteTracks: state.remoteTracks, captureRunning: state.captureRunning, speaking: state.speaking,
-      chunksSent: state.chunksSent, errors: state.errors.slice(-5),
+      chunksSent: state.chunksSent, errors: state.errors.slice(-5), camera: state.camera || "none",
+      outputTaps: state.outputTaps || 0, offline: !!state.offline,
       outState: outCtx ? outCtx.state : "none", capState: capCtx ? capCtx.state : "none",
     }),
   };

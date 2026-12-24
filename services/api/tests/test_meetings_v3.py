@@ -75,7 +75,8 @@ def test_defaults_answer_in_writing_and_join_mode_auto():
     assert rt.guests.mode == "notes_only" and rt.guests.team_names == [] and rt.guests.team_domains == []
     assert resolve_join_mode("auto", MEET) == "participant_bot"
     assert resolve_join_mode("auto", "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0") == "participant_bot"
-    assert resolve_join_mode("auto", "https://us02web.zoom.us/j/81234567890") == "listen_local"
+    assert resolve_join_mode("auto", "https://us02web.zoom.us/j/81234567890") == "participant_bot"  # v4: Zoom too
+    assert resolve_join_mode("auto", "https://acme.webex.com/meet/jane") == "listen_local"
     assert resolve_join_mode("auto", "") == "listen_local"
     assert resolve_join_mode("listen_local", MEET) == "listen_local"
 
@@ -107,8 +108,8 @@ def test_auto_join_mode_starts_the_participant_for_meet_and_waits_for_the_app_ot
     d = client.post("/api/companion/detections", json={"source": "desktop", "app": "google_meet", "url": MEET}).json()
     assert d["decision"] == "join" and d["status"] == "joined" and d["mode"] == "participant_bot"
     assert poll(lambda: len(FakeBot.instances) == 1)
-    z = client.post("/api/companion/detections", json={"source": "desktop", "app": "zoom",
-                                                       "url": "https://us02web.zoom.us/j/81234567890"}).json()
+    z = client.post("/api/companion/detections", json={"source": "desktop", "app": "webex",
+                                                       "url": "https://acme.webex.com/meet/jane"}).json()
     assert z["decision"] == "join" and z["status"] == "pending"  # the desktop app listens locally
     r = client.post(f"/api/companion/detections/{z['id']}/respond", json={"action": "join", "mode": "auto"}).json()
     assert r["meeting"]["mode"] == "local" and r["stream_url"]

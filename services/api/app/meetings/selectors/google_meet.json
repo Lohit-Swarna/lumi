@@ -1,0 +1,150 @@
+{
+  "platform": "google_meet",
+  "version": "2026.12.24-1",
+  "checked": "2026-12-24",
+  "notes": "Best current knowledge of the meet.google.com web UI. The bot forces hl=en; other languages are fallbacks. Not re-verified against the live site from the build machine (Google Meet is unreachable there); the mock room in ../mock/meet.html mirrors this structure. aria-label and role selectors come first, obfuscated class names (jsname, short classes) last because Google renames them.",
+  "elements": {
+    "name_input": [
+      "input[aria-label=\"Your name\"]",
+      "input[placeholder=\"Your name\"]",
+      "input[aria-label=\"Ihr Name\"]",
+      "input[aria-label=\"Votre nom\"]",
+      "input[aria-label=\"Tu nombre\"]",
+      "input[aria-label=\"Seu nome\"]",
+      "input[type=\"text\"][jsname=\"YPqjbf\"]"
+    ],
+    "join_button": [
+      "button:has-text(\"Ask to join\")",
+      "button:has-text(\"Join now\")",
+      "button:has-text(\"Join anyway\")",
+      "button:has-text(\"Switch here\")",
+      "[role=\"button\"]:has-text(\"Ask to join\")",
+      "[role=\"button\"]:has-text(\"Join now\")",
+      "button:has-text(\"Teilnahme anfragen\")",
+      "button:has-text(\"Jetzt teilnehmen\")",
+      "button:has-text(\"Demander à participer\")",
+      "button:has-text(\"Participer\")",
+      "button:has-text(\"Solicitar unirse\")",
+      "button:has-text(\"Unirse ahora\")",
+      "button:has-text(\"Pedir para participar\")",
+      "button:has-text(\"Participar agora\")"
+    ],
+    "camera_off_button": [
+      "[role=\"button\"][aria-label^=\"Turn on camera\"]",
+      "button[aria-label^=\"Turn on camera\"]",
+      "[role=\"button\"][aria-label^=\"Kamera aktivieren\"]",
+      "[role=\"button\"][aria-label^=\"Activer la caméra\"]",
+      "[role=\"button\"][aria-label^=\"Activar cámara\"]"
+    ],
+    "mic_off_button": [
+      "[role=\"button\"][aria-label^=\"Turn on microphone\"]",
+      "button[aria-label^=\"Turn on microphone\"]",
+      "[role=\"button\"][aria-label^=\"Mikrofon aktivieren\"]",
+      "[role=\"button\"][aria-label^=\"Activer le micro\"]",
+      "[role=\"button\"][aria-label^=\"Activar micrófono\"]"
+    ],
+    "popup_dismiss": [
+      "button:has-text(\"Got it\")",
+      "button:has-text(\"Dismiss\")",
+      "button:has-text(\"Continue without microphone and camera\")",
+      "button[aria-label=\"Close\"]:visible",
+      "button:has-text(\"Verstanden\")",
+      "button:has-text(\"OK\")"
+    ],
+    "leave_button": [
+      "button[aria-label=\"Leave call\"]",
+      "[role=\"button\"][aria-label=\"Leave call\"]",
+      "button[aria-label*=\"Leave call\" i]",
+      "button[aria-label=\"Anruf verlassen\"]",
+      "button[aria-label=\"Quitter l'appel\"]",
+      "button[aria-label=\"Abandonar la llamada\"]",
+      "button[aria-label=\"Sair da chamada\"]",
+      "button[jsname=\"CQylAd\"]"
+    ],
+    "leave_confirm": [
+      "button:has-text(\"Just leave the call\")",
+      "button:has-text(\"Leave call\"):visible"
+    ],
+    "rejoin_button": [
+      "button:has-text(\"Rejoin\")",
+      "button:has-text(\"Erneut teilnehmen\")",
+      "button:has-text(\"Participer à nouveau\")",
+      "button:has-text(\"Volver a unirse\")"
+    ],
+    "chat_toggle": [
+      "button[aria-label=\"Chat with everyone\"]",
+      "button[aria-label*=\"Chat with everyone\" i]",
+      "button[aria-label=\"Open chat\"]",
+      "button[aria-label=\"Chat mit allen\"]",
+      "button[aria-label^=\"Chatter avec\"]",
+      "button[aria-label=\"Chatear con todos\"]",
+      "button[aria-label*=\"chat\" i][aria-pressed=\"false\"]"
+    ],
+    "chat_input": [
+      "textarea[aria-label=\"Send a message\"]",
+      "textarea[aria-label*=\"Send a message\" i]",
+      "textarea[placeholder*=\"Send a message\" i]",
+      "textarea[aria-label=\"Nachricht senden\"]",
+      "textarea[aria-label=\"Envoyer un message\"]",
+      "textarea[aria-label=\"Enviar un mensaje\"]",
+      "[contenteditable=\"true\"][aria-label*=\"Send a message\" i]",
+      "textarea[jsname=\"YPqjbf\"]"
+    ],
+    "participants_toggle": [
+      "button[aria-label^=\"People\"]",
+      "button[aria-label*=\"Show everyone\" i]",
+      "button[aria-label^=\"Teilnehmer\"]",
+      "button[aria-label^=\"Participants\"]",
+      "button[aria-label^=\"Personas\"]"
+    ],
+    "participant_tile": ["div[data-participant-id]", "div[data-requested-participant-id]"],
+    "captions": ["div[role=\"region\"][aria-label=\"Captions\"]", "div[role=\"region\"][aria-label=\"Untertitel\"]", "div.a4cQT"]
+  },
+  "chat": {
+    "message": "div[data-message-id]",
+    "sender": "[data-sender-name], .poVWob, .ZNiiKc",
+    "sender_attr": "data-sender-name",
+    "body": "[data-message-text], div[jsname='dTKtvb']",
+    "container": ["div[aria-label=\"Chat messages\" i]", "div[data-panel-container-id=\"chat\"]", "div[aria-live=\"polite\"][jsname=\"xySENc\"]"]
+  },
+  "participants": {
+    "tile": ["div[data-participant-id]"],
+    "tile_name": ["[data-self-name]", "span.notranslate", ".zWGUib", ".cS7aqe"],
+    "list_item": ["div[role=\"list\"][aria-label=\"Participants\"] [role=\"listitem\"]", "div[role=\"list\"][aria-label=\"Teilnehmer\"] [role=\"listitem\"]"],
+    "list_name": ["span.zWGUib", "span.notranslate"],
+    "name_attrs": ["data-self-name", "aria-label", "data-participant-name"],
+    "count": ["[data-participant-count]", "button[aria-label^=\"People\"] div.uGOf1d", "button[aria-label^=\"People\"]", "button[aria-label*=\"Show everyone\" i]"],
+    "ignore_names": ["Presentation", "is presenting", "Präsentation", "Présentation"]
+  },
+  "speaker": {
+    "tile": ["div[data-participant-id]"],
+    "speaking": [".Oaajhc", ".HX2H7", ".wEsLMd", ".OgVli", "[data-is-speaking=\"true\"]", "[data-audio-level]:not([data-audio-level=\"0\"])"],
+    "active_name": []
+  },
+  "screen_share": {
+    "selectors": ["div[data-participant-id][data-presentation=\"true\"] video", "div[data-layout=\"presentation\"] video"],
+    "tiles": ["div[data-participant-id]"],
+    "label_patterns": ["is presenting", "(Presentation)", "Presentation", "präsentiert", "présente", "está presentando", "está apresentando"],
+    "media": "video, canvas"
+  },
+  "texts": {
+    "waiting": ["Asking to be let in", "You'll join the call when someone lets you in", "Please wait until a meeting host", "Warten auf Einlass", "Demande de participation", "Solicitando unirse"],
+    "declined": ["Someone in the call denied your request", "denied your request to join", "You can't join this call", "Your request to join was declined", "Anfrage wurde abgelehnt", "a refusé votre demande", "rechazó tu solicitud"],
+    "admission_timeout": ["No one responded to your request", "Niemand hat auf Ihre Anfrage reagiert", "Personne n'a répondu à votre demande"],
+    "blocked": ["You can't join this video call"],
+    "auth_required": ["You need permission to join", "Sign in to join", "Sign in with your Google account", "Only people in this organization can join", "Melden Sie sich an", "Connectez-vous pour participer", "Inicia sesión para unirte"],
+    "invalid_link": ["Check your meeting code", "Invalid video call name", "Ungültiger Name", "Vérifiez le code de la réunion", "Comprueba el código de la reunión"],
+    "ended_before_join": ["This meeting has ended", "This call has ended"],
+    "removed": ["You've been removed from the meeting", "You were removed from the meeting", "Someone removed you from the meeting", "Sie wurden aus der Besprechung entfernt", "Vous avez été exclu de la réunion", "Te han quitado de la reunión"],
+    "ended": ["The call has ended", "The meeting has ended", "You left the meeting", "You've left the call", "Return to home screen", "Der Anruf wurde beendet", "L'appel est terminé", "La llamada ha finalizado"],
+    "network_lost": ["You lost your network connection", "Trying to reconnect", "You're offline", "Your connection was lost", "Verbindung unterbrochen", "Tentative de reconnexion", "Intentando volver a conectar"],
+    "network_failed": ["You've been disconnected", "Couldn't reconnect", "Unable to reconnect", "Verbindung konnte nicht wiederhergestellt werden"],
+    "muted_by_host": ["muted you", "has muted you", "You've been muted", "You were muted", "hat Sie stummgeschaltet", "vous a coupé le micro", "te ha silenciado"]
+  },
+  "self_check": {
+    "chat": ["chat_input", "chat_toggle"],
+    "leave": ["leave_button"],
+    "participants": ["participants_toggle", "participant_tile"],
+    "speaker": ["participant_tile", "captions"]
+  }
+}

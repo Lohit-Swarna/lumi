@@ -140,7 +140,8 @@ fn real_detection_fires_and_ends() {
 fn real_capture_streams_speech_at_16k() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     // a local stand-in for the session stream: records (arrival time, samples) per binary frame
-    type Frames = Arc<Mutex<Vec<(Instant, Vec<i16>)>>>;
+    // v4: tagged frames, one per source: (arrival, tag, samples)
+    type Frames = Arc<Mutex<Vec<(Instant, u8, Vec<i16>)>>>;
     let frames: Frames = Arc::default();
     let stopped = Arc::new(AtomicBool::new(false));
     let addr = rt.block_on(async {
@@ -155,8 +156,12 @@ fn real_capture_streams_speech_at_16k() {
                     while let Some(Ok(m)) = ws.next().await {
                         match m {
                             Message::Binary(b) => {
-                                let s: Vec<i16> = b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
-                                frames.lock().unwrap().push((Instant::now(), s));
+                                assert_eq!(b.len() % 2, 1, "tagged frame = 1 tag byte + PCM16");
+                                let s: Vec<i16> = b[1..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+                                frames.lock().unwrap().push((Instant::now(), b[0], s));
+                            }
+                            Message::Text(t) if t.as_str().contains("audio_format") => {
+                                assert!(frames.lock().unwrap().is_empty(), "the format message comes before any audio");
                             }
                             Message::Text(t) if t.as_str().contains("\"stop\"") => stopped.store(true, std::sync::atomic::Ordering::SeqCst),
                             _ => {}
@@ -173,7 +178,13 @@ fn real_capture_streams_speech_at_16k() {
     let _guard = rt.enter();
     let t0 = Instant::now();
     let cap = Capture::start(
-        CaptureConfig { ws_url: format!("ws://{addr}/api/extension/sessions/test/stream"), mic_device: None, mic: true, system_audio: true },
+        CaptureConfig {
+            ws_url: format!("ws://{addr}/api/extension/sessions/test/stream"),
+            mic_device: None,
+            mic: true,
+            system_audio: true,
+            tagged: true,
+        },
         Arc::new(move |e| ev2.lock().unwrap().push(e)),
     )
     .expect("capture starts");
@@ -201,16 +212,18 @@ fn real_capture_streams_speech_at_16k() {
     std::thread::sleep(Duration::from_millis(300));
 
     let frames = frames.lock().unwrap();
-    let samples: usize = frames.iter().map(|(_, s)| s.len()).sum();
-    let span = frames.last().unwrap().0.duration_since(frames.first().unwrap().0).as_secs_f64();
-    let rate = samples as f64 / total.as_secs_f64();
-    eprintln!("{} frames, {samples} samples in {:.2} s (first->last frame {span:.2} s): {rate:.0} samples/s", frames.len(), total.as_secs_f64());
-    assert!((rate - 16_000.0).abs() < 1_200.0, "rate {rate}");
+    for tag in *b"ms" {
+        let samples: usize = frames.iter().filter(|(_, g, _)| *g == tag).map(|(_, _, s)| s.len()).sum();
+        let rate = samples as f64 / total.as_secs_f64();
+        eprintln!("source {}: {samples} samples in {:.2} s: {rate:.0} samples/s", tag as char, total.as_secs_f64());
+        assert!((rate - 16_000.0).abs() < 1_200.0, "rate of {} {rate}", tag as char);
+    }
 
+    // the speech was played to the speakers: it is in the system-audio source ("Others")
     let rms = |from: Instant, to: Instant| {
         let (mut acc, mut n) = (0f64, 0usize);
-        for (t, s) in frames.iter() {
-            if *t >= from && *t <= to {
+        for (t, g, s) in frames.iter() {
+            if *g == b's' && *t >= from && *t <= to {
                 acc += s.iter().map(|x| (*x as f64 / 32768.0).powi(2)).sum::<f64>();
                 n += s.len();
             }

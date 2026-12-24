@@ -42,7 +42,8 @@ export interface Segment {
   offset_s?: number;
   duration_s?: number;
   speaker?: string;
-  source?: "audio" | "chat" | "assistant";
+  /** v4 adds "screen": a description of the shared screen. */
+  source?: "audio" | "chat" | "assistant" | "screen";
   text: string;
   language?: string;
   translation?: string;
@@ -90,11 +91,14 @@ export interface Activity {
 
 export type ApprovalDecision = "once" | "meeting" | "always" | "deny";
 
-/** WS `tool_approval`: Lumi wants to search the web and waits for the owner's OK. */
+/** v4: what Lumi asks the owner's OK for (`tool` of an approval). */
+export type ApprovalTool = "web_search" | "create_doc" | "create_board" | "share_recap";
+
+/** WS `tool_approval`: Lumi wants to use a tool (web search, doc, whiteboard, recap) and waits for the owner's OK. */
 export interface ToolApproval {
   id: string;
   meeting_id?: string;
-  tool?: string;
+  tool?: ApprovalTool | string;
   question: string;
   query?: string;
   asker?: string;

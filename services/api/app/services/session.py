@@ -12,12 +12,22 @@ Outside guests (``meeting.guests``) with guest mode ``notes_only`` hold back eve
 notice: answers, recaps and doc notices go to the owner's apps only. With ``stay_out`` the session
 leaves when a guest appears. A web search asked for from the call needs the owner's OK first unless
 ``tools.web_search`` is ``allow`` or a grant covers this meeting (see :mod:`app.services.approvals`).
+
+v4 (interfaces.md "# v4"): with a signed-in owner (:mod:`app.services.owner`) the owner's requests run
+without prompts and guests' actions (web search, doc, whiteboard, posting a recap) wait for the owner's
+OK; guests' questions are answered without the web. Transcript lines are attributed to the active
+speaker (bot) or to "You"/"Others" (local listening with tagged sources). "Lumi, stop listening" or
+``/stop`` from anyone stops transcription at once and leaves. "Lumi, what's on the screen?" describes
+the shared screen with the vision model. Earlier meetings with the same people are added to the context.
+Join outcomes: declined/removed end the meeting without a fallback; technical failures publish
+``fallback_local`` so the desktop app listens on this computer instead.
 """
 from __future__ import annotations
 
 import asyncio
 import base64
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -31,8 +41,10 @@ from ..agent.memory import MeetingMemory
 from ..agent.prompts import language_name
 from ..agent.semantic import SemanticMemory
 from ..agent.specialists import IntentAgent, ListeningAgent, MemoryAgent, TranscriptionAgent, VoiceAgent
-from ..agent.wake import parse_chat_command
+from ..agent.untrusted import strip_foreign_urls
+from ..agent.wake import is_screen_request, is_stop_request, parse_chat_command
 from ..db import Interaction
+from ..llm.base import LLMError, VisionUnavailable
 from ..meetings import BotCallbacks, JoinError, MeetingBot, build_bot
 from ..meetings.extension import ExtensionBridge
 from ..speech.audio import SAMPLE_RATE
@@ -42,21 +54,53 @@ from . import workspace
 from .approvals import GRANTING, ToolApprovals
 from .container import Services
 from .guests import guest_names
+from .history import earlier_context
+from .owner import Owner, current_owner, is_owner_request
+from .speakers import AudioClock, SpeakerTimeline
 
 log = logging.getLogger(__name__)
 
 BotFactory = Callable[[str, str, str, BotCallbacks], MeetingBot]
 
 HELP_TEXT = (
-    "Hi, I'm {name}, an AI assistant. I'm keeping a transcript and notes of this call; no audio is saved. "
-    "To ask me something, say \"{name}, ...\" or type @{name} in chat. Commands:\n"
-    "@{name} <question> | /recap | /doc <request> | /board <request> | /search <query> | "
-    "/translate <language> <text> | /help"
+    "Hi, I'm {name}, an AI assistant taking notes. I'm keeping a transcript and notes of this call; no audio is saved. "
+    "To ask me something, say \"{name}, ...\" or type @{name} in chat. Anyone can say \"{name}, stop listening\" "
+    "(or type /stop) and I'll stop right away. Commands:\n"
+    "@{name} <question> | /recap | /doc <request> | /board <request> | /search <query> | /screen | "
+    "/translate <language> <text> | /stop | /help"
+)
+NOTICE_TEXT = (
+    "Hi, I'm {name}, an AI assistant taking notes for {owner}. I'm keeping a transcript and notes of this call; "
+    "no audio is saved. To ask me something, say \"{name}, ...\" or type @{name} in chat. Anyone can say "
+    "\"{name}, stop listening\" (or type /stop) and I'll stop right away. Type /help for more."
 )
 APPROVAL_LINE = "I'd need to search the web for that. Waiting for an OK."
+APPROVAL_LINES = {  # posted in chat while a guest's action waits for the owner's OK
+    "web_search": APPROVAL_LINE,
+    "create_doc": "I'd need an OK from {owner} to start a doc. Waiting for it.",
+    "create_board": "I'd need an OK from {owner} to start a whiteboard. Waiting for it.",
+    "share_recap": "I'd need an OK from {owner} to share a recap here. Waiting for it.",
+}
+DENIED_LINES = {
+    "create_doc": "{owner} didn't OK a new doc, so I didn't start one.",
+    "create_board": "{owner} didn't OK a whiteboard, so I didn't start one.",
+    "share_recap": "{owner} didn't OK sharing a recap here, so I kept it to their notes.",
+}
+STOPPED_LINE = "I've stopped listening."
+MUTED_NOTE = "The host muted Lumi. It answers in the chat only."
+NO_VISION = ("I can't look at the screen with the language model I'm using right now. "
+             "A model that can see pictures is needed for that.")
+NO_SCREEN = "Nobody seems to be sharing their screen right now."
+NO_SCREEN_PICTURE = ("I don't have a picture of the screen. Share the screen with Lumi from the extension or the "
+                     "Lumi app, and ask again.")
+SCREEN_MAX_AGE_S = 60.0
+SCREEN_WAIT_S = 8.0
+SCREEN_MAX_BYTES = 5 * 1024 * 1024
+SOURCE_SPEAKERS = {"mic": "You", "system": "Others"}  # local listening with tagged sources
+GUEST_TOOLS = ("web_search", "create_doc", "create_board", "share_recap")
 ARTIFACT_LINE = "I started \"{title}\". It's on this meeting's page in Lumi."
 GUEST_LEFT = "An outside guest joined"
-OWNER_CHANNELS = ("dashboard", "extension")  # typed by the owner in their own app: counts as approval
+OWNER_CHANNELS = ("dashboard", "extension", "desktop")  # typed by the owner in their own app: counts as approval
 ACTIVE = {"pending", "launching", "joining", "waiting_admission", "in_meeting", "ending"}
 MAX_PARTICIPANTS = 300
 
@@ -98,7 +142,8 @@ class MeetingSession:
         self.voice = VoiceAgent(services.tts, self.activity, cfg.max_spoken_chars)
         self.memory_agent = MemoryAgent(self.semantic)
         self.summary_language = rt.language.summary_language
-        self._bot_factory = bot_factory or (lambda platform, url, name, cb: build_bot(platform, url, name, cb, cfg))
+        self._bot_factory = bot_factory or (lambda platform, url, name, cb: build_bot(
+            platform, url, name, cb, cfg, bot=services.runtime.current().bot))
         self.bot: MeetingBot | None = None
         self._audio_q: asyncio.Queue[np.ndarray | None] = asyncio.Queue(maxsize=400)
         self._utt_q: asyncio.Queue = asyncio.Queue(maxsize=50)
@@ -113,6 +158,19 @@ class MeetingSession:
         self._removed_items: list[str] = []  # Lumi items a person deleted: never added back
         self._calendar_guests = list(m.guests or [])  # outside attendees known from the calendar
         self._stop_reason = ""
+        # v4
+        self._listening = True  # False after "stop listening": audio and pending lines are dropped
+        self._end_status: tuple[str, str] | None = None  # (status, detail) that overrides the normal "ended"
+        self.join_outcome = ""
+        self.muted_by_host = False
+        self.speakers = SpeakerTimeline()
+        self.audio_clock = AudioClock()
+        self._source_listeners: dict[str, ListeningAgent] = {}
+        self._source_samples: dict[str, int] = {}
+        self._screen: tuple[bytes, str, float] | None = None  # (picture, mime, monotonic time) from the extension
+        self._screen_event = asyncio.Event()
+        self._earlier_ids: list[str] = []
+        self._earlier_key: frozenset[str] = frozenset()
 
     # ----------------------------------------------------------------- helpers
     @property
@@ -132,6 +190,22 @@ class MeetingSession:
         m = self.s.db.get_meeting(self.id)
         if m is not None:
             self.meeting = m
+
+    @property
+    def owner(self) -> Owner | None:
+        """The signed-in account (None: nobody signed in, everyone is treated as in v3)."""
+        return current_owner(self.s)
+
+    def owner_label(self) -> str:
+        o = self.owner
+        return (o.name or o.email) if o else "the owner"
+
+    def is_owner(self, asker: str, channel: str) -> bool | None:
+        """True/False with a signed-in owner; None without one (v3 behaviour: nobody is told apart)."""
+        o = self.owner
+        if o is None:
+            return None
+        return is_owner_request(asker, channel, o)
 
     @property
     def bridge(self) -> ExtensionBridge | None:
@@ -155,7 +229,14 @@ class MeetingSession:
         m = self.s.db.update_meeting(self.id, status=status, status_detail=detail, **extra)
         if m is not None:
             self.meeting = m
-            self._publish("status", m.to_dict())
+            self._publish("status", self.meeting_dict(m))
+
+    def meeting_dict(self, m=None) -> dict[str, Any]:  # noqa: ANN001
+        """The meeting as published, with the live session's ``join_outcome`` (v4) when known."""
+        d = (m or self.meeting).to_dict()
+        if self.join_outcome and "join_outcome" not in d:
+            d["join_outcome"] = self.join_outcome
+        return d
 
     def _record_search(self, query: str, cached: bool, latency_ms: int, sources: list[dict[str, Any]]) -> None:
         self.s.db.add_search(meeting_id=self.id, query=query[:2000], cached=cached, latency_ms=latency_ms, results=sources)
@@ -163,14 +244,25 @@ class MeetingSession:
     def _make_bot(self, callbacks: BotCallbacks) -> MeetingBot:
         m = self.meeting
         if self.mode in ("extension", "local"):
-            return ExtensionBridge(m.platform, m.url, m.bot_name, callbacks, meeting_id=self.id,
-                                   idle_timeout_s=self.s.settings.extension_idle_timeout_s)
+            bridge = ExtensionBridge(m.platform, m.url, m.bot_name, callbacks, meeting_id=self.id,
+                                     idle_timeout_s=self.s.settings.extension_idle_timeout_s)
+            bridge.on_source_audio = self._on_source_audio  # per-chunk "mic"/"system" (stream protocol, v4)
+            return bridge
         return self._bot_factory(m.platform, m.url, m.bot_name, callbacks)
+
+    def _callbacks(self) -> BotCallbacks:
+        cb = BotCallbacks(on_audio=self._on_audio, on_chat=self._on_chat, on_status=self._on_bot_status)
+        # v4 callbacks (optional, default no-op in BotCallbacks); set as attributes so bots built against an
+        # older BotCallbacks still get them
+        cb.on_speaker = self._on_speaker  # type: ignore[attr-defined]
+        cb.on_participants = self._on_participants  # type: ignore[attr-defined]
+        cb.on_event = self._on_event  # type: ignore[attr-defined]
+        return cb
 
     # ----------------------------------------------------------------- lifecycle
     async def run(self) -> None:
         m = self.meeting
-        callbacks = BotCallbacks(on_audio=self._on_audio, on_chat=self._on_chat, on_status=self._on_bot_status)
+        callbacks = self._callbacks()
         try:
             self.bot = self._make_bot(callbacks)
         except Exception as e:  # noqa: BLE001
@@ -180,12 +272,15 @@ class MeetingSession:
         try:
             await self.bot.start()
         except JoinError as e:
-            await self._set_status("failed", str(e), ended_at=datetime.now(timezone.utc))
+            await self._join_failed(e)
             await self._shutdown_workers(workers)
             return
         except asyncio.CancelledError:
             await self._shutdown_workers(workers)
             raise
+        self.join_outcome = "joined"
+        joined_at = getattr(self.bot, "joined_at", None) or getattr(self.bot, "_joined_at", None)
+        self.speakers.joined(joined_at if isinstance(joined_at, (int, float)) and joined_at > 0 else None)
         detail = {"extension": "Listening through the browser extension",
                   "local": "Listening on this computer"}.get(self.mode, "Listening")
         await self._set_status("in_meeting", detail, started_at=m.started_at or datetime.now(timezone.utc))
@@ -193,8 +288,9 @@ class MeetingSession:
                                                      f"{self.segmenter.engine} VAD")
         self._started = time.monotonic()
         if self._should_greet():
-            self._spawn(self._bot_chat(HELP_TEXT.format(name=self.bot_name), notice=True), "hello")
+            self._spawn(self._bot_chat(self.join_notice(), notice=True), "hello")
         self._apply_guest_mode()
+        self.refresh_earlier_meetings()
         ended = asyncio.create_task(self.bot.wait_until_ended())
         stop = asyncio.create_task(self._stop.wait())
         done, _ = await asyncio.wait({ended, stop}, return_when=asyncio.FIRST_COMPLETED)
@@ -204,11 +300,47 @@ class MeetingSession:
         else:
             stop.cancel()
             reason = ended.result()
+        outcome = getattr(self.bot, "outcome", "") or ""
+        if outcome == "removed" and self._end_status is None:
+            self._end_status = ("ended", "The host removed Lumi from the call.")
         reason = self._stop_reason or reason
         self.approvals.cancel_all()
         await self._set_status("ending", reason or "Meeting ended")
         await self._shutdown_workers(workers)
         await self.finalize(reason or "Meeting ended")
+
+    def join_notice(self) -> str:
+        """The chat notice when Lumi joins: an AI assistant taking notes for the owner; no audio saved;
+        how to ask; anyone can say "Lumi, stop listening"."""
+        o = self.owner
+        if o is None or not (o.name or o.email):
+            return HELP_TEXT.format(name=self.bot_name)
+        return NOTICE_TEXT.format(name=self.bot_name, owner=o.name or o.email)
+
+    async def _join_failed(self, e: JoinError) -> None:
+        """Join outcomes (v4): the host said no / took Lumi out -> stay out, tell the user, no fallback;
+        a technical failure or a meeting that needs a signed-in account -> fall back to local listening."""
+        outcome = str(getattr(e, "outcome", "") or "") or "failed:unknown"
+        self.join_outcome = outcome
+        now = datetime.now(timezone.utc)
+        msg = str(e) or "Lumi couldn't join"
+        if outcome == "declined":
+            detail = str(e) or f"The host didn't let {self.bot_name} in."
+            await self._set_status("ended", detail, ended_at=now)
+            self.activity.record("coordinator", "join", f"declined by the host: {msg[:150]}", status="skipped")
+            return
+        if outcome in ("removed", "ended"):
+            detail = "The host removed Lumi from the call." if outcome == "removed" else "The call had already ended."
+            await self._set_status("ended", detail, ended_at=now)
+            return
+        await self._set_status("failed", msg, ended_at=now)
+        reason = "auth_required" if outcome == "auth_required" else outcome
+        self.activity.record("coordinator", "join", f"could not join ({reason}): {msg[:150]}; "
+                                                    "falling back to listening on this computer", status="error")
+        if self.mode == "bot":
+            self._publish("fallback_local", {"meeting_id": self.id, "reason": reason, "detail": msg[:300],
+                                             "url": self.meeting.url, "platform": self.meeting.platform,
+                                             "title": self.meeting.title})
 
     def _should_greet(self) -> bool:
         if not self.meeting.chat_replies or self.policy == "silent":
@@ -256,40 +388,122 @@ class MeetingSession:
         workspace.merge_lumi_items(self.s, self.id, from_summary(summary), self._removed_items)
         if self.agent.memory.notes:
             workspace.save_lumi_notes(self.s, self.id, self.agent.memory.notes)
-        await self._set_status("ended", reason, ended_at=datetime.now(timezone.utc), summary=summary)
+        status, detail = self._end_status or ("ended", reason)
+        await self._set_status(status, detail, ended_at=datetime.now(timezone.utc), summary=summary)
 
     async def _on_bot_status(self, status: str, detail: str) -> None:
         if status != "in_meeting":  # in_meeting is set by run() with started_at
             await self._set_status(status, detail)
 
+    # ----------------------------------------------------------------- v4 bot callbacks
+    def _on_speaker(self, name: str, start: float, end: float | None) -> None:
+        """Active speaker changes (monotonic seconds since the bot joined)."""
+        if self._stop.is_set():
+            return
+        self.speakers.on_speaker(name, start, end)
+
+    def _on_participants(self, names: list[str]) -> None:
+        if not self._stop.is_set():
+            self.set_participants([n for n in names if isinstance(n, str)])
+
+    async def _on_event(self, kind: str, detail: dict[str, Any] | None = None) -> None:
+        """``muted_by_host``, ``platform_changed``, ``rejoining``, ``removed`` (and informational ones)."""
+        detail = dict(detail or {})
+        if kind == "muted_by_host":
+            self.muted_by_host = True
+            self._publish("muted_by_host", {"meeting_id": self.id, **detail})
+            self.activity.record("voice", "muted", "the host muted Lumi: answers go to the chat only", status="skipped")
+            self._publish("error", {"message": MUTED_NOTE, "kind": "muted_by_host"})  # tells the owner's apps
+        elif kind == "unmuted":
+            self.muted_by_host = False
+            self._publish("unmuted", {"meeting_id": self.id})
+        elif kind == "platform_changed":
+            self._publish("platform_changed", {"platform": detail.get("platform") or self.meeting.platform,
+                                               "missing": list(detail.get("missing") or [])})
+            self.activity.record("coordinator", "platform_changed",
+                                 f"meeting page changed; missing: {', '.join(map(str, detail.get('missing') or []))}",
+                                 status="error")
+        elif kind == "rejoining":
+            self._publish("rejoining", {"attempt": int(detail.get("attempt") or 1)})
+            self.activity.record("coordinator", "rejoining", f"connection lost; rejoining (attempt "
+                                                             f"{detail.get('attempt') or 1})", status="skipped")
+        elif kind == "removed":
+            self.join_outcome = "removed"
+            self._end_status = ("ended", "The host removed Lumi from the call.")
+            self._publish("removed", {"meeting_id": self.id})
+        else:
+            self._publish(kind if re.fullmatch(r"[a-z_]{1,40}", kind or "") else "bot_event", detail)
+
     # ----------------------------------------------------------------- audio
     def _on_audio(self, audio: np.ndarray) -> None:
+        self._on_source_audio("", audio)
+
+    def _on_source_audio(self, source: str, audio: np.ndarray) -> None:
+        """A chunk of 16 kHz audio. ``source``: "" (one stream: the bot, the extension tab, untagged local
+        capture), "mic" or "system" (local listening with tagged sources, each with its own detector)."""
+        if not self._listening:
+            return
         try:
-            self._audio_q.put_nowait(audio)
+            self._audio_q.put_nowait((source, audio))
         except asyncio.QueueFull:
             self.dropped_chunks += 1
 
+    def _listener(self, source: str) -> ListeningAgent:
+        if not source:
+            return self.listening
+        agent = self._source_listeners.get(source)
+        if agent is None:
+            rt = self.s.runtime.current()
+            cfg = self.s.settings
+            seg = build_segmenter(rt.audio.vad_engine, threshold_db=rt.audio.vad_threshold_db,
+                                  speech_prob=cfg.vad_speech_prob, min_speech_ms=cfg.vad_min_speech_ms,
+                                  silence_ms=rt.audio.vad_silence_ms, max_segment_s=cfg.vad_max_segment_s)
+            agent = self._source_listeners[source] = ListeningAgent(seg, self.activity, seg.engine)
+        return agent
+
     async def _vad_worker(self) -> None:
         while True:
-            chunk = await self._audio_q.get()
-            if chunk is None:
-                last = self.listening.flush()
-                if last is not None:
-                    await self._utt_q.put(last)
+            item = await self._audio_q.get()
+            if item is None:
+                for source, agent in [("", self.listening), *self._source_listeners.items()]:
+                    last = agent.flush() if self._listening else None
+                    if last is not None:
+                        await self._utt_q.put((source, last))
                 await self._utt_q.put(None)
                 return
-            self._samples += chunk.size
-            for utt in await self.listening.feed(chunk):
+            source, chunk = item if isinstance(item, tuple) else ("", item)
+            if not self._listening:
+                continue
+            n = self._source_samples.get(source, 0) + chunk.size
+            self._source_samples[source] = n
+            self._samples = max(self._source_samples.values())
+            if not source:
+                self.audio_clock.add(n / SAMPLE_RATE, time.monotonic())
+            for utt in await self._listener(source).feed(chunk):
                 try:
-                    self._utt_q.put_nowait(utt)
+                    self._utt_q.put_nowait((source, utt))
                 except asyncio.QueueFull:
                     log.warning("meeting %s: transcription is falling behind, dropping audio", self.id)
 
+    def speaker_for(self, source: str, start_s: float, duration_s: float) -> str:
+        """Who said an utterance: "You"/"Others" for tagged local sources; for a bot, the participant who
+        was the active speaker longest during it; else "Participant"."""
+        if source in SOURCE_SPEAKERS:
+            return SOURCE_SPEAKERS[source]
+        if self.speakers.known:
+            a, b = self.audio_clock.wall(start_s), self.audio_clock.wall(start_s + duration_s)
+            if a is not None and b is not None:
+                return self.speakers.who(a - 0.2, b + 0.2)
+        return "Participant"
+
     async def _stt_worker(self) -> None:
         while True:
-            utt = await self._utt_q.get()
-            if utt is None:
+            item = await self._utt_q.get()
+            if item is None:
                 return
+            source, utt = item if isinstance(item, tuple) else ("", item)
+            if not self._listening:
+                continue  # stopped listening: queued audio is dropped, never transcribed
             try:
                 tr = await self.transcription.transcribe(utt.audio, language=self.meeting.language or None,
                                                          hotwords=self.bot_name)
@@ -297,21 +511,26 @@ class MeetingSession:
                 log.warning("transcription failed: %s", e)
                 self._publish("error", {"message": f"Transcription failed: {e}"})
                 continue
-            if tr.text:
-                await self.on_transcript(tr.text, tr.language, utt.start_s, utt.duration_s)
+            if tr.text and self._listening:
+                await self.on_transcript(tr.text, tr.language, utt.start_s, utt.duration_s,
+                                         speaker=self.speaker_for(source, utt.start_s, utt.duration_s))
 
     # ----------------------------------------------------------------- transcript and addressing
     async def on_transcript(self, text: str, language: str = "", start_s: float = 0.0, duration_s: float = 0.0,
                             speaker: str = "Participant") -> None:
+        if not self._listening:
+            return
         seg = self.s.db.add_segment(self.id, text=text, language=language, offset_s=start_s, duration_s=duration_s,
-                                    speaker=speaker, source="audio")
+                                    speaker=speaker[:120] or "Participant", source="audio")
         self._publish("segment", seg.to_dict())
         self.agent.memory.add(speaker, text)
         self._spawn(self.memory_agent.remember(speaker, text, start_s), "remember")
         self._after_line(seg.id, text, language)
 
         intent = self.intent.on_utterance(text)
-        if intent.action == "answer":
+        if intent.action == "answer" and is_stop_request(intent.question):
+            await self.stop_listening(by=speaker or "Participant")  # at once: no queue, no model call
+        elif intent.action == "answer":
             self._spawn(self.handle_request(intent.question, asker=speaker, channel="voice", language=language))
         elif intent.action == "ack":
             self._spawn(self._acknowledge())
@@ -402,8 +621,17 @@ class MeetingSession:
                              reply_by_voice: bool | None = None, explicit: bool = False) -> Answer | None:
         """Answer a question. ``broadcast``: the answer is meant for the meeting (subject to the policy);
         ``explicit``: a person asked from the dashboard to post it, which counts as approval."""
+        if channel in ("voice", "chat") and is_stop_request(question):
+            await self.stop_listening(by=asker)
+            return None
+        if not self._listening:
+            return None
         if channel in ("voice", "chat") and self.intent.is_duplicate(question):
             return None
+        owner = self.is_owner(asker, channel)  # None: nobody signed in (v3 behaviour)
+        if is_screen_request(question):
+            return await self._screen_request(question, asker=asker, channel=channel, broadcast=broadcast,
+                                              language=language)
         kind = IntentAgent.request_kind(question) if channel in ("voice", "chat", "extension") else None
         if kind == "recap":
             return await self._recap_request(question, asker=asker, channel=channel, broadcast=broadcast)
@@ -411,7 +639,7 @@ class MeetingSession:
             return await self._artifact_request(kind, question, asker=asker, channel=channel, broadcast=broadcast)
         async with self._answer_lock:
             delivery = self._delivery(broadcast, explicit)
-            speak_it = delivery == "post" and (self.meeting.voice_replies if reply_by_voice is None else reply_by_voice)
+            speak_it = delivery == "post" and self._voice_ok(reply_by_voice)
             self._publish("thinking", {"question": question, "asker": asker, "channel": channel})
             spoke_filler = False
 
@@ -426,7 +654,8 @@ class MeetingSession:
                 # waiting for the owner can take a while: give the model slot back meanwhile
                 self.s.llm_slots.release()
                 try:
-                    return await self._search_permission(question, query, asker=asker, channel=channel)
+                    return await self._search_permission(question, query, asker=asker, channel=channel,
+                                                         owner=owner, explicit_search=force_search)
                 finally:
                     await asyncio.shield(self.s.llm_slots.acquire())
 
@@ -438,7 +667,7 @@ class MeetingSession:
                                     suggested=delivery == "suggest")
             ans_id = it.id
             if delivery == "post" and self.bot:
-                if self.meeting.chat_replies or channel == "chat":
+                if self.meeting.chat_replies or channel == "chat" or self.muted_by_host:
                     await self._bot_chat(ans.chat_text(), ans_id)
                 if speak_it:
                     await self._say(ans.spoken, ans_id)
@@ -447,26 +676,60 @@ class MeetingSession:
             ans.status = it.status
             return ans
 
+    def _voice_ok(self, reply_by_voice: bool | None) -> bool:
+        if self.muted_by_host:
+            return False  # the host muted Lumi: chat only
+        return bool(self.meeting.voice_replies if reply_by_voice is None else reply_by_voice)
+
     # ----------------------------------------------------------------- tool approvals
-    async def _search_permission(self, question: str, query: str, *, asker: str, channel: str) -> str:
-        """allow | deny | never: may Lumi search the web for this question?"""
+    async def _search_permission(self, question: str, query: str, *, asker: str, channel: str,
+                                 owner: bool | None = None, explicit_search: bool = False) -> str:
+        """allow | deny | never | guest: may Lumi search the web for this question?
+
+        ``owner`` None (nobody signed in) keeps the v3 rules. With a signed-in owner: the owner's requests
+        search without a prompt; a guest's question is answered without the web ("guest"), and a guest's
+        explicit ``/search`` asks the owner first."""
         tools = self.s.runtime.current().tools
         if tools.web_search == "never":
             return "never"
-        if tools.web_search == "allow" or channel in OWNER_CHANNELS:
+        if tools.web_search == "allow":
             return "allow"
+        if owner is True:
+            return "allow"
+        if owner is None and channel in OWNER_CHANNELS:
+            return "allow"
+        if owner is False and not explicit_search:
+            return "guest"
+        ok = await self._ask_owner("web_search", question, query, asker=asker, channel=channel)
+        return "allow" if ok else "deny"
+
+    def _granted(self, tool: str) -> bool:
+        tools = self.s.runtime.current().tools
+        if getattr(tools, tool, "ask") == "allow":
+            return True
         self.refresh_meeting()
-        if (self.meeting.tool_grants or {}).get("web_search") in GRANTING:
-            return "allow"
-        a = self.approvals.open(tool="web_search", question=question, query=query, asker=asker, channel=channel,
+        return (self.meeting.tool_grants or {}).get(tool) in GRANTING
+
+    async def _ask_owner(self, tool: str, question: str, query: str = "", *, asker: str, channel: str) -> bool:
+        """Open a tool approval for the owner and wait for it; True when they allowed it."""
+        if self._granted(tool):
+            return True
+        tools = self.s.runtime.current().tools
+        a = self.approvals.open(tool=tool, question=question, query=query or question, asker=asker, channel=channel,
                                 timeout_s=tools.approval_timeout_s)
-        self.activity.record("coordinator", "tool_approval", f"asked the owner to allow a web search: {query[:100]}")
-        if self.policy == "auto" and self.meeting.chat_replies and self.bot:
-            self._spawn(self._bot_chat(APPROVAL_LINE), "approval-line")
+        what = {"web_search": f"a web search: {query[:100]}", "create_doc": "a new doc",
+                "create_board": "a new whiteboard", "share_recap": "posting a recap"}.get(tool, tool)
+        self.activity.record("coordinator", "tool_approval", f"asked {self.owner_label()} to allow {what}"
+                                                             f"{f' (asked by {asker})' if asker else ''}")
+        if self.policy == "auto" and self.meeting.chat_replies and self.bot and not self.guests_hold:
+            line = APPROVAL_LINES.get(tool, APPROVAL_LINE)
+            o = self.owner
+            self._spawn(self._bot_chat(line.format(owner=(o.first_name or o.name) if o else "the owner")),
+                        "approval-line")
         decision = await self.approvals.wait(a)
-        self.activity.record("coordinator", "tool_approval", f"web search: {decision}",
-                             status="ok" if decision in ("once", "meeting", "always") else "skipped")
-        return "allow" if decision in ("once", "meeting", "always") else "deny"
+        allowed = decision in ("once", "meeting", "always")
+        self.activity.record("coordinator", "tool_approval", f"{tool}: {decision}", status="ok" if allowed else "skipped")
+        return allowed
 
     def decide_tool(self, approval_id: str, decision: str) -> dict[str, Any]:
         """The owner's answer to a tool approval. Raises KeyError or ApprovalError."""
@@ -476,8 +739,8 @@ class MeetingSession:
         m = self.s.db.update_meeting(self.id, tool_grants=grants)
         if m is not None:
             self.meeting = m
-            self._publish("status", m.to_dict())
-        if decision == "always":
+            self._publish("status", self.meeting_dict(m))
+        if decision == "always" and a.tool in GUEST_TOOLS:
             self.s.runtime.update({"tools": {a.tool: "allow"}})
         return a.to_dict()
 
@@ -500,7 +763,22 @@ class MeetingSession:
                                                  f"{'posted in the call' if posted else delivery}")
         return text, posted, it
 
+    async def _guest_action_allowed(self, tool: str, request: str, *, asker: str, channel: str) -> bool:
+        """With a signed-in owner, an action a guest asks for in the call waits for the owner's OK."""
+        if channel not in ("voice", "chat") or self.is_owner(asker, channel) is not False:
+            return True
+        return await self._ask_owner(tool, request, asker=asker, channel=channel)
+
+    async def _declined_action(self, tool: str, request: str, *, asker: str, channel: str) -> Answer:
+        o = self.owner
+        line = DENIED_LINES[tool].format(owner=(o.first_name or o.name) if o else "The owner")
+        await self._deliver_text(request, line, asker=asker, channel=channel)
+        self.intent.answered()
+        return Answer(line, line, action="declined", status="answered")
+
     async def _recap_request(self, question: str, *, asker: str, channel: str, broadcast: bool) -> Answer:
+        if broadcast and not await self._guest_action_allowed("share_recap", question, asker=asker, channel=channel):
+            return await self._declined_action("share_recap", question, asker=asker, channel=channel)
         text, _posted, it = await self.share_recap(post=broadcast, asker=asker, channel=channel, explicit=False,
                                                    question=question)
         if it is None:  # a private request (extension): store the answer for the owner's apps
@@ -510,6 +788,9 @@ class MeetingSession:
                       interaction_id=it.id, status=it.status)
 
     async def _artifact_request(self, kind: str, request: str, *, asker: str, channel: str, broadcast: bool) -> Answer:
+        tool = "create_doc" if kind == "doc" else "create_board"
+        if not await self._guest_action_allowed(tool, request, asker=asker, channel=channel):
+            return await self._declined_action(tool, request, asker=asker, channel=channel)
         art = self.s.artifacts.create(self.id, kind, request, requested_by=asker,
                                       context=self.agent.memory.context(self.s.settings.llm_context_chars // 2),
                                       language=self.meeting.language, bot_name=self.bot_name)
@@ -565,13 +846,18 @@ class MeetingSession:
         if self.bot:
             if chat:
                 await self._bot_chat(chat_text(it.answer, it.sources or []), interaction_id)
-            if voice:
+            if voice and not self.muted_by_host:
                 await self._say(it.answer, interaction_id)
+            elif voice and not chat:
+                await self._bot_chat(chat_text(it.answer, it.sources or []), interaction_id)
         return it.to_dict()
 
     async def _say(self, text: str, interaction_id: int | None = None) -> float:
         if not self.bot or not text.strip() or self.policy == "silent" or self.guests_hold:  # never into the meeting
             return 0.0
+        if self.muted_by_host or getattr(self.bot, "muted_by_host", False):
+            self.muted_by_host = True
+            return 0.0  # the host muted Lumi: it answers in the chat only
         try:
             speech = await self.voice.synthesize(text)
             self._publish("speaking", {"text": speakable(text, self.s.settings.max_spoken_chars),
@@ -588,6 +874,8 @@ class MeetingSession:
         """Post into the meeting chat. Only the join ``notice`` passes while outside guests hold Lumi back."""
         if not self.bot or self.policy == "silent":  # silent: never into the meeting
             return False
+        if not self._listening and text != STOPPED_LINE:
+            return False  # after "stop listening" Lumi posts nothing more
         if self.guests_hold and not notice:
             return False
         if getattr(self.bot, "supports_interaction_ids", False):
@@ -598,11 +886,23 @@ class MeetingSession:
         return self._samples / SAMPLE_RATE
 
     # ----------------------------------------------------------------- chat
+    def _is_self(self, sender: str) -> bool:
+        s = " ".join((sender or "").lower().split())
+        b = self.bot_name.lower()
+        return s in (b, f"{b} (ai)", f"{b} (guest)", f"{b} (bot)")
+
     async def _on_chat(self, sender: str, text: str) -> None:
+        if not self._listening:
+            return
+        if self._is_self(sender):
+            return  # Lumi's own messages read back from the chat panel: never commands, never new lines
         seg = self.s.db.add_segment(self.id, text=text, speaker=sender or "Participant", source="chat",
                                     offset_s=self._now_offset())
         self._publish("segment", seg.to_dict())
         cmd = parse_chat_command(text, self.bot_name)
+        if cmd is not None and (cmd.command == "stop" or (cmd.command == "ask" and is_stop_request(cmd.argument))):
+            await self.stop_listening(by=sender or "Participant")  # anyone may; at once
+            return
         if not text.lstrip().startswith("/"):
             # slash commands are instructions to Lumi, not part of the discussion: keep them out of
             # the context that notes, docs and whiteboards are drafted from (they stay in the transcript)
@@ -618,8 +918,10 @@ class MeetingSession:
         if command == "help" or (command == "ask" and not arg):
             if self.policy == "auto":
                 await self._bot_chat(HELP_TEXT.format(name=self.bot_name))
+        elif command == "screen":
+            await self._screen_request(f"/screen {arg}".strip(), asker=sender, channel="chat", broadcast=True)
         elif command == "summary":
-            await self.share_recap(post=True, asker=sender, channel="chat", explicit=False, question="/recap")
+            await self._recap_request("/recap", asker=sender, channel="chat", broadcast=True)
         elif command in ("doc", "board"):
             if not arg:
                 if self.policy == "auto":
@@ -642,6 +944,161 @@ class MeetingSession:
             await self.handle_request(arg, asker=sender, channel="chat", force_search=command == "search",
                                       reply_by_voice=False)
 
+    # ----------------------------------------------------------------- v4: stop listening
+    @property
+    def is_listening(self) -> bool:
+        return self._listening
+
+    async def stop_listening(self, by: str = "Participant") -> None:
+        """"Lumi, stop listening" / "/stop" from anyone: stop transcribing at once, drop queued audio, say so
+        (unless the meeting's rules forbid posting) and leave the call (bot) or stop capture (local)."""
+        if not self._listening:
+            return
+        self._listening = False
+        dropped = 0
+        for q in (self._audio_q, self._utt_q):
+            sentinel = False
+            while True:
+                try:
+                    item = q.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+                if item is None:
+                    sentinel = True  # a shutdown already began: keep its end marker
+                else:
+                    dropped += 1
+            if sentinel:
+                q.put_nowait(None)
+        by = " ".join(str(by or "Participant").split())[:120] or "Participant"
+        self.activity.record("coordinator", "stop_listening", f"{by} asked Lumi to stop listening; "
+                                                              f"dropped {dropped} queued audio item(s)")
+        self._publish("stopped_listening", {"by": by})
+        if self.bot is not None:
+            try:  # silent policy / outside guests (notes only): nothing is posted, the stop still happens
+                await asyncio.wait_for(self._bot_chat(STOPPED_LINE), timeout=10)
+            except Exception as e:  # noqa: BLE001
+                log.info("could not post the stop line: %s", e)
+        self.approvals.cancel_all()
+        if not self._stop_reason:
+            self._stop_reason = f"Stopped listening (asked by {by})"
+        self._stop.set()
+
+    # ----------------------------------------------------------------- v4: screen descriptions
+    def set_screen_image(self, image: bytes, mime: str = "image/png") -> None:
+        """A picture of the shared screen from the extension or the desktop app (kept in memory only)."""
+        if len(image) > SCREEN_MAX_BYTES:
+            raise ValueError("The picture is larger than 5 MB")
+        self._screen = (image, mime or "image/png", time.monotonic())
+        self._screen_event.set()
+
+    async def _screen_picture(self) -> tuple[bytes, str] | None | str:
+        """(picture, mime), or "none" when nothing is shared, or None when Lumi has no way to see it."""
+        shot = getattr(self.bot, "screenshot_shared_screen", None) if self.mode == "bot" else None
+        if shot is not None:
+            try:
+                png = await shot()
+            except Exception as e:  # noqa: BLE001
+                log.info("screenshot failed: %s", e)
+                png = None
+            return (png, "image/png") if png else "none"
+        if self._screen is not None and time.monotonic() - self._screen[2] <= SCREEN_MAX_AGE_S:
+            return self._screen[0], self._screen[1]
+        bridge = self.bridge
+        if bridge is not None and not bridge.ended:  # ask the extension / desktop app for a fresh picture
+            self._screen_event.clear()
+            bridge._command("capture_screen", {"request_id": f"scr_{int(time.time() * 1000)}"})
+            try:
+                await asyncio.wait_for(self._screen_event.wait(), timeout=SCREEN_WAIT_S)
+            except asyncio.TimeoutError:
+                return None
+            if self._screen is not None:
+                return self._screen[0], self._screen[1]
+        return None
+
+    async def describe_screen(self, question: str = "", language: str = "") -> tuple[str, bool]:
+        """(text, described): a short description of the shared screen, or a plain reason why not."""
+        if not self.s.llm.supports_vision():
+            return NO_VISION, False
+        got = await self._screen_picture()
+        if got == "none":
+            return NO_SCREEN, False
+        if not got:
+            return NO_SCREEN_PICTURE, False
+        image, mime = got  # type: ignore[misc]
+        q = re.sub(r"^/screen\b", "", question or "", flags=re.I).strip()
+        q = "" if is_screen_request(q) and len(q.split()) <= 6 else q
+        try:
+            async with self.activity.step("context", "screen", f"{len(image) // 1024} KB picture") as step:
+                async with self.s.llm_slots:
+                    text = await self.agent.describe_screen(image, mime, question=q,
+                                                            language=language or self.meeting.language)
+                step.detail = f"{len(image) // 1024} KB picture -> {len(text)} chars"
+        except VisionUnavailable:
+            return NO_VISION, False
+        except LLMError as e:
+            log.info("screen description failed: %s", e)
+            return "Sorry, I couldn't look at the screen just now.", False
+        finally:
+            self._screen = None  # the picture is never kept
+        text, _ = strip_foreign_urls(text, [])
+        return text.strip() or "I couldn't make out what's on the screen.", True
+
+    async def _screen_request(self, question: str, *, asker: str, channel: str, broadcast: bool,
+                              language: str = "") -> Answer:
+        self._publish("thinking", {"question": question, "asker": asker, "channel": channel})
+        t0 = time.perf_counter()
+        text, described = await self.describe_screen(question, language)
+        if described:
+            seg = self.s.db.add_segment(self.id, text=text, speaker="Shared screen", source="screen",
+                                        offset_s=self._now_offset())
+            self._publish("segment", seg.to_dict())
+            self._publish("screen_description", {"text": text, "segment_id": seg.id, "asked_by": asker})
+            self.agent.memory.add("Shared screen", text, source="screen")
+        delivery = self._delivery(broadcast, False) if channel not in OWNER_CHANNELS else "private"
+        it = self.s.db.add_interaction(self.id, channel=channel, asked_by=asker[:120], question=question, answer=text,
+                                       sources=[], used_search=False, grounded=False,
+                                       latency_ms=int((time.perf_counter() - t0) * 1000),
+                                       status="suggested" if delivery == "suggest" else "answered")
+        if delivery == "suggest":
+            self._publish("suggestion", it.to_dict())
+        else:
+            self._publish("interaction", it.to_dict())
+            seg = self.s.db.add_segment(self.id, text=text, speaker=f"{self.bot_name} (AI)", source="assistant",
+                                        offset_s=self._now_offset())
+            self._publish("segment", seg.to_dict())
+        if delivery == "post" and self.bot:
+            await self._bot_chat(text, it.id)
+            if self._voice_ok(None):
+                await self._say(text, it.id)
+        self.intent.answered()
+        return Answer(text, speakable(text, self.s.settings.max_spoken_chars), action="screen",
+                      interaction_id=it.id, status=it.status)
+
+    # ----------------------------------------------------------------- v4: earlier meetings with these people
+    def refresh_earlier_meetings(self) -> None:
+        """Notes, decisions and open action items from the last meetings sharing a participant."""
+        if not self.s.runtime.current().memory.cross_meeting:
+            self.agent.memory.earlier = ""
+            return
+        names = list(self.meeting.participants or [])
+        o = self.owner
+        exclude = [self.bot_name, *([o.name] if o and o.name else [])]
+        key = frozenset(" ".join(n.lower().split()) for n in names)
+        if key == self._earlier_key:
+            return
+        self._earlier_key = key
+        try:
+            text, ids = earlier_context(self.s.db, self.id, names, exclude)
+        except Exception as e:  # noqa: BLE001 - memory is a bonus, never a failure
+            log.info("earlier meetings lookup failed: %s", e)
+            return
+        self.agent.memory.earlier = text
+        if ids != self._earlier_ids:
+            self._earlier_ids = ids
+            if ids:
+                self.activity.record("memory", "earlier_meetings", f"added notes from {len(ids)} earlier meeting(s) "
+                                                                   "with these people")
+
     # ----------------------------------------------------------------- dashboard / extension
     async def ask_from_dashboard(self, question: str, broadcast: bool) -> Answer | None:
         return await self.handle_request(question, asker="Dashboard", channel="dashboard", broadcast=broadcast,
@@ -662,9 +1119,10 @@ class MeetingSession:
             m = self.s.db.update_meeting(self.id, participants=clean, guests=guests)
             if m is not None:
                 self.meeting = m
-                self._publish("status", m.to_dict())
+                self._publish("status", self.meeting_dict(m))
             if guests and not had_guests:
                 self._apply_guest_mode()
+            self.refresh_earlier_meetings()
         return clean
 
     def _guests_for(self, participants: list[str]) -> list[str]:

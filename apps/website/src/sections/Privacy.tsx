@@ -1,4 +1,4 @@
-import { AudioLines, BadgeInfo, Eye, Globe, HardDrive, Hand, Trash2, Users, type LucideIcon } from "lucide-react";
+import { AudioLines, BadgeInfo, Eye, Globe, HardDrive, Hand, MicOff, Monitor, Trash2, Users, type LucideIcon } from "lucide-react";
 import { Mascot } from "../components/Mascot";
 import { Reveal } from "../components/ui/Reveal";
 import { Section, SectionHeader } from "../components/ui/Section";
@@ -13,6 +13,16 @@ export const POINTS: { icon: LucideIcon; title: string; body: string }[] = [
     icon: AudioLines,
     title: "The words, never the audio",
     body: "Lumi keeps the transcript and the notes of a meeting. The audio itself is never saved.",
+  },
+  {
+    icon: Monitor,
+    title: "A look at the screen, only when asked",
+    body: "Lumi looks at a shared screen only when someone asks what's on it. It keeps the description, never the picture.",
+  },
+  {
+    icon: MicOff,
+    title: "Anyone can stop it",
+    body: "Anyone in the call can say \u201cLumi, stop listening\u201d. It stops right away, says so in the chat and leaves.",
   },
   {
     icon: Globe,

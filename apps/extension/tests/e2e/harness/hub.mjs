@@ -58,6 +58,11 @@ export class Hub {
     this.createdTabs = [];
     this.log = [];
     this.nextTabId = 100;
+    /** The Lumi app's native messaging host: (msg) => ({ reply }) | ({ error: "<Chrome's lastError>" }). Default: not installed. */
+    this.nativeHost = () => ({ error: "Specified native messaging host not found." });
+    this.nativeRequests = [];
+    this.activeTab = null;
+    this.captures = 0;
   }
 
   async init() {
@@ -244,6 +249,24 @@ export class Hub {
         return this.registered.filter((s) => !payload?.ids || payload.ids.includes(s.id));
       case "sidePanel.open":
         return;
+      case "native.send":
+        this.nativeRequests.push({ name: payload.name, msg: payload.msg });
+        if (payload.name !== "ai.lumi.desktop") return { error: "Specified native messaging host not found." };
+        return await this.nativeHost(payload.msg);
+      case "tabs.update": {
+        const p = this.tabPage(payload.id);
+        if (!p) throw new Error(`No tab with id: ${payload.id}.`);
+        if (payload.props?.active) this.activeTab = payload.id;
+        return this.tabFor(p);
+      }
+      case "tabs.captureVisibleTab": {
+        const tabs = [...this.pages].filter(([p, i]) => i.kind === "tab" && !p.isClosed());
+        const page = (this.activeTab !== null && this.tabPage(this.activeTab)) || tabs.at(-1)?.[0];
+        if (!page) throw new Error("Cannot access contents of the page.");
+        this.captures++;
+        const png = await page.screenshot({ type: "png" });
+        return `data:image/png;base64,${png.toString("base64")}`;
+      }
       default:
         throw new Error(`harness: unsupported chrome API ${op}`);
     }

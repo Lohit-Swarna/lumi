@@ -1,12 +1,16 @@
 """Client for a local Ollama server (https://github.com/ollama/ollama, MIT)."""
 from __future__ import annotations
 
+import base64
 import json
+import re
 from typing import Any, AsyncIterator
 
 import httpx
 
-from .base import LLM, LLMError, Message, clean_output
+from .base import LLM, LLMError, Message, VisionUnavailable, clean_output
+
+_NO_VISION = re.compile(r"does not support (images|vision)|image input|vision|multimodal|missing.*projector", re.I)
 
 
 class OllamaLLM(LLM):
@@ -55,6 +59,28 @@ class OllamaLLM(LLM):
             raise LLMError(f"cannot reach Ollama at {self.base_url}: {e}") from e
         data = r.json()
         return clean_output(data.get("message", {}).get("content", ""))
+
+    def supports_vision(self) -> bool:
+        return True  # Ollama answers with an error for text-only models; see describe_image
+
+    async def describe_image(self, image: bytes, mime: str, *, system: str, prompt: str,
+                             max_tokens: int = 300) -> str:
+        """Ollama's chat API takes pictures as base64 strings in the message's ``images`` field."""
+        messages = [{"role": "system", "content": system},
+                    {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}]
+        payload = self._payload(messages, 0.2, max_tokens, False, stream=False)  # type: ignore[arg-type]
+        try:
+            r = await self._client.post("/api/chat", json=payload)
+            if r.status_code == 400 and "think" in r.text and not _NO_VISION.search(r.text):
+                payload.pop("think", None)
+                r = await self._client.post("/api/chat", json=payload)
+        except httpx.HTTPError as e:
+            raise LLMError(f"cannot reach Ollama at {self.base_url}: {e}") from e
+        if r.status_code >= 400:
+            if _NO_VISION.search(r.text or ""):
+                raise VisionUnavailable(f"the model {self.model} can't look at pictures")
+            raise LLMError(f"Ollama returned {r.status_code}: {r.text[:300]}")
+        return clean_output(r.json().get("message", {}).get("content", ""))
 
     async def stream(self, messages: list[Message], **kw: Any) -> AsyncIterator[str]:
         payload = self._payload(messages, kw.get("temperature"), kw.get("max_tokens"), kw.get("json_mode", False), True)

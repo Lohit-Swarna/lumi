@@ -4,6 +4,7 @@ import { api, isUnsupported } from "../../lib/api";
 import type { WorkItem } from "../../lib/types";
 import { cn } from "../../lib/utils";
 import { addItem, editItem, removeItem, toggleItem } from "../../lib/workItems";
+import { Avatar, speakerColor } from "../meeting-bits";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
@@ -134,8 +135,15 @@ export function ActionItemsPanel({ meetingId, items, live, botName, onChange }: 
                   />
                   <div className="min-w-0 flex-1">
                     <label htmlFor={`ai-${i.id}`} className={cn("block cursor-pointer text-[13.5px] leading-snug", i.done && "text-muted line-through")}>{i.text}</label>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-muted">
-                      {i.owner && <span>{i.owner}</span>}
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+                      {i.owner ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 py-0.5 pl-0.5 pr-2" data-owner={i.owner}>
+                          <Avatar name={i.owner} className="size-5 text-[9px]" />
+                          <span className="font-medium" style={{ color: speakerColor(i.owner) }}>{i.owner}</span>
+                        </span>
+                      ) : (
+                        <span className="text-faint">No owner yet</span>
+                      )}
                       {i.due && <span>Due {i.due}</span>}
                       <Origin item={i} />
                     </div>

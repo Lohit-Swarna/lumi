@@ -1,4 +1,4 @@
-import { AlertTriangle, AudioLines, Bot, Brain, CalendarDays, Check, Copy, DoorOpen, Download, Eye, EyeOff, Globe, Languages, Puzzle, ShieldCheck, Trash2, UserRoundX, Wrench } from "lucide-react";
+import { AlertTriangle, AudioLines, Bot, Brain, CalendarDays, Check, CircleUserRound, Copy, DoorOpen, Download, Eye, EyeOff, Globe, History, Languages, Puzzle, ShieldCheck, Trash2, UserRoundX, Video, Wrench } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -23,17 +23,21 @@ import { bytes, LANGUAGES } from "../lib/format";
 import { diff, isEmptyPatch, setPath } from "../lib/settings";
 import type { ModelPull, ResponsePolicy, Settings } from "../lib/types";
 import { cn, copyText } from "../lib/utils";
+import { AccountSummary, CallSettings, MemorySettings } from "./settings/Account";
 import { CalendarSettings } from "./settings/Calendar";
 import { GuestsSettings } from "./settings/Guests";
 import { JoiningSettings } from "./settings/Joining";
 import { ToolsSettings } from "./settings/Tools";
 
 const SECTIONS = [
+  { id: "account", label: "Account", icon: CircleUserRound, group: "General" },
   { id: "joining", label: "Joining", icon: DoorOpen, group: "General" },
+  { id: "calls", label: "In calls", icon: Video, group: "General" },
   { id: "calendar", label: "Upcoming meetings", icon: CalendarDays, group: "General" },
   { id: "assistant", label: "Assistant", icon: Bot, group: "General" },
   { id: "tools", label: "Tools", icon: Wrench, group: "General" },
   { id: "guests", label: "Guests", icon: UserRoundX, group: "General" },
+  { id: "memory", label: "Memory", icon: History, group: "General" },
   { id: "language", label: "Language & translation", icon: Languages, group: "General" },
   { id: "privacy", label: "Privacy & data", icon: ShieldCheck, group: "General" },
   { id: "extension", label: "Chrome extension", icon: Puzzle, group: "General" },
@@ -170,7 +174,7 @@ export default function SettingsPage() {
   const [memMeeting, setMemMeeting] = useState("");
   const [memOpen, setMemOpen] = useState(false);
   const [wipeOpen, setWipeOpen] = useState(false);
-  const [active, setActive] = useState<string>(() => (typeof location !== "undefined" && location.hash.slice(1)) || "joining");
+  const [active, setActive] = useState<string>(() => (typeof location !== "undefined" && location.hash.slice(1)) || "account");
   const [pausing, setPausing] = useState(false);
 
   const readOnly = settings.unsupported;
@@ -281,6 +285,10 @@ export default function SettingsPage() {
           <div className="space-y-6">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-56" />)}</div>
         ) : (
           <div className="min-w-0 space-y-6 pb-20">
+            <Section id="account" title="Account" description="Who is signed in to Lumi on this computer.">
+              <AccountSummary />
+            </Section>
+
             <Section id="joining" title="Joining" description="When Lumi notices a call starting, this decides what it does.">
               {companionMissing && (
                 <div className="flex items-start gap-2 rounded-sm border border-warn/30 bg-[color-mix(in_oklab,var(--mm-amber)_6%,transparent)] px-3 py-2 text-[12px] text-muted">
@@ -288,6 +296,10 @@ export default function SettingsPage() {
                 </div>
               )}
               <JoiningSettings c={d.companion} botName={d.assistant.bot_name} set={set} onPause={pause} pausing={pausing} disabled={readOnly || companionMissing} />
+            </Section>
+
+            <Section id="calls" title="In calls" description="When Lumi joins as its own participant: how long it waits to be let in, and when it leaves.">
+              <CallSettings bot={d.bot} set={set} disabled={readOnly} />
             </Section>
 
             <Section id="calendar" title="Upcoming meetings" description="Pick what Lumi does for each meeting on your calendars. Saved right away.">
@@ -314,6 +326,10 @@ export default function SettingsPage() {
 
             <Section id="guests" title="Guests" description="People from outside your team. By default Lumi only takes notes when they're in a call.">
               <GuestsSettings guests={d.guests} set={set} disabled={readOnly} />
+            </Section>
+
+            <Section id="memory" title="Memory" description="What Lumi brings into a meeting from earlier ones.">
+              <MemorySettings on={d.memory.cross_meeting} set={set} disabled={readOnly} />
             </Section>
 
             <Section id="models" title="Models" badge={<Badge>Advanced</Badge>} description="Everything runs locally. Larger models answer better but need more memory.">
@@ -421,9 +437,8 @@ export default function SettingsPage() {
             <Section id="extension" title="Chrome extension" description="Use Lumi inside your own Google Meet tab: nobody new joins the call, and it works when guests are blocked.">
               <ol className="space-y-3 text-[13px]">
                 {[
-                  <>Install the Lumi extension{docsUrl ? <> (<a className="text-violet hover:underline" href={docsUrl} target="_blank" rel="noreferrer noopener">install guide</a>)</> : <> (see <code className="text-[12px]">apps/extension/README.md</code> in the repository)</>}.</>,
-                  <>Open its settings and paste the server URL below.</>,
-                  <>Paste the API token (<code className="text-[12px]">MA_API_TOKEN</code> on the server), or sign in with the admin password if the server has one.</>,
+                  <>Install the Lumi extension{docsUrl ? <> (<a className="text-violet hover:underline" href={docsUrl} target="_blank" rel="noreferrer noopener">install guide</a>)</> : null}.</>,
+                  <>Keep the Lumi app open on this computer. The extension finds it by itself: there is nothing to type.</>,
                   <>Join a Meet call. Lumi asks “Can I join in?” (or follows your Joining settings); you can also press <span className="font-medium">Start transcription</span> in the extension. The session shows up here as a live meeting.</>,
                 ].map((step, i) => (
                   <li key={i} className="flex gap-3">
@@ -432,11 +447,13 @@ export default function SettingsPage() {
                   </li>
                 ))}
               </ol>
+              <div className="text-[12.5px] font-medium">For IT teams</div>
+              <p className="-mt-3 text-[12px] text-muted">Only for a shared Lumi run by your IT team: paste these into the extension's options under “For IT teams”.</p>
               <div className="grid gap-4 sm:grid-cols-2">
-                <CopyField label="Server URL" value={backendUrl} />
-                {getToken() ? <CopyField label="Your current token" value={getToken()} secret /> : (
+                <CopyField label="Team address" value={backendUrl} />
+                {getToken() ? <CopyField label="Access code" value={getToken()} secret /> : (
                   <div className="space-y-1.5">
-                    <div className="text-[12.5px] font-medium">Token</div>
+                    <div className="text-[12.5px] font-medium">Access code</div>
                     <p className="text-[12px] leading-relaxed text-muted">{isDemo() ? "Demo mode: no token needed." : "This server does not require a token. Anyone who can reach it can use it, so keep it on a private network."}</p>
                   </div>
                 )}

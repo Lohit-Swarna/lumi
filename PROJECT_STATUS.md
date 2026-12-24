@@ -1,6 +1,67 @@
 # Lumi (formerly MeetMind AI): project status
 
-_Last updated: 2026-12-24 (v3: works like Claude Meetings)._
+_Last updated: 2026-12-24 (v4: final product build)._
+
+## v4 summary: the final product
+Built to Lohitt's final brief. Contract and every deviation: `docs/architecture/interfaces.md` ("v4" and the
+"v4 notes" sections). Live-call checklist: `docs/testing/live-calls.md`.
+
+- **Sign-in:** Continue with Google, Microsoft or Claude (OAuth/OpenID Connect + PKCE in the system browser,
+  ID tokens verified), separate calendar consent for Google/Microsoft, tokens in the OS keychain, switch
+  account, sign out, delete all my data. "Sign in with Claude" is a public beta (since 2026-12-16), so it is
+  built for real, not behind a flag. Client IDs must be registered: `docs/integrations/sign-in.md`.
+- **Joining:** Lumi joins Google Meet, Teams and Zoom (web client) as its own participant named **Lumi**, camera
+  showing the violet orb, from a hidden browser on the user's computer; announces in chat that it is an AI
+  assistant taking notes. Selectors in one versioned place with a self-check after join; lobby wait, declined
+  (stays out, tells the user), removed, call ended, network drop with up to 3 rejoins, host mute, 8-hour cap,
+  leaves when alone. Technical join failures fall back to listening on the computer and say why. Official
+  platform routes are documented in `docs/integrations/official-routes.md`.
+- **In the call:** speaker names (from the platforms' speaking indicators; "You"/"Others" when listening
+  locally), answers in chat by default, web search only for the signed-in owner (guests can ask questions;
+  their actions need the owner's OK), "Lumi, stop listening" for anyone, screen descriptions with a local
+  vision model, memory of earlier meetings with the same people (can be turned off), prompt-injection
+  hardening.
+- **After the call:** meeting page, search across all meetings, ask your meetings, recap email from your own
+  mail (Gmail / Outlook / mail app), no audio stored.
+- **Desktop:** macOS system audio through ScreenCaptureKit (macOS 13+), per-source audio on every OS, Chrome
+  extension pairs automatically through native messaging, team server under Settings > Advanced, automatic
+  updates, signed installers built by CI for Mac (arm64, x64), Windows and Linux.
+- **Extension:** no technical words or settings (tested); team server fields only under "For IT teams".
+- **Website:** download buttons to GitHub Releases "latest" with stable file names, updated copy, still no
+  technology words.
+
+### v4 test results (2026-12-24)
+| Suite | Result |
+|---|---|
+| Engine (`services/api`), incl. bot tests in imitation Meet/Teams/Zoom rooms with real Chromium | **431 passed, 5 skipped** |
+| Desktop Rust (incl. sign-in end to end against a stand-in sign-in server, native messaging, updater config) / UI | **156 / 67 passed**, clippy clean |
+| Dashboard / website / extension unit / extension end to end | **120 / 47 / 111 / 36 steps** |
+| Against the real engine: `v4-flow.mjs`, `meetings-parity.mjs`, `companion-flow.mjs`, `extension-protocol.mjs`, `dashboard-pages.mjs` (19 pages) | **all PASS** |
+| Linux release build: .deb and AppImage built, launched headless; native `pair` → `paired`; extension token limited to extension calls | **passed** |
+| Real Linux audio capture, per-source tagging | **2/2 passed** |
+| Real-model harness (`tests/e2e-real/harness.py`): real llama-server, Silero, the real bot in the imitation Meet room, espeak voices | **20 pass, 0 fail** for the plumbing; answer quality not graded because only a tiny random-weight model could run here |
+| Windows `cargo check` / clippy (msvc) | passes; macOS ScreenCaptureKit code type-checked for both Mac targets in isolation |
+| Workflows | YAML valid, actionlint clean |
+
+### v4 not verified (needs Lohitt's machines and accounts)
+- Real Google Meet, Teams and Zoom calls: every selector, the hidden-browser join, speaker indicators, the orb
+  camera as others see it (`docs/testing/live-calls.md` is the checklist).
+- Real Google, Microsoft and Claude sign-ins (needs registered client IDs), real keychains, real calendars.
+- Real models: answer, notes, doc and screen-description quality; Whisper word error rate
+  (`harness.py --download light` runs it where Hugging Face is reachable).
+- Anything on macOS or Windows: installers, signing, notarization, ScreenCaptureKit audio, native messaging
+  registration, auto-updates (no signing key or release yet). The release workflow has not run on GitHub.
+- A real Chrome loading the extension and pairing with the real app.
+
+### v4 next steps for Lohitt
+1. Push to GitHub, add the secrets listed in `docs/integrations/desktop.md` and `sign-in.md`, tag `v1.0.0`.
+2. Register the Google, Microsoft and Claude sign-in clients (`docs/integrations/sign-in.md`); Google's calendar
+   scope needs Google's app verification before public launch.
+3. Run `docs/testing/live-calls.md` on a Mac and a Windows laptop.
+4. Publish the extension to the Chrome Web Store and add its ID to `LUMI_EXTENSION_IDS`; set the real
+   GitHub owner in `apps/website/src/config.ts`.
+
+---
 
 ## v3 summary: parity with Claude Meetings
 Built from Anthropic's "Introducing Claude Meetings" announcement (https://claude.com/blog/claude-meetings);

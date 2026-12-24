@@ -8,22 +8,26 @@
 
 pub mod api;
 pub mod audio;
+pub mod auth;
 pub mod capture;
 pub mod commands;
 pub mod companion;
 pub mod detect;
 pub mod docker;
+pub mod engine_link;
 pub mod events;
 pub mod health;
+pub mod nmhost;
 pub mod notify;
 pub mod ollama;
 pub mod settings;
 pub mod sidecar;
 pub mod tray;
+pub mod updater;
 
 use health::{BackendHealth, OllamaStatus};
 use serde::Serialize;
-use settings::{BackendMode, LlmRuntime, SettingsStore};
+use settings::{LlmRuntime, SettingsStore};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -83,17 +87,18 @@ pub async fn refresh_status(app: &tauri::AppHandle) -> ServicesStatus {
     let backend_url = s.backend_url();
     let ollama_url = s.ollama_base();
     let check_ollama = s.llm_runtime == LlmRuntime::Ollama;
-    let (backend, ollama) = tokio::join!(health::check_backend(&state.http, &backend_url), async {
+    let token = s.token();
+    let (backend, ollama) = tokio::join!(health::check_backend_with(&state.http, &backend_url, token.as_deref()), async {
         if check_ollama {
             health::check_ollama(&state.http, &ollama_url).await
         } else {
             OllamaStatus::default()
         }
     });
-    if s.backend_mode == BackendMode::Sidecar && backend.up {
+    if s.runs_local_engine() && backend.up {
         state.sidecar.mark_running();
     }
-    let side = (s.backend_mode == BackendMode::Sidecar).then(|| state.sidecar.info());
+    let side = s.runs_local_engine().then(|| state.sidecar.info());
     let starting = side
         .as_ref()
         .map(|i| matches!(i.state, sidecar::SidecarState::Starting | sidecar::SidecarState::Restarting))
@@ -115,6 +120,11 @@ pub async fn refresh_status(app: &tauri::AppHandle) -> ServicesStatus {
             .unwrap_or(0),
     };
     *state.status.lock().unwrap() = st.clone();
+    if !previous_up && st.backend.up {
+        // the engine (re)started: learn who is signed in, for the extension (engine.json)
+        let h = app.clone();
+        tauri::async_runtime::spawn(async move { companion::refresh_account(&h).await });
+    }
     companion::set_backend_up(app, backend.up, starting || (!backend.up && state.sidecar.is_desired()));
     let _ = app.emit(STATUS_EVENT, &st);
     // The backend went away while the window shows the dashboard: go back to the shell, which
@@ -171,11 +181,17 @@ fn shutdown_services(app: &tauri::AppHandle) {
     }
     state.sidecar.stop(Duration::from_secs(5));
     state.ollama.stop();
+    engine_link::unpublish();
+}
+
+/// Before an update replaces the program: stop capture and the engine (idempotent).
+pub fn shutdown_for_update(app: &tauri::AppHandle) {
+    shutdown_services(app);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let autostarted = std::env::args().any(|a| a == "--minimized" || a == "--autostart");
+    let autostarted = std::env::args().any(|a| a == "--minimized" || a == "--autostart" || a == nmhost::BACKGROUND_ARG);
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -184,15 +200,31 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
         ))
         .setup(move |app| {
             let config_dir = app.path().app_config_dir()?;
+            // v4: tokens of the engine this app runs, then engine.json and the browser hosts
+            let link_dir = engine_link::app_data_dir().or_else(|| app.path().app_data_dir().ok());
+            if let Some(dir) = &link_dir {
+                engine_link::init_tokens(dir);
+            }
             let store = SettingsStore::open(config_dir.join("settings.json"));
             let settings = store.get();
+            engine_link::publish(&settings);
+            std::thread::spawn(|| {
+                let r = nmhost::install_manifests();
+                log::info!("browser connection installed for {} places", r.written.len());
+                for e in r.errors {
+                    log::warn!("browser connection: {e}");
+                }
+            });
             app.manage(AppState::new(store));
+            // v4 accounts: "Continue with Google / Microsoft / Claude" (auth/)
+            auth::setup(app.handle());
 
             let window = app.get_webview_window(MAIN_WINDOW).expect("main window");
             *app.state::<AppState>().shell_url.lock().unwrap() = window.url().ok();
@@ -229,11 +261,22 @@ pub fn run() {
                     }
                 });
             }
+            // v4: auto-updates (release builds with an update key only)
+            if let Some(p) = updater::plugin() {
+                app.handle().plugin(p)?;
+                updater::spawn(app.handle().clone());
+            }
             spawn_health_loop(app.handle().clone());
             events::spawn(app.handle().clone());
             spawn_detector(app.handle());
             companion::emit(app.handle());
             Ok(())
+        })
+        .on_page_load(|webview, payload| {
+            if webview.label() == MAIN_WINDOW && payload.event() == tauri::webview::PageLoadEvent::Finished {
+                let w: &tauri::Webview = webview;
+                commands::on_main_page_loaded(webview.app_handle(), w, payload.url());
+            }
         })
         .on_window_event(|window, event| {
             let label = window.label();
@@ -299,6 +342,11 @@ pub fn run() {
             commands::companion_drag_end,
             commands::companion_respond,
             commands::companion_leave,
+            commands::companion_rejoin,
+            commands::update_info,
+            commands::update_check,
+            commands::update_restart,
+            commands::companion_screen_permission,
             commands::companion_tool_approval,
             commands::open_dashboard_page,
             commands::companion_pause,
@@ -310,6 +358,15 @@ pub fn run() {
             commands::companion_context_menu,
             commands::set_voice_muted,
             commands::licences,
+            auth::auth_state,
+            auth::auth_sign_in,
+            auth::auth_cancel,
+            auth::auth_calendar_consent,
+            auth::auth_calendar_skip,
+            auth::auth_switch,
+            auth::auth_sign_out,
+            auth::auth_continue_without_account,
+            auth::auth_delete_all_data,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Lumi");

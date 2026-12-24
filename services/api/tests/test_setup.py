@@ -178,9 +178,17 @@ def test_real_manifest():
     assert set(m["components"]) == {"llm", "embedding", "whisper", "voice", "vad", "runtime"}
     assert set(m["profiles"]) == {"standard", "light"}
     llm = m["components"]["llm"]["variants"]
-    assert llm["qwen3-4b"]["files"][0]["repo"] == "Qwen/Qwen3-4B-GGUF"
-    assert llm["qwen3-4b"]["files"][0]["name"] == "Qwen3-4B-Q4_K_M.gguf"
-    assert m["profiles"]["standard"] == {**m["profiles"]["standard"], "llm": "qwen3-4b", "whisper": "small"}
+    # v4: vision-language models (model + vision projector, both from the official Qwen repositories)
+    assert llm["qwen3-vl-4b"]["files"][0]["repo"] == "Qwen/Qwen3-VL-4B-Instruct-GGUF"
+    assert llm["qwen3-vl-4b"]["files"][0]["name"] == "Qwen3VL-4B-Instruct-Q4_K_M.gguf"
+    assert llm["qwen3-vl-4b"]["files"][1] == {**llm["qwen3-vl-4b"]["files"][1], "role": "mmproj",
+                                              "name": "mmproj-Qwen3VL-4B-Instruct-F16.gguf", "sha256": None}
+    assert llm["qwen3-vl-2b"]["files"][0]["name"] == "Qwen3VL-2B-Instruct-Q8_0.gguf"
+    assert llm["qwen3-vl-2b"]["files"][1]["role"] == "mmproj"
+    assert all(v["license"] == "Apache-2.0" for v in llm.values())
+    assert llm["qwen3-4b"]["legacy"] and llm["qwen3-4b"]["files"][0]["repo"] == "Qwen/Qwen3-4B-GGUF"
+    assert m["profiles"]["standard"] == {**m["profiles"]["standard"], "llm": "qwen3-vl-4b", "whisper": "small"}
+    assert m["profiles"]["light"]["llm"] == "qwen3-vl-2b"
     assert m["profiles"]["light"]["whisper"] == "base"
     for comp in m["components"].values():
         assert comp["name"] and comp["description"]
@@ -198,7 +206,8 @@ def test_urls_use_the_mirror(tmp_path):
     settings = Settings(data_dir=tmp_path, llm_backend="fake", model_profile="standard")
     sm = SetupManager(settings)
     url = sm.files("llm")[0].url
-    assert url == "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
+    assert url == "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q4_K_M.gguf"
+    assert sm.files("llm")[1].url.endswith("/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-F16.gguf")
     assert sm.files("voice")[0].url.startswith("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/")
     settings = Settings(data_dir=tmp_path, llm_backend="fake", model_mirror="https://mirror.corp.example/hf/")
     assert SetupManager(settings).files("embedding")[0].url.startswith("https://mirror.corp.example/hf/nomic-ai/")

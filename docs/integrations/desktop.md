@@ -15,7 +15,7 @@ Interfaces used: [docs/architecture/interfaces.md](../architecture/interfaces.md
 
 | OS | Download | Notes |
 |---|---|---|
-| macOS 11+ (Apple silicon, Intel) | `Lumi_<version>_aarch64.dmg` / `_x64.dmg` | Drag to Applications. Lumi lives in the menu bar; its Dock icon only shows while the settings / dashboard or welcome window is open. |
+| macOS 13+ (Apple silicon, Intel) | `Lumi_<version>_aarch64.dmg` / `_x64.dmg` | Drag to Applications. Lumi lives in the menu bar; its Dock icon only shows while the settings / dashboard or welcome window is open. |
 | Windows 10/11 x64 | `Lumi_<version>_x64-setup.exe` (NSIS) or `.msi` | WebView2 is fetched by the installer when missing. |
 | Linux x86_64 | `Lumi_<version>_amd64.deb` or `Lumi_<version>_amd64.AppImage` | `.deb` depends on WebKitGTK 4.1, GTK 3, ayatana-appindicator and `libpulse0` (present on desktops with PulseAudio or PipeWire). |
 
@@ -51,13 +51,13 @@ The UI never names models or libraries; technical names appear only in Settings 
 | Memory | 12 GB or more (16 GB is comfortable) | 8 GB |
 | App itself | about 327 MB installed (.deb download 226 MiB), AppImage 278 MiB | same |
 | GPU | optional: the bundled runtime uses Metal on Apple silicon; the Linux and Windows builds pick the best CPU code path at run time (SSE4.2 up to AVX-512), see the fetch script for GPU options | |
-| OS | macOS 11+, Windows 10/11 (WebView2), Linux with WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+) and PulseAudio or PipeWire | |
+| OS | macOS 13+ (system audio needs ScreenCaptureKit), Windows 10/11 (WebView2), Linux with WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+) and PulseAudio or PipeWire | |
 
 ## Permissions per OS
 
 | | Microphone | What the user hears (system audio) | Meeting window titles |
 |---|---|---|---|
-| macOS | Prompt on first use (`NSMicrophoneUsageDescription`); onboarding has an "Allow microphone" button that opens the mic briefly to trigger it | Not captured yet (see Limits); usage string `NSAudioCaptureUsageDescription` is already in Info.plist | Needs "Screen & System Audio Recording" (window names from `CGWindowListCopyWindowInfo` are empty without it); onboarding links to the pane. Without it, Lumi still detects desktop apps (process + microphone) and Meet via the extension. |
+| macOS | Prompt on first use (`NSMicrophoneUsageDescription`); onboarding has an "Allow microphone" button that opens the mic briefly to trigger it | ScreenCaptureKit (v4) needs "Screen & System Audio Recording": the first capture shows macOS's prompt; while it is missing Lumi listens through the microphone only and the orb explains why with an "Allow" button that opens System Settings > Privacy & Security > Screen & System Audio Recording | Needs "Screen & System Audio Recording" (window names from `CGWindowListCopyWindowInfo` are empty without it); onboarding links to the pane. Without it, Lumi still detects desktop apps (process + microphone) and Meet via the extension. |
 | Windows | Settings > Privacy > Microphone > "Let desktop apps access your microphone" (onboarding opens the page) | WASAPI loopback, no permission | No permission |
 | Linux | None (sound server) | Monitor of the default sink, no permission | X11 / XWayland windows; not native Wayland windows |
 
@@ -225,7 +225,11 @@ recording indicator while capturing.
 |---|---|---|
 | Linux | PulseAudio / PipeWire record stream (libpulse-simple loaded at run time; ALSA via cpal as fallback); Settings > Audio lists the sound server's microphones | `@DEFAULT_MONITOR@` (monitor of the default output) |
 | Windows | cpal (WASAPI) | cpal WASAPI loopback (input stream on the default output device) |
-| macOS | cpal (CoreAudio) | **not yet**: needs ScreenCaptureKit (13+) or a Core Audio process tap (14.2+); no permissive crate compiled and could be verified here. Lumi listens through the microphone (works with speakers; with headphones only the user's side is heard; or use "Join as a participant") |
+| macOS | cpal (CoreAudio) | ScreenCaptureKit (`capture/sck.rs`, macOS 13+, objc2 bindings): an `SCStream` on the main display with `capturesAudio`, 48 kHz stereo, Lumi's own sound excluded (`excludesCurrentProcessAudio`), video reduced to 2×2 px at 1 fps and not read |
+
+v4: the two sources are no longer mixed. After `{"type":"audio_format","tagged":true}` every binary
+frame is one tag byte plus PCM16 (`m` = microphone, which the engine labels "You"; `s` = system
+audio, "Others"), each source on the same 16 kHz clock (contract v4, "Per-chunk audio source").
 
 ## Tray
 
@@ -275,14 +279,30 @@ needs `LD_LIBRARY_PATH` so linuxdeploy finds `llama-server`'s libraries. If `lla
 not be fetched, a placeholder file starting with `LUMI-PLACEHOLDER-SIDECAR` can stand in for the
 build; the app ignores placeholders.
 
-Release workflow `.github/workflows/desktop-release.yml`: macOS arm64 + x86_64 (app, dmg),
-Windows x64 (msi, nsis), Linux x64 (deb, AppImage, rpm). Each job builds the dashboard and the
-engine, fetches llama-server and Piper, runs the tests (Linux also the real detection and capture
-tests under Xvfb + PulseAudio), and bundles. Signing is optional and secret-driven: Windows
-`WINDOWS_CERTIFICATE` (+ password); macOS `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
-`APPLE_SIGNING_IDENTITY` (signing with the hardened runtime and `entitlements.plist`) and
-`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` (notarization). Tags create a draft release with
-SHA256SUMS.
+Release workflow `.github/workflows/desktop-release.yml` (v4, `tauri-apps/tauri-action`): macOS
+Apple silicon (`macos-14`) and Intel (`macos-15-intel`) as two jobs (PyInstaller cannot build a
+universal engine), Windows x64 (NSIS + MSI), Linux x64 (deb, AppImage, rpm). Each job sets the
+version from the tag (`scripts/set-version.mjs`), builds the dashboard and the engine, fetches
+llama-server and Piper, runs the tests (Linux also the real detection and capture tests under
+Xvfb + PulseAudio), builds with tauri-action, smoke-tests the result (`scripts/smoke-test.py`:
+the native messaging host answers `ping`; the app runs headless with a throw-away home and writes
+`engine.json` and the browser host manifests; on Linux also the AppImage) and, for a tag, uploads
+everything plus `latest.json` to a **draft** release; a last job adds `SHA256SUMS.txt`.
+
+| Secret / variable | Used for |
+|---|---|
+| `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` | Developer ID signing with the hardened runtime and `entitlements.plist` (app and sidecars) |
+| `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID` | notarization and stapling |
+| `WINDOWS_CERTIFICATE` (base64 .pfx), `WINDOWS_CERTIFICATE_PASSWORD` | Authenticode (thumbprint config) |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` + variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` | Azure Trusted Signing instead of a .pfx (`trusted-signing-cli` as `signCommand`) |
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` + variable `LUMI_UPDATER_PUBKEY` | updater signatures (`createUpdaterArtifacts`) and `latest.json`; the public key is compiled into the app |
+| variable `LUMI_UPDATE_OWNER` (default: this repository) | update endpoint `https://github.com/<OWNER>/lumi/releases/latest/download/latest.json` (`owner/repo` also accepted) |
+| `LUMI_GOOGLE_CLIENT_ID`, `LUMI_GOOGLE_CLIENT_SECRET`, `LUMI_MICROSOFT_CLIENT_ID`, `LUMI_CLAUDE_CLIENT_ID` | sign-in providers compiled into the app (a provider without an ID is hidden) |
+| variable `LUMI_EXTENSION_IDS` | store IDs of the extension added to the native host's `allowed_origins` |
+
+Every secret is optional: without them the installers are unsigned (Gatekeeper / SmartScreen
+warn) and the app does not update itself. `ci.yml` runs the desktop tests, clippy, the real Linux
+tests and the smoke test on every push.
 
 ### Developing without models
 
@@ -293,6 +313,68 @@ prompt and `POST /mock/answer` to publish an answer. Point the app at it with
 `{"backend_mode":"external","external_backend_url":"http://127.0.0.1:8765"}` in
 `settings.json`, or run the real engine with `MA_LLM_BACKEND=fake MA_STT_BACKEND=fake
 MA_TTS_BACKEND=fake`.
+
+## v4: final product
+
+### Browser extension pairing (`src-tauri/src/nmhost.rs`, `engine_link.rs`)
+
+- The bundled engine is started with two tokens created once per installation
+  (`<app data dir>/local-tokens.json`, 0600): `MA_API_TOKEN` (full access: this app, and the
+  dashboard in the main window, which gets it in its own `localStorage` on first load) and
+  `MA_EXTENSION_TOKEN` (accepted by the engine only on the extension's endpoints, see
+  `services/api/app/security.py`, `EXTENSION_SCOPE`). An `MA_API_TOKEN` set by the user still wins.
+- The running app writes `<app data dir>/engine.json` (0600) with `{port, url, extension_token, pid,
+  app_version, account}` and removes it on quit. `account` (name, email, picture, no secrets)
+  follows the engine's `account` event and `GET /api/account`.
+- On every start the app writes the native messaging host manifest `ai.lumi.desktop` for Chrome,
+  Chrome Beta, Chromium, Edge and Brave (Linux `~/.config/<browser>/NativeMessagingHosts/`, macOS
+  `~/Library/Application Support/<browser>/NativeMessagingHosts/`, Windows one JSON file in the app
+  data dir plus `HKCU\Software\<vendor>\NativeMessagingHosts\ai.lumi.desktop`). `path` is the
+  executable (the AppImage itself, not its mount), `allowed_origins` the dev ID from
+  `apps/extension/EXTENSION_ID` plus `LUMI_EXTENSION_IDS` (build time). Unchanged files are not
+  rewritten.
+- Started by a browser (`lumi chrome-extension://<id>/`), the executable runs the host instead of
+  the app: no window, framed JSON on stdin/stdout. `pair` → `paired` (engine URL, extension token,
+  account, version) when engine.json names a live process whose engine answers; `starting` while
+  it starts; otherwise it starts Lumi detached in the background (`--background`; macOS through
+  `open -g`, Windows with `CREATE_BREAKAWAY_FROM_JOB` so Chrome's job object doesn't end it) and
+  answers `starting`, or `not_running` when that fails. `ping` → `pong`.
+
+### Orb controls and notices (`companion/mod.rs`, `src/lib/notices.ts`)
+
+- A small Leave button on the orb while Lumi is in a meeting (on hover / keyboard focus), plus
+  Leave in the panel and the "joined" toast; global Pause stays in the panel.
+- After "Lumi, stop listening" (`stopped_listening`, or the stream's own notice) the capture stops
+  and the toast and panel offer **Rejoin** (answering the same detection again with the same
+  join mode, or reporting the meeting anew when the detection is gone). Leave offers Rejoin for
+  10 minutes too.
+- Engine notices, one friendly line each: `fallback_local` (Lumi starts listening on this computer
+  by itself, then says why), `platform_changed` ("Lumi had trouble with Google Meet's screen; it's
+  listening on this computer instead"), `muted_by_host`, `rejoining` (also a line under the
+  meeting title), `declined` ("The host didn't let Lumi in"), `removed`. A final `status` with
+  `join_outcome` `failed:*` / `auth_required` says nothing and waits for the fallback (and says
+  "Lumi couldn't get into the call" with Rejoin if none comes within 8 s).
+- Tool approvals have kinds: web search, new doc, whiteboard, recap; the bubble's chip, question
+  and hints are worded per kind (`src/lib/approval.ts`).
+- macOS without the screen & system audio permission: the orb explains it and offers "Allow",
+  which asks macOS once and then opens the System Settings pane.
+
+### Team server (Settings > Advanced > "Use a team server")
+
+Address + access code (from IT). When set, the app starts no engine of its own and talks to the
+server (`https://` added when no scheme is typed; `wss://` for its streams, rustls with the OS
+trust store); participant bots then run on that server. Saved in `settings.json` (`team_server:
+{url, token}`, file mode 0600) and handed to the extension through engine.json. "Run Lumi on this
+computer again" switches back. Setting up the server: [docs/deployment.md](../deployment.md#team-server).
+
+### Auto-updates (`src-tauri/src/updater.rs`)
+
+`tauri-plugin-updater` (+ `tauri-plugin-process` for the relaunch). Release builds with
+`LUMI_UPDATER_PUBKEY` and `LUMI_UPDATE_OWNER` check 45 s after start and then daily (Settings >
+About > "Keep Lumi up to date", on by default), download a newer version in the background and
+show "Lumi x.y.z is ready. Restart to update." with a Restart button (during a meeting only the
+panel shows it). Restart stops capture and the engine, installs (Windows: NSIS passive mode) and
+relaunches. Builds without a key (development) never check.
 
 ## Tests
 
@@ -364,13 +446,14 @@ Not verified (no macOS or Windows machine here):
 
 ## Known limitations
 
-- macOS hears the other participants only through the microphone (no system-audio capture yet).
+- macOS system audio (ScreenCaptureKit) needs macOS 13 and the screen & system audio recording
+  permission; it was type-checked for both Mac targets but not run on a Mac (no Mac here).
 - Native Wayland windows' titles cannot be read; browser meetings on Wayland are detected through
   the Chrome extension or by the browser's microphone use with a Teams/Zoom/Webex title on XWayland.
 - On macOS and Windows the native notification has no Join / Not now buttons; the bubble does.
 - Piper (Lumi's voice) is not bundled on macOS: the pinned Piper release's macOS archives lack its
   libraries. Listening, notes and answers work; answers are shown, not spoken.
-- With headphones on macOS, Lumi hears only the user's microphone.
+- Without the screen & system audio permission on macOS, Lumi hears only the user's microphone.
 - Detection relies on process names and window titles that meeting apps can change; the
   patterns are in `detect/mod.rs`.
 
@@ -387,3 +470,12 @@ onnxruntime (MIT) and espeak-ng (GPL-3.0-or-later, shipped unmodified as a separ
 program, listed in Settings > About and `piper/NOTICE.txt`). Models (downloaded, not bundled):
 Qwen3 (Apache-2.0), Whisper / faster-whisper (MIT), nomic-embed-text (Apache-2.0), Silero VAD
 (MIT), Piper voice (MIT, LJ Speech public domain).
+
+v4 desktop-platform dependencies: tauri-plugin-updater and tauri-plugin-process (MIT/Apache-2.0;
+bring minisign-verify (MIT), zip (MIT), tar, xattr, filetime, rustls-platform-verifier,
+system-configuration, osakit, typed-path (MIT/Apache-2.0) and constant_time_eq (CC0-1.0 OR MIT-0 OR
+Apache-2.0)), getrandom (MIT/Apache-2.0), winreg (MIT, Windows), and for macOS objc2, block2,
+dispatch2, objc2-foundation, objc2-screen-capture-kit, objc2-core-media, objc2-core-audio-types,
+objc2-core-graphics, objc2-core-foundation (MIT / Zlib / Apache-2.0); tokio-tungstenite's
+`rustls-tls-native-roots` feature (rustls, rustls-native-certs: MIT/Apache-2.0/ISC). No crate with
+the CDLA root list (webpki-roots) is compiled for the desktop targets.

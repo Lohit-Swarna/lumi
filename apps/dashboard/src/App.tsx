@@ -15,6 +15,7 @@ import OverviewPage from "./pages/Overview";
 const MeetingsPage = lazy(() => import("./pages/Meetings"));
 const MeetingPage = lazy(() => import("./pages/Meeting"));
 const AskPage = lazy(() => import("./pages/Ask"));
+const SearchPage = lazy(() => import("./pages/Search"));
 const TranscriptsPage = lazy(() => import("./pages/Transcripts"));
 const SummariesPage = lazy(() => import("./pages/Summaries"));
 const SearchesPage = lazy(() => import("./pages/Searches"));
@@ -103,6 +104,7 @@ export default function App() {
                   <Route path="/transcripts" element={<TranscriptsPage />} />
                   <Route path="/transcripts/:id" element={<TranscriptsPage />} />
                   <Route path="/ask" element={<AskPage />} />
+                  <Route path="/search" element={<SearchPage />} />
                   <Route path="/summaries" element={<SummariesPage />} />
                   <Route path="/summaries/:id" element={<SummariesPage />} />
                   <Route path="/searches" element={<SearchesPage />} />

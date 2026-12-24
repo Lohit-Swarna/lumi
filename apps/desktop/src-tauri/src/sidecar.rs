@@ -42,6 +42,8 @@ pub struct SpecInputs<'a> {
     pub llama_lib_dir: Option<&'a Path>,
     /// bundled `piper`, when present
     pub piper: Option<&'a Path>,
+    /// v4: the local engine tokens (`engine_link`): full access and extension-only
+    pub tokens: Option<&'a crate::engine_link::LocalTokens>,
 }
 
 /// Build the command line and `MA_*` environment of the sidecar.
@@ -87,6 +89,13 @@ pub fn build_spec(i: &SpecInputs) -> SidecarSpec {
     }
     if let Some(p) = i.piper {
         set_default(&mut env, "MA_PIPER_BINARY", p.display().to_string());
+    }
+    // v4: the engine only answers callers that hold a token: this app and the dashboard it shows
+    // (full token), the browser extension (extension token, handed over by native messaging).
+    // An MA_API_TOKEN set by the user (environment or extra variables) wins, as before.
+    if let Some(t) = i.tokens {
+        set_default(&mut env, "MA_API_TOKEN", t.api_token.clone());
+        set_default(&mut env, "MA_EXTENSION_TOKEN", t.extension_token.clone());
     }
     if let Some(dist) = i.dashboard_dist {
         env.insert("MA_FRONTEND_DIST".into(), dist.display().to_string());
@@ -352,6 +361,7 @@ impl Sidecar {
             llama_server: llama.as_deref(),
             llama_lib_dir: b.llama_lib_dir.as_deref(),
             piper: piper.as_deref(),
+            tokens: crate::engine_link::tokens(),
         });
         if paths.dashboard_dist.is_none() {
             log::warn!("bundled dashboard not found; the backend will serve the API only");
@@ -523,7 +533,7 @@ mod tests {
     use super::*;
 
     fn inputs<'a>(s: &'a Settings, data: &'a Path, dist: Option<&'a Path>, browser: Option<&'a Path>) -> SpecInputs<'a> {
-        SpecInputs { settings: s, data_dir: data, dashboard_dist: dist, browser, parent_pid: 4242, llama_server: None, llama_lib_dir: None, piper: None }
+        SpecInputs { settings: s, data_dir: data, dashboard_dist: dist, browser, parent_pid: 4242, llama_server: None, llama_lib_dir: None, piper: None, tokens: None }
     }
 
     #[test]
@@ -617,6 +627,31 @@ mod tests {
         if std::env::var_os("MA_BROWSER_EXECUTABLE").is_none() {
             assert_eq!(spec.env["MA_BROWSER_EXECUTABLE"], "/usr/bin/google-chrome");
         }
+    }
+
+    #[test]
+    fn spec_carries_the_local_tokens() {
+        let s = Settings::default();
+        let data = PathBuf::from("/d");
+        let t = crate::engine_link::LocalTokens { api_token: "full".into(), extension_token: "ext".into() };
+        let mut i = inputs(&s, &data, None, None);
+        i.tokens = Some(&t);
+        let spec = build_spec(&i);
+        if std::env::var_os("MA_API_TOKEN").is_none() {
+            assert_eq!(spec.env["MA_API_TOKEN"], "full");
+        }
+        if std::env::var_os("MA_EXTENSION_TOKEN").is_none() {
+            assert_eq!(spec.env["MA_EXTENSION_TOKEN"], "ext");
+        }
+        // without tokens (they could not be created) the engine is started as before
+        let spec = build_spec(&inputs(&s, &data, None, None));
+        assert!(!spec.env.contains_key("MA_EXTENSION_TOKEN"));
+        // the user's own MA_API_TOKEN wins (and Settings::token() returns it too)
+        let mut s2 = Settings::default();
+        s2.extra_env.insert("MA_API_TOKEN".into(), "mine".into());
+        let mut i = inputs(&s2, &data, None, None);
+        i.tokens = Some(&t);
+        assert_eq!(build_spec(&i).env["MA_API_TOKEN"], "mine");
     }
 
     #[test]

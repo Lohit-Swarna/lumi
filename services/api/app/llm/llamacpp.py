@@ -8,6 +8,8 @@
 * restarts it with exponential backoff when it crashes (giving up after ``max_restarts``
   consecutive crashes; the count resets once it has run for a minute),
 * restarts it when the model file changes (a new download or another setup profile),
+* passes the vision projector (``--mmproj``) when the model has one (Qwen3-VL), so the chat server
+  also describes pictures (the shared screen),
 * stops it on shutdown (terminate, then kill).
 
 ``LlamaCppRuntime`` holds two of them: the chat model and the embedding model (llama-server serves
@@ -76,7 +78,8 @@ def _linux_parent_death_signal() -> None:  # pragma: no cover - runs in the chil
 
 
 class LlamaServer:
-    def __init__(self, role: str, *, binary: str = "", model: ModelResolver, extra_args: list[str] | None = None,
+    def __init__(self, role: str, *, binary: str = "", model: ModelResolver, mmproj: ModelResolver | None = None,
+                 extra_args: list[str] | None = None,
                  ctx_size: int = 8192, threads: int = 0, gpu_layers: int = -1, embeddings: bool = False,
                  start_timeout_s: float = 180.0, max_restarts: int = 5, log_dir: Path | None = None,
                  host: str = "127.0.0.1", backoff_base_s: float = 1.0, backoff_max_s: float = 30.0,
@@ -84,6 +87,7 @@ class LlamaServer:
         self.role = role
         self.binary_setting = binary
         self.model = model
+        self.mmproj = mmproj or (lambda: None)
         self.extra_args = list(extra_args or [])
         self.ctx_size = ctx_size
         self.threads = threads
@@ -102,6 +106,7 @@ class LlamaServer:
         self.error = ""
         self.port: int | None = None
         self.model_path: Path | None = None
+        self.mmproj_path: Path | None = None  # the projector the running server was started with
         self.restarts = 0  # total restarts after crashes
         self._crashes = 0  # consecutive crashes
         self._proc: asyncio.subprocess.Process | None = None
@@ -124,8 +129,17 @@ class LlamaServer:
     def binary(self) -> str | None:
         return find_llama_server(self.binary_setting)
 
-    def command(self, binary: str, model: Path, port: int) -> list[str]:
+    def _projector(self) -> Path | None:
+        """The vision projector file to load with the model, if there is one on disk."""
+        if self.embeddings:
+            return None
+        p = self.mmproj()
+        return p if p is not None and p.is_file() else None
+
+    def command(self, binary: str, model: Path, port: int, mmproj: Path | None = None) -> list[str]:
         cmd = [binary, "-m", str(model), "--host", self.host, "--port", str(port), "-c", str(self.ctx_size)]
+        if mmproj is not None and not self.embeddings:
+            cmd += ["--mmproj", str(mmproj)]
         if self.embeddings:
             # non-causal embedding models need the whole input in one batch
             n = str(self.ctx_size)
@@ -140,11 +154,13 @@ class LlamaServer:
 
     async def ensure(self) -> str:
         """Start the server if needed (or restart it for a new model file) and return its base URL."""
-        if self.state == "ready" and self.running and self.model_path == self.model():
+        if self.state == "ready" and self.running and self.model_path == self.model() \
+                and self.mmproj_path == self._projector():
             return self.url
         async with self._lock:
             model = self.model()
-            if self.state == "ready" and self.running and self.model_path == model:
+            if self.state == "ready" and self.running and self.model_path == model \
+                    and self.mmproj_path == self._projector():
                 return self.url
             if self.state == "failed" and model == self.model_path and time.monotonic() - self._last_attempt < 30:
                 raise LLMError(f"The local {self._what()} stopped working: {self.error}")
@@ -162,10 +178,17 @@ class LlamaServer:
     def health(self) -> dict[str, Any]:
         model = self.model_path or self.model()
         out: dict[str, Any] = {"state": self.state, "model": model.name if model else "", "port": self.port,
+                               "vision": self.vision_ready(),
                                "restarts": self.restarts, "pid": self._proc.pid if self.running and self._proc else None}
         if self.error:
             out["error"] = self.error
         return out
+
+    def vision_ready(self) -> bool:
+        """True when the server runs (or will start) with a vision projector."""
+        if self.running and self.state == "ready":
+            return self.mmproj_path is not None
+        return self._projector() is not None
 
     # ------------------------------------------------------------------ internals
     def _what(self) -> str:
@@ -187,7 +210,8 @@ class LlamaServer:
     async def _spawn(self, binary: str, model: Path) -> None:
         self.state, self.error = "starting", ""
         self.port = free_port(self.host)
-        cmd = self.command(binary, model, self.port)
+        self.mmproj_path = self._projector()
+        cmd = self.command(binary, model, self.port, self.mmproj_path)
         kwargs: dict[str, Any] = {}
         if sys.platform == "win32":  # pragma: no cover
             kwargs["creationflags"] = getattr(__import__("subprocess"), "CREATE_NO_WINDOW", 0)
@@ -328,13 +352,15 @@ class LlamaServer:
 class LlamaCppRuntime:
     """The chat server and the embedding server of the desktop app."""
 
-    def __init__(self, settings, chat_model: ModelResolver, embedding_model: ModelResolver):  # noqa: ANN001
+    def __init__(self, settings, chat_model: ModelResolver, embedding_model: ModelResolver,  # noqa: ANN001
+                 chat_mmproj: ModelResolver | None = None):
         extra = shlex.split(settings.llama_extra_args, posix=os.name != "nt") if settings.llama_extra_args else []
         common = dict(binary=settings.llama_server_binary, threads=settings.llama_threads,
                       gpu_layers=settings.llama_gpu_layers, start_timeout_s=settings.llama_start_timeout_s,
                       max_restarts=settings.llama_max_restarts, log_dir=settings.data_dir / "logs",
                       lib_dir=settings.llama_lib_dir)
-        self.chat = LlamaServer("chat", model=chat_model, ctx_size=settings.llama_ctx_size, extra_args=extra, **common)
+        self.chat = LlamaServer("chat", model=chat_model, mmproj=chat_mmproj, ctx_size=settings.llama_ctx_size,
+                                extra_args=extra, **common)
         self.embed = LlamaServer("embedding", model=embedding_model, ctx_size=2048, embeddings=True, **common)
 
     async def chat_url(self) -> str:
@@ -345,6 +371,9 @@ class LlamaCppRuntime:
 
     def binary(self) -> str | None:
         return self.chat.binary()
+
+    def vision(self) -> bool:
+        return self.chat.vision_ready()
 
     async def warm_up(self) -> None:
         """Start both servers in the background when their models are present (never raises)."""

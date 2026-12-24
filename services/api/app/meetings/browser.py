@@ -1,7 +1,15 @@
-"""Playwright-driven meeting bot shared by the Google Meet and Teams drivers.
+"""Playwright-driven meeting bot shared by the Google Meet, Teams and Zoom drivers.
 
-The browser joins as a guest (or as a signed-in dedicated account when a profile exists),
-with a synthetic microphone/camera provided by js/inject.js.
+Lumi joins as its own visible participant: display name exactly the configured bot name, camera showing
+the violet orb (Chromium's fake camera playing a generated clip), microphone fed by js/inject.js. Every
+platform-specific selector and text cue comes from ``selectors/<platform>.json``; this module holds the
+flow that is the same everywhere:
+
+    launch -> open link -> pre-join (launcher, name, camera/mic) -> join -> lobby (admission timeout)
+      -> in call: chat, active speakers, participants, host mute, network drops (rejoin), removal,
+         end of call, alone timeout, max duration -> leave
+
+Join outcomes follow the v4 contract (``base.JOINED`` ...); failures raise ``JoinError(outcome=...)``.
 """
 from __future__ import annotations
 
@@ -10,29 +18,113 @@ import base64
 import inspect
 import json
 import logging
+import os
+import shutil
+import sys
+import tempfile
 import time
-from abc import abstractmethod
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from ..speech.audio import pcm16_to_float
-from .base import BotCallbacks, JoinError, MeetingBot
+from .base import (AUTH_REQUIRED, DECLINED, ENDED, JOINED, REMOVED, WAITING_ADMISSION, BotCallbacks, JoinError,
+                   MeetingBot, failed)
+from .selectors import SelectorSet, load_selectors
 
 log = logging.getLogger(__name__)
 INJECT_JS = (Path(__file__).parent / "js" / "inject.js").read_text()
 
-CHROMIUM_ARGS = [
-    "--use-fake-ui-for-media-stream",
+BASE_ARGS = [
+    "--use-fake-ui-for-media-stream",          # grant camera/microphone without a prompt
+    "--use-fake-device-for-media-stream",      # fake camera (plays the orb clip) instead of real devices
     "--autoplay-policy=no-user-gesture-required",
     "--disable-blink-features=AutomationControlled",
-    "--no-sandbox",
-    "--disable-dev-shm-usage",
-    "--disable-features=TranslateUI,MediaRouter",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-default-apps",
+    "--disable-sync",
+    "--disable-extensions",
+    "--disable-component-update",
+    "--disable-background-timer-throttling",   # keep audio capture and polling running at full speed
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-features=TranslateUI,MediaRouter,DialMediaRouteProvider,GlobalMediaControls",
+    "--password-store=basic",
+    "--use-mock-keychain",                     # macOS: never ask for the keychain
     "--window-size=1280,800",
     "--lang=en-US",
 ]
+# kept for code that imported the old name
+CHROMIUM_ARGS = BASE_ARGS
+
+
+def chromium_args(*, video_file: Path | None = None, headless: bool = True) -> list[str]:
+    args = list(BASE_ARGS)
+    if video_file is not None:
+        args.append(f"--use-file-for-fake-video-capture={video_file}")
+    if sys.platform.startswith("linux"):
+        args += ["--no-sandbox", "--disable-dev-shm-usage"]
+    if headless:
+        args.append("--headless=new")  # the new headless mode: the full browser, no window
+    return args
+
+
+def find_system_browser() -> str:
+    """The user's installed Chrome or Edge (desktop), or a system Chromium; "" when none is found."""
+    cands: list[str] = []
+    if sys.platform == "darwin":
+        for root in ("/Applications", str(Path.home() / "Applications")):
+            cands += [f"{root}/Google Chrome.app/Contents/MacOS/Google Chrome",
+                      f"{root}/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                      f"{root}/Chromium.app/Contents/MacOS/Chromium"]
+    elif sys.platform.startswith("win"):
+        for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+            base = os.environ.get(env)
+            if base:
+                cands += [rf"{base}\Google\Chrome\Application\chrome.exe",
+                          rf"{base}\Microsoft\Edge\Application\msedge.exe"]
+    else:
+        for name in ("google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable",
+                     "chromium", "chromium-browser"):
+            found = shutil.which(name)
+            if found:
+                cands.append(found)
+    for c in cands:
+        if c and Path(c).is_file():
+            return c
+    return ""
+
+
+def has_display() -> bool:
+    if not sys.platform.startswith("linux"):
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+@dataclass
+class BotOptions:
+    """Timers and browser choices for one bot (``bot`` runtime settings + engine settings)."""
+    admission_timeout_s: float = 600.0
+    alone_timeout_s: float = 120.0
+    max_duration_s: float = 8 * 3600.0
+    headless: bool = True
+    executable_path: str = ""
+    prefer_system_browser: bool = False   # desktop: the user's Chrome/Edge before Playwright's Chromium
+    profile_dir: Path | None = None       # a signed-in dedicated profile (python -m app.tools.login), else clean
+    run_dir: Path | None = None           # where the clean per-run profiles are created (deleted on close)
+    data_dir: Path | None = None          # where the orb clip is cached
+    camera: bool = True                   # show the orb on Lumi's camera
+    prejoin_timeout_s: float = 60.0
+    network_grace_s: float = 30.0         # a "reconnecting" banner may stay this long before Lumi rejoins
+    rejoin_limit: int = 3                 # rejoins allowed ...
+    rejoin_window_s: float = 300.0        # ... within this window
+    rejoin_backoff_s: float = 5.0
+    gone_grace_s: float = 10.0            # call controls may vanish briefly (layout changes, overlays)
+    tick_s: float = 0.5                   # speaker polling; other checks run every 2nd/4th tick
+    page_timeout_ms: int = 60000
 
 
 async def _maybe_await(value: Any) -> None:
@@ -41,171 +133,558 @@ async def _maybe_await(value: Any) -> None:
 
 
 class BrowserMeetingBot(MeetingBot):
-    #: CSS selectors used by js scanChat: message, sender, body, senderAttr
-    chat_selectors: dict[str, str] = {}
+    #: key into selectors/*.json (subclasses set it)
+    selector_platform: str = ""
+    #: tap audio where the web client plays it (WebAudio) instead of only WebRTC tracks
+    tap_output_audio: bool = False
 
     def __init__(self, url: str, bot_name: str, callbacks: BotCallbacks, *, headless: bool = True,
-                 executable_path: str = "", profile_dir: Path | None = None, join_timeout_s: int = 300,
-                 leave_when_alone_s: int = 120, max_minutes: int = 240):
+                 executable_path: str = "", profile_dir: Path | None = None, join_timeout_s: float | None = None,
+                 leave_when_alone_s: float | None = None, max_minutes: float | None = None,
+                 options: BotOptions | None = None):
+        opts = options or BotOptions(headless=headless, executable_path=executable_path, profile_dir=profile_dir)
+        if join_timeout_s is not None:
+            opts.admission_timeout_s = float(join_timeout_s)
+        if leave_when_alone_s is not None:
+            opts.alone_timeout_s = float(leave_when_alone_s)
+        if max_minutes is not None:
+            opts.max_duration_s = float(max_minutes) * 60
+        self.opts = opts
         self.url = url
         self.bot_name = bot_name
         self.cb = callbacks
-        self.headless = headless
-        self.executable_path = executable_path
-        self.profile_dir = profile_dir
-        self.join_timeout_s = join_timeout_s
-        self.leave_when_alone_s = leave_when_alone_s
-        self.max_minutes = max_minutes
+        self.sel: SelectorSet = load_selectors(self.selector_platform or self.platform)
+        self.outcome = ""
+        self.muted_by_host = False
         self._pw = None
         self._browser = None
         self._context = None
+        self._run_profile: Path | None = None
         self.page = None
         self._ended = asyncio.Event()
         self._end_reason = ""
         self._monitor_task: asyncio.Task | None = None
         self._sent_recently: list[str] = []
         self._chat_lock = asyncio.Lock()
+        self._t0 = 0.0
         self._joined_at = 0.0
+        self._rejoining = False
+        self._leaving = False
+        self._rejoin_times: list[float] = []
+        self.rejoins = 0
+        self._crashed = False
+        self._speaking: dict[str, float] = {}
+        self._participants: list[str] | None = None
+        self._participant_count: int | None = None
+        self._self_check_done = False
+        self.missing_elements: list[str] = []
+        self._mute_reported = False
+        self._network_since: float | None = None
+        self._gone_since: float | None = None
+        self.video_file: Path | None = None
         self.audio_chunks = 0
 
+    # ------------------------------------------------------------ compatibility accessors
+    @property
+    def headless(self) -> bool:
+        return self.opts.headless
+
+    @property
+    def join_timeout_s(self) -> float:
+        return self.opts.admission_timeout_s
+
     # ------------------------------------------------------------ platform hooks
-    @abstractmethod
-    def meeting_url(self) -> str: ...
+    def meeting_url(self) -> str:
+        return self.url
 
-    @abstractmethod
-    async def join(self) -> None:
-        """Drive the pre-join screen and wait for admission. Raise JoinError on failure."""
+    async def before_join_click(self) -> None:
+        """Called on the pre-join screen after the name was entered (camera/mic, passcode ...)."""
+        await self._ensure_on("camera_off_button")
+        await self._ensure_on("mic_off_button")
 
-    @abstractmethod
-    async def in_call(self) -> bool: ...
-
-    @abstractmethod
-    async def end_reason(self) -> str | None:
-        """Return a reason string if the meeting is over for us, else None."""
-
-    @abstractmethod
-    async def _type_chat(self, text: str) -> bool: ...
-
-    async def participant_count(self) -> int | None:
+    async def after_join_click(self) -> None:
         return None
 
-    _gone_since: float | None = None
-    GONE_GRACE_S = 10.0
-
-    def _leave_button_gone(self, in_call: bool) -> str | None:
-        """The call controls can vanish briefly (layout changes, overlays); only a lasting absence ends it."""
-        if in_call:
-            self._gone_since = None
-            return None
-        now = time.monotonic()
-        self._gone_since = self._gone_since or now
-        return "The call is no longer active" if now - self._gone_since >= self.GONE_GRACE_S else None
-
-    async def dismiss_popups(self) -> None:
+    async def while_waiting(self) -> None:
+        """Called every second while Lumi waits in the lobby."""
         return None
 
-    async def _click_leave(self) -> None:
+    async def post_join(self) -> None:
+        """Called once in the call (and after every rejoin): join audio, camera ..."""
         return None
 
-    # ------------------------------------------------------------ lifecycle
+    # ------------------------------------------------------------ events
     async def _status(self, status: str, detail: str = "") -> None:
+        if self._rejoining:
+            return  # the meeting stays "in_meeting" while Lumi reconnects; events say what happens
         await _maybe_await(self.cb.on_status(status, detail))
+
+    async def _event(self, kind: str, detail: dict[str, Any] | None = None) -> None:
+        try:
+            await _maybe_await(self.cb.on_event(kind, detail or {}))
+        except Exception:  # noqa: BLE001
+            log.exception("on_event(%s) failed", kind)
+
+    def _now(self) -> float:
+        return round(time.monotonic() - self._t0, 3)
+
+    # ------------------------------------------------------------ launch
+    async def _resolve_executable(self) -> str:
+        if self.opts.executable_path:
+            return self.opts.executable_path
+        if self.opts.prefer_system_browser:
+            found = find_system_browser()
+            if found:
+                return found
+        try:
+            bundled = self._pw.chromium.executable_path
+            if bundled and Path(bundled).exists():
+                return ""
+        except Exception:  # noqa: BLE001
+            pass
+        return find_system_browser()
 
     async def _launch(self) -> None:
         from playwright.async_api import async_playwright
 
+        if self.opts.camera and self.opts.data_dir is not None:
+            from .orb import orb_video_path
+            self.video_file = await asyncio.to_thread(orb_video_path, self.opts.data_dir)
+        headless = self.opts.headless
+        if not headless and not has_display():
+            log.warning("no display for a visible browser window; using the headless browser")
+            headless = True
         self._pw = await async_playwright().start()
-        launch_kw: dict[str, Any] = {"headless": self.headless, "args": CHROMIUM_ARGS,
-                                     "ignore_default_args": ["--mute-audio", "--enable-automation"]}
-        if self.executable_path:
-            launch_kw["executable_path"] = self.executable_path
-        ctx_kw: dict[str, Any] = {"viewport": {"width": 1280, "height": 800}, "locale": "en-US",
-                                  "permissions": ["microphone", "camera", "notifications"]}
-        if self.profile_dir and self.profile_dir.exists() and any(self.profile_dir.iterdir()):
-            # a signed-in dedicated account (see `python -m app.tools.login`)
-            self._context = await self._pw.chromium.launch_persistent_context(str(self.profile_dir), **launch_kw, **ctx_kw)
+        exe = await self._resolve_executable()
+        kw: dict[str, Any] = {
+            # headless=False + --headless=new: Playwright's own headless flag would pick the old headless shell
+            "headless": False,
+            "args": chromium_args(video_file=self.video_file, headless=headless),
+            "ignore_default_args": ["--mute-audio", "--enable-automation"],
+            "viewport": {"width": 1280, "height": 800}, "locale": "en-US",
+            "permissions": ["microphone", "camera", "notifications"],
+        }
+        if exe:
+            kw["executable_path"] = exe
+        profile = self.opts.profile_dir
+        if profile and profile.exists() and any(profile.iterdir()):
+            user_data = str(profile)  # a signed-in dedicated account
         else:
-            self._browser = await self._pw.chromium.launch(**launch_kw)
-            self._context = await self._browser.new_context(**ctx_kw)
-        await self._context.add_init_script(f"window.__maConfig = {json.dumps({'botName': self.bot_name})};\n{INJECT_JS}")
+            base = self.opts.run_dir
+            if base is not None:
+                base.mkdir(parents=True, exist_ok=True)
+            self._run_profile = Path(tempfile.mkdtemp(prefix="run-", dir=str(base) if base else None))
+            user_data = str(self._run_profile)
+        self._context = await self._pw.chromium.launch_persistent_context(user_data, **kw)
+        config = {"botName": self.bot_name, "nativeVideo": self.video_file is not None,
+                  "tapOutput": self.tap_output_audio}
+        await self._context.add_init_script(f"window.__maConfig = {json.dumps(config)};\n{INJECT_JS}")
         await self._context.expose_binding("__maAudio", self._on_audio_binding)
-        self.page = self._context.pages[0] if self._context.pages else await self._context.new_page()
+        page = self._context.pages[0] if self._context.pages else await self._context.new_page()
+        await self._use_page(page)
+
+    async def _use_page(self, page: Any) -> None:
+        self.page = page
+        self._crashed = False
+        page.on("crash", lambda *_: setattr(self, "_crashed", True))
+        try:  # the new headless mode says "HeadlessChrome" in its user agent; present the normal browser
+            cdp = await self._context.new_cdp_session(page)
+            ua = await page.evaluate("() => navigator.userAgent")
+            if "Headless" in ua:
+                await cdp.send("Network.setUserAgentOverride", {"userAgent": ua.replace("HeadlessChrome", "Chrome")})
+        except Exception as e:  # noqa: BLE001
+            log.debug("user agent override skipped: %s", e)
 
     async def _on_audio_binding(self, _source: Any, b64: str, _peak: float = 0.0) -> None:
         self.audio_chunks += 1
         audio = pcm16_to_float(base64.b64decode(b64))
         await _maybe_await(self.cb.on_audio(audio))
 
+    # ------------------------------------------------------------ join
     async def start(self) -> None:
-        await self._status("launching", "Starting browser")
+        await self._status("launching", "Starting the browser")
         try:
-            await self._launch()
-            await self._status("joining", f"Opening {self.platform} meeting")
-            await self.page.goto(self.meeting_url(), wait_until="domcontentloaded", timeout=60000)
-            await self.join()
-        except JoinError:
+            try:
+                await self._launch()
+            except Exception as e:  # noqa: BLE001
+                raise JoinError(f"Could not start the browser: {e}", failed("browser_launch")) from e
+            await self._status("joining", f"Opening the {self.label()} meeting")
+            await self._open_and_join()
+            self._t0 = self._joined_at = time.monotonic()
+            self.outcome = JOINED
+            await self._after_join(first=True)
+        except JoinError as e:
+            self.outcome = e.outcome
             await self.close()
             raise
         except Exception as e:  # noqa: BLE001
+            self.outcome = failed("browser_error")
             await self.close()
-            raise JoinError(f"could not open the meeting: {e}") from e
-        self._joined_at = time.monotonic()
-        await self.dismiss_popups()
-        await self._prime_chat()
+            raise JoinError(f"Could not join the meeting: {e}", self.outcome) from e
         await self._status("in_meeting", "Joined the call")
         self._monitor_task = asyncio.create_task(self._monitor(), name=f"monitor-{self.platform}")
 
+    def label(self) -> str:
+        return {"google_meet": "Google Meet", "teams": "Teams", "zoom": "Zoom"}.get(self.sel.platform, "")
+
+    async def _open_and_join(self) -> None:
+        try:
+            await self.page.goto(self.meeting_url(), wait_until="domcontentloaded", timeout=self.opts.page_timeout_ms)
+        except Exception as e:  # noqa: BLE001
+            raise JoinError(f"Could not open the meeting page: {e}", failed("page_load")) from e
+        await self.join()
+
+    async def join(self) -> None:
+        deadline = time.monotonic() + self.opts.prejoin_timeout_s
+        while True:
+            if err := await self._classify_blocker():
+                raise err
+            await self._click_any(self.sel.el("launcher_continue"))
+            await self._click_any(self.sel.el("cookie_banner"))  # the most private choice only
+            await self.dismiss_popups()
+            if await self.in_call():
+                return  # e.g. a signed-in profile that joins straight away
+            name = await self._first_visible(self.sel.el("name_input"))
+            if name is not None:
+                await name.fill(self.bot_name)
+                break
+            if await self._first_visible(self.sel.el("join_button")):
+                break  # signed-in profile: no name box
+            if time.monotonic() >= deadline:
+                raise JoinError(f"The {self.label()} join screen did not appear", failed("prejoin_not_found"))
+            await asyncio.sleep(0.5)
+        await self.before_join_click()
+        await asyncio.sleep(0.3)
+        if not await self._click_any(self.sel.el("join_button"), timeout_ms=15000):
+            if err := await self._classify_blocker():
+                raise err
+            raise JoinError(f"Could not find the {self.label()} join button", failed("join_button_not_found"))
+        await self.after_join_click()
+        await self._wait_admitted()
+
+    async def _wait_admitted(self) -> None:
+        deadline = time.monotonic() + self.opts.admission_timeout_s
+        announced = ""
+        while time.monotonic() < deadline:
+            if await self.in_call():
+                return
+            if err := await self._classify_blocker():
+                raise err
+            text = await self._page_text()
+            detail = ""
+            if self._has(text, "not_started"):
+                detail = "Waiting for the host to start the meeting"
+            elif self._has(text, "waiting"):
+                detail = f"Waiting for the host to let {self.bot_name} in"
+            if detail and detail != announced:
+                announced = detail
+                self.outcome = WAITING_ADMISSION
+                await self._status("waiting_admission", detail)
+            await self.while_waiting()
+            await asyncio.sleep(1.0)
+        minutes = self.opts.admission_timeout_s / 60
+        raise JoinError(f"Nobody let {self.bot_name} in within {minutes:g} minutes", failed("admission_timeout"))
+
+    async def _classify_blocker(self) -> JoinError | None:
+        """A page that says Lumi cannot (or can no longer) get in, as a JoinError with its outcome."""
+        text = await self._page_text()
+        checks = [
+            ("auth_required", AUTH_REQUIRED, "This meeting only lets in people who are signed in"),
+            ("invalid_link", failed("invalid_link"), "The meeting link doesn't work"),
+            ("blocked", failed("blocked"), f"{self.label()} didn't let {self.bot_name} join from the browser"),
+            ("declined", DECLINED, f"The host denied {self.bot_name}'s request to join"),
+            ("admission_timeout", failed("admission_timeout"), f"Nobody let {self.bot_name} in"),
+            ("passcode_wrong", failed("passcode_wrong"), "The meeting passcode was not accepted"),
+            ("ended_before_join", ENDED, "The meeting has already ended"),
+        ]
+        for key, outcome, message in checks:
+            if self._has(text, key):
+                return JoinError(message, outcome)
+        return None
+
+    async def _after_join(self, first: bool) -> None:
+        await self.dismiss_popups()
+        await self.post_join()
+        await self._prime_chat()
+        await self._unmute_on_entry()
+        if first and not self._self_check_done:
+            self._self_check_done = True
+            await asyncio.sleep(0.5)
+            missing = await self.self_check()
+            if missing:
+                await self._event("platform_changed", {"platform": self.sel.platform, "missing": missing,
+                                                       "selectors_version": self.sel.version})
+
+    async def self_check(self) -> list[str]:
+        """Verify the chat, leave, participant list and speaker/caption hooks exist; returns missing groups."""
+        missing: list[str] = []
+        for group, keys in self.sel.self_check.items():
+            found = False
+            for key in keys:
+                for selector in self.sel.el(key):
+                    try:
+                        if await self.page.locator(selector).count() > 0:
+                            found = True
+                            break
+                    except Exception:  # noqa: BLE001
+                        continue
+                if found:
+                    break
+            if not found:
+                missing.append(group)
+        self.missing_elements = missing
+        return missing
+
+    async def _ensure_on(self, element: str) -> bool:
+        """Click a 'turn on camera/microphone' button if it is showing; True when something was clicked."""
+        return await self._click_any(self.sel.el(element))
+
+    async def _unmute_on_entry(self) -> None:
+        if not await self._mic_muted():
+            return
+        await self._ensure_on("mic_off_button")
+        await asyncio.sleep(1.0)
+        if await self._mic_muted():  # the host does not let participants unmute themselves
+            await self._host_muted("Lumi was muted when it joined")
+
+    async def _mic_muted(self) -> bool:
+        return await self._first_visible(self.sel.el("mic_off_button")) is not None
+
+    async def _host_muted(self, detail: str = "") -> None:
+        if self._mute_reported:
+            return
+        self._mute_reported = True
+        self.muted_by_host = True
+        try:
+            await self.stop_speaking()
+        except Exception:  # noqa: BLE001
+            pass
+        await self._event("muted_by_host", {"detail": detail})
+
     async def _prime_chat(self) -> None:
-        """Mark chat history that existed before we joined as already seen."""
-        if self.chat_selectors.get("message"):
+        """Mark chat history that existed before Lumi joined as already seen."""
+        if self.sel.chat.get("message"):
             try:
-                await self.page.evaluate("s => window.__ma.markChatSeen(s)", self.chat_selectors["message"])
+                await self.page.evaluate("s => window.__ma.markChatSeen(s)", self.sel.chat["message"])
             except Exception:  # noqa: BLE001
                 pass
 
+    # ------------------------------------------------------------ in call
+    async def in_call(self) -> bool:
+        return await self._first_visible(self.sel.el("leave_button")) is not None
+
     async def _monitor(self) -> None:
+        tick = 0
         alone_since: float | None = None
-        last_popup = 0.0
+        last_popup = time.monotonic()
         while not self._ended.is_set():
+            if self._leaving:
+                await asyncio.sleep(self.opts.tick_s)
+                continue
             try:
-                reason = await self.end_reason()
-                if reason:
-                    self._finish(reason)
-                    break
-                await self._poll_chat()
-                now = time.monotonic()
-                if now - last_popup > 10:
-                    await self.dismiss_popups()
-                    last_popup = now
-                count = await self.participant_count()
-                if count is not None and count <= 1:
-                    alone_since = alone_since or now
-                    if now - alone_since > self.leave_when_alone_s:
-                        await self.leave()
-                        self._finish("Everyone else left the meeting")
+                if self.page is None or self.page.is_closed():
+                    if self._context is None:
+                        self._finish("The browser was closed", failed("browser_closed"))
                         break
-                else:
-                    alone_since = None
-                if now - self._joined_at > self.max_minutes * 60:
-                    await self.leave()
-                    self._finish("Reached the maximum meeting length")
-                    break
+                    await self._rejoin("the meeting tab closed")
+                    continue
+                if self._crashed:
+                    await self._rejoin("the meeting tab crashed")
+                    continue
+                await self._poll_speakers()
+                if tick % 2 == 0:
+                    if await self._check_call_state():
+                        if self._ended.is_set():
+                            break
+                        tick += 1
+                        continue
+                    await self._poll_chat()
+                if tick % 4 == 0:
+                    count = await self._poll_participants()
+                    now = time.monotonic()
+                    if count is not None and count <= 1:
+                        alone_since = alone_since or now
+                        if now - alone_since >= self.opts.alone_timeout_s:
+                            await self._leave_with(f"Everyone else left, so {self.bot_name} left too", ENDED)
+                            break
+                    else:
+                        alone_since = None
+                    if now - self._joined_at >= self.opts.max_duration_s:
+                        hours = self.opts.max_duration_s / 3600
+                        await self._leave_with(f"{self.bot_name} reached its maximum stay of {hours:g} hours", ENDED)
+                        break
+                    if now - last_popup > 10:
+                        await self.dismiss_popups()
+                        last_popup = now
             except Exception as e:  # noqa: BLE001
                 if self.page is None or self.page.is_closed():
-                    self._finish("Browser closed")
-                    break
+                    continue
                 log.debug("monitor tick failed: %s", e)
-            await asyncio.sleep(1.0)
+            tick += 1
+            await asyncio.sleep(self.opts.tick_s)
+        await self._end_all_speakers()
 
-    def _finish(self, reason: str) -> None:
+    async def _check_call_state(self) -> bool:
+        """Removal, end, network loss and host mute. True when the tick should stop here."""
+        text = await self._page_text()
+        in_call = await self.in_call()
+        if self._has(text, "removed"):
+            await self._event("removed", {})
+            self._finish(f"The host removed {self.bot_name} from the meeting", REMOVED)
+            return True
+        if self._has(text, "ended") and not (in_call and self._has(text, "network_lost")):
+            self._finish("The meeting ended", ENDED)
+            return True
+        offline = await self._offline()
+        if self._has(text, "network_failed") or (not in_call and await self._first_visible(self.sel.el("rejoin_button"))
+                                                 and (offline or self._network_since is not None)):
+            await self._rejoin("the connection to the call was lost")
+            return True
+        if self._has(text, "network_lost") or offline:
+            now = time.monotonic()
+            if self._network_since is None:
+                self._network_since = now
+                await self._event("network_lost", {})
+            elif now - self._network_since >= self.opts.network_grace_s:
+                await self._rejoin("the connection did not come back")
+                return True
+            return True  # don't read chat or judge the call while the page reconnects
+        self._network_since = None
+        if self._has(text, "muted_by_host"):
+            await self._host_muted("The host muted Lumi")
+        elif not self.muted_by_host and await self._mic_muted():
+            await self._host_muted("Lumi's microphone was turned off")
+        if not in_call:
+            now = time.monotonic()
+            self._gone_since = self._gone_since or now
+            if now - self._gone_since >= self.opts.gone_grace_s:
+                self._finish("The call is no longer active", ENDED)
+            return True
+        self._gone_since = None
+        return False
+
+    async def _offline(self) -> bool:
+        try:
+            return bool(await self.page.evaluate("() => !!(window.__ma && window.__ma.state().offline)"))
+        except Exception:  # noqa: BLE001
+            return False
+
+    async def _rejoin(self, why: str) -> None:
+        await self._end_all_speakers()
+        self._network_since = None
+        self._gone_since = None
+        while not self._ended.is_set():
+            now = time.monotonic()
+            self._rejoin_times = [t for t in self._rejoin_times if now - t < self.opts.rejoin_window_s]
+            if len(self._rejoin_times) >= self.opts.rejoin_limit:
+                self._finish(f"{self.bot_name} lost the connection to the call and couldn't get back in",
+                             failed("network"))
+                return
+            self._rejoin_times.append(now)
+            self.rejoins += 1
+            attempt = len(self._rejoin_times)
+            log.info("%s: rejoining (%s), attempt %d", self.platform, why, attempt)
+            await self._event("rejoining", {"attempt": attempt, "reason": why})
+            self._rejoining = True
+            try:
+                if self.page is None or self.page.is_closed() or self._crashed:
+                    if self.page is not None and not self.page.is_closed():
+                        await self.page.close()
+                    await self._use_page(await self._context.new_page())
+                await self._open_and_join()
+                self.outcome = JOINED
+                await self._after_join(first=False)
+                await self._event("rejoined", {"attempt": attempt})
+                return
+            except JoinError as e:
+                if e.outcome in (DECLINED, REMOVED, ENDED, AUTH_REQUIRED):
+                    outcome = REMOVED if e.outcome == DECLINED else e.outcome
+                    if outcome == REMOVED:
+                        await self._event("removed", {})
+                    self._finish(str(e), outcome)
+                    return
+                log.info("rejoin attempt %d failed: %s", attempt, e)
+            except Exception as e:  # noqa: BLE001
+                log.info("rejoin attempt %d failed: %s", attempt, e)
+            finally:
+                self._rejoining = False
+            await asyncio.sleep(self.opts.rejoin_backoff_s)
+
+    def _finish(self, reason: str, outcome: str = ENDED) -> None:
         if not self._ended.is_set():
             self._end_reason = reason
+            self.outcome = outcome
             self._ended.set()
 
-    async def _poll_chat(self) -> None:
-        if not self.chat_selectors.get("message"):
+    async def _leave_with(self, reason: str, outcome: str) -> None:
+        self._leaving = True
+        await self._click_leave()
+        self._finish(reason, outcome)
+
+    # ------------------------------------------------------------ speakers and participants
+    def _is_self(self, name: str) -> bool:
+        n = name.strip().lower()
+        b = self.bot_name.lower()
+        return n in {"you", "", b, f"{b} (guest)", f"{b} (you)", "du", "vous", "tú"}
+
+    async def _poll_speakers(self) -> None:
+        try:
+            names = await self.page.evaluate("c => window.__ma.scanSpeakers(c)", self._speaker_cfg())
+        except Exception:  # noqa: BLE001
             return
-        messages = await self.page.evaluate("s => window.__ma.scanChat(s)", self.chat_selectors)
+        now = self._now()
+        current = {n for n in names or [] if not self._is_self(n)}
+        for name in [n for n in self._speaking if n not in current]:
+            start = self._speaking.pop(name)
+            await _maybe_await(self.cb.on_speaker(name, start, now))
+        for name in sorted(current - set(self._speaking)):
+            self._speaking[name] = now
+            await _maybe_await(self.cb.on_speaker(name, now, None))
+
+    async def _end_all_speakers(self) -> None:
+        now = self._now() if self._t0 else 0.0
+        for name, start in list(self._speaking.items()):
+            self._speaking.pop(name, None)
+            try:
+                await _maybe_await(self.cb.on_speaker(name, start, now))
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _speaker_cfg(self) -> dict[str, Any]:
+        p = self.sel.participants
+        s = self.sel.speaker
+        return {"tile": s.get("tile", []), "speaking": s.get("speaking", []), "active_name": s.get("active_name", []),
+                "tile_name": p.get("tile_name", []), "name_attrs": p.get("name_attrs", []),
+                "ignore_names": p.get("ignore_names", [])}
+
+    async def _poll_participants(self) -> int | None:
+        try:
+            res = await self.page.evaluate("c => window.__ma.scanParticipants(c)", self.sel.participants)
+        except Exception:  # noqa: BLE001
+            return self._participant_count
+        names = sorted({n for n in res.get("names") or [] if not self._is_self(n)})
+        count = res.get("count")
+        if names != self._participants:
+            self._participants = names
+            await _maybe_await(self.cb.on_participants(list(names)))
+        if not isinstance(count, (int, float)):
+            # no count badge: the tiles (others + Lumi) once we have seen any
+            count = len(names) + 1 if names or self._participant_count is not None else None
+        self._participant_count = int(count) if count is not None else None
+        return self._participant_count
+
+    async def participant_count(self) -> int | None:
+        return self._participant_count
+
+    @property
+    def participants(self) -> list[str]:
+        return list(self._participants or [])
+
+    # ------------------------------------------------------------ chat
+    async def _poll_chat(self) -> None:
+        if not self.sel.chat.get("message"):
+            return
+        messages = await self.page.evaluate("s => window.__ma.scanChat(s)", self.sel.chat_js())
         for m in messages:
             sender, text = m.get("sender", ""), m.get("text", "")
             if self._is_own(sender, text):
@@ -213,25 +692,35 @@ class BrowserMeetingBot(MeetingBot):
             await _maybe_await(self.cb.on_chat(sender, text))
 
     def _is_own(self, sender: str, text: str) -> bool:
-        s = sender.strip().lower()
-        if s in {"you", self.bot_name.lower(), f"{self.bot_name.lower()} (guest)"}:
+        if self._is_self(sender):
             return True
         norm = " ".join(text.split())
         return any(norm and (norm == sent or norm.startswith(sent[:60])) for sent in self._sent_recently)
 
-    async def wait_until_ended(self) -> str:
-        await self._ended.wait()
-        await self.close()
-        return self._end_reason
+    async def _open_chat(self):  # noqa: ANN202
+        box = await self._first_visible(self.sel.el("chat_input"))
+        if box is None:
+            await self._click_any(self.sel.el("chat_toggle"))
+            box = await self._first_visible(self.sel.el("chat_input"), timeout_ms=5000)
+        return box
 
-    async def speak(self, wav: bytes) -> float:
-        if self.page is None or self._ended.is_set():
-            return 0.0
-        return float(await self.page.evaluate("b => window.__ma.play(b)", base64.b64encode(wav).decode()))
-
-    async def stop_speaking(self) -> None:
-        if self.page is not None:
-            await self.page.evaluate("() => window.__ma.stopSpeaking()")
+    async def _type_chat(self, text: str) -> bool:
+        box = await self._open_chat()
+        if box is None:
+            return False
+        tag = (await box.evaluate("e => e.tagName")).lower()
+        await box.click()
+        if tag in ("textarea", "input"):
+            await box.fill(text)  # keeps the line breaks; Enter sends
+        else:  # rich text editors: Shift+Enter is a line break
+            lines = text.split("\n")
+            for i, line in enumerate(lines):
+                if line:
+                    await box.press_sequentially(line, delay=0)
+                if i < len(lines) - 1:
+                    await box.press("Shift+Enter")
+        await box.press("Enter")
+        return True
 
     async def send_chat(self, text: str) -> bool:
         if self.page is None or self._ended.is_set():
@@ -244,12 +733,51 @@ class BrowserMeetingBot(MeetingBot):
                 log.warning("sending chat failed: %s", e)
                 return False
 
-    async def leave(self) -> None:
+    # ------------------------------------------------------------ audio, screen, leave
+    async def wait_until_ended(self) -> str:
+        await self._ended.wait()
+        await self.close()
+        return self._end_reason
+
+    async def speak(self, wav: bytes) -> float:
+        if self.page is None or self._ended.is_set() or self.muted_by_host:
+            return 0.0
+        return float(await self.page.evaluate("b => window.__ma.play(b)", base64.b64encode(wav).decode()))
+
+    async def stop_speaking(self) -> None:
+        if self.page is not None and not self.page.is_closed():
+            await self.page.evaluate("() => window.__ma.stopSpeaking()")
+
+    async def screenshot_shared_screen(self) -> bytes | None:
+        if self.page is None or self.page.is_closed() or self._ended.is_set():
+            return None
         try:
-            await self._click_leave()
+            info = await self.page.evaluate("c => window.__ma.findShare(c)", self.sel.screen_share)
+            if not info:
+                return None
+            return await self.page.locator('[data-ma-share="1"]').first.screenshot(type="png", timeout=5000)
+        except Exception as e:  # noqa: BLE001
+            log.info("screen capture failed: %s", e)
+            return None
+
+    async def dismiss_popups(self) -> None:
+        for _ in range(3):
+            if not await self._click_any(self.sel.el("popup_dismiss")):
+                break
+            await asyncio.sleep(0.3)
+
+    async def _click_leave(self) -> None:
+        try:
+            if await self._click_any(self.sel.el("leave_button")):
+                await self._click_any(self.sel.el("leave_confirm"), timeout_ms=1500)
         except Exception:  # noqa: BLE001
             pass
-        self._finish("Left the meeting")
+
+    async def leave(self) -> None:
+        if not self._ended.is_set():
+            self._leaving = True  # the monitor must not read our own "you left" screen as the call ending
+            await self._click_leave()
+        self._finish("Left the meeting", ENDED)
 
     async def close(self) -> None:
         if self._monitor_task and not self._monitor_task.done() and self._monitor_task is not asyncio.current_task():
@@ -266,9 +794,16 @@ class BrowserMeetingBot(MeetingBot):
             except Exception:  # noqa: BLE001
                 pass
         self._context = self._browser = self._pw = None
+        if self._run_profile is not None:
+            shutil.rmtree(self._run_profile, ignore_errors=True)
+            self._run_profile = None
 
     async def diagnostics(self) -> dict:
-        info: dict[str, Any] = {"audio_chunks": self.audio_chunks}
+        info: dict[str, Any] = {"audio_chunks": self.audio_chunks, "platform": self.sel.platform,
+                                "selectors_version": self.sel.version, "outcome": self.outcome,
+                                "muted_by_host": self.muted_by_host, "rejoins": self.rejoins,
+                                "missing_elements": self.missing_elements,
+                                "participants": self.participant_count_or_none()}
         if self.page is not None and not self.page.is_closed():
             try:
                 info.update(await self.page.evaluate("() => window.__ma.state()"))
@@ -276,8 +811,34 @@ class BrowserMeetingBot(MeetingBot):
                 info["error"] = str(e)
         return info
 
+    def participant_count_or_none(self) -> int | None:
+        return self._participant_count
+
     # ------------------------------------------------------------ helpers for drivers
-    async def _first_visible(self, selectors: list[str], timeout_ms: int = 0):
+    async def _page_text(self) -> str:
+        exclude = list(self.sel.chat.get("container") or [])
+        if self.sel.chat.get("message"):
+            exclude.append(self.sel.chat["message"])
+        try:
+            return (await self.page.evaluate("s => window.__ma ? window.__ma.pageText(s) : document.body.innerText",
+                                              exclude)).lower()
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _has(self, text: str, key: str) -> str | None:
+        for phrase in self.sel.text(key):
+            if phrase.lower() in text:
+                return phrase
+        return None
+
+    async def _page_has_text(self, phrases: list[str]) -> str | None:
+        text = await self._page_text()
+        for p in phrases:
+            if p.lower() in text:
+                return p
+        return None
+
+    async def _first_visible(self, selectors: list[str], timeout_ms: int = 0):  # noqa: ANN202
         """Return the first locator among selectors that is visible (optionally waiting)."""
         deadline = time.monotonic() + timeout_ms / 1000
         while True:
@@ -293,6 +854,8 @@ class BrowserMeetingBot(MeetingBot):
             await asyncio.sleep(0.25)
 
     async def _click_any(self, selectors: list[str], timeout_ms: int = 0) -> bool:
+        if not selectors:
+            return False
         loc = await self._first_visible(selectors, timeout_ms)
         if loc is None:
             return False
@@ -302,17 +865,9 @@ class BrowserMeetingBot(MeetingBot):
         except Exception:  # noqa: BLE001
             return False
 
-    async def _page_has_text(self, phrases: list[str]) -> str | None:
-        try:
-            body = await self.page.evaluate("() => document.body ? document.body.innerText : ''")
-        except Exception:  # noqa: BLE001
-            return None
-        low = body.lower()
-        for p in phrases:
-            if p.lower() in low:
-                return p
-        return None
-
 
 def audio_seconds(chunks: list[np.ndarray], rate: int = 16000) -> float:
     return sum(c.size for c in chunks) / rate
+
+
+__all__ = ["BrowserMeetingBot", "BotOptions", "chromium_args", "find_system_browser", "audio_seconds"]

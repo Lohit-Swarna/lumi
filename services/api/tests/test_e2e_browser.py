@@ -31,8 +31,27 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+_ORB_CACHE: dict[str, object] = {}
+
+
+def seed_orb(data_dir) -> None:
+    """Lumi's camera clip takes seconds to draw: draw it once per run and copy it into each data dir."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    from app.meetings.orb import orb_video_path
+    if "path" not in _ORB_CACHE:
+        _ORB_CACHE["path"] = orb_video_path(Path(tempfile.mkdtemp(prefix="lumi-orb-")))
+    src = _ORB_CACHE["path"]
+    dest = Path(data_dir) / "bot" / src.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dest)
+
+
 @pytest.fixture
 def server(services):
+    seed_orb(services.settings.data_dir)
     port = free_port()
     services.settings.public_base_url = f"http://127.0.0.1:{port}"
     services.settings.browser_executable = BROWSER or ""
@@ -134,7 +153,8 @@ def test_denied_join_is_reported(server):
     c = httpx.Client(base_url=base, timeout=30)
     url = base + "/mock/meet/room1?deny=1"
     mid = c.post("/api/meetings", json={"url": url, "platform": "mock_meet"}).json()["id"]
-    m = wait(lambda: (x := c.get(f"/api/meetings/{mid}").json()["meeting"])["status"] == "failed" and x)
+    # v4: the host said no -> the meeting ends (no fallback to local listening), with a clear reason
+    m = wait(lambda: (x := c.get(f"/api/meetings/{mid}").json()["meeting"])["status"] == "ended" and x)
     assert "denied" in m["status_detail"]
 
 

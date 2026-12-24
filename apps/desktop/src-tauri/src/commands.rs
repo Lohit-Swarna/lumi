@@ -118,6 +118,14 @@ pub async fn start_services_inner(app: &AppHandle) -> Result<String, String> {
     let s = state.settings.get();
     let mut notes: Vec<String> = Vec::new();
 
+    // v4 team server: the engine runs on the company's server; nothing to start here.
+    if let Some(t) = s.team() {
+        notes.push(format!("using your team's Lumi at {}", t.url));
+        crate::engine_link::publish(&s);
+        refresh_status(app).await;
+        return Ok(notes.join("; "));
+    }
+
     // Advanced "own server": start a local Ollama when asked to manage it.
     if s.llm_runtime == LlmRuntime::Ollama && s.backend_mode == BackendMode::Sidecar {
         let ol = health::check_ollama(&state.http, &s.ollama_base()).await;
@@ -132,7 +140,7 @@ pub async fn start_services_inner(app: &AppHandle) -> Result<String, String> {
 
     match s.backend_mode {
         BackendMode::Sidecar => {
-            let already = health::check_backend(&state.http, &s.backend_url()).await;
+            let already = health::check_backend_with(&state.http, &s.backend_url(), s.token().as_deref()).await;
             if already.up {
                 state.sidecar.mark_external();
                 notes.push(format!("Lumi is already running at {}", s.backend_url()));
@@ -221,7 +229,17 @@ pub async fn save_settings(app: AppHandle, settings: Settings) -> Result<Setting
         || before.ollama_model != saved.ollama_model
         || before.data_dir != saved.data_dir
         || before.extra_env != saved.extra_env;
-    if restart && state.sidecar.is_desired() {
+    let team_changed = before.team_server != saved.team_server;
+    crate::engine_link::publish(&saved);
+    if team_changed {
+        // Switch between the engine on this computer and the team server.
+        let h = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = stop_services_inner(&h).await;
+            let _ = start_services_inner(&h).await;
+            crate::companion::refresh_settings(&h).await;
+        });
+    } else if restart && state.sidecar.is_desired() {
         let h = app.clone();
         tauri::async_runtime::spawn(async move {
             let _ = stop_services_inner(&h).await;
@@ -240,6 +258,32 @@ pub async fn start_services(app: AppHandle) -> Result<String, String> {
 #[tauri::command]
 pub async fn stop_services(app: AppHandle) -> Result<String, String> {
     stop_services_inner(&app).await
+}
+
+/// The engine this app runs needs its local token: hand it to the dashboard page (same origin as
+/// the engine) through its own storage key, once; the page reloads with it.
+pub fn dashboard_token_script(token: &str) -> String {
+    let t = serde_json::to_string(token).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        "(function(){{try{{var t={t};if(localStorage.getItem('lumi.token')!==t){{localStorage.setItem('lumi.token',t);location.reload();}}}}catch(e){{}}}})();"
+    )
+}
+
+/// Same scheme, host and port?
+pub fn same_origin(a: &url::Url, base: &str) -> bool {
+    url::Url::parse(base).map(|b| b.origin() == a.origin()).unwrap_or(false)
+}
+
+/// A page finished loading in the main window: when it is the dashboard of the engine this app
+/// talks to, make sure it has the token.
+pub fn on_main_page_loaded(app: &AppHandle, webview: &tauri::Webview, url: &url::Url) {
+    let s = app.state::<AppState>().settings.get();
+    if !same_origin(url, &s.backend_url()) {
+        return;
+    }
+    if let Some(token) = s.token() {
+        let _ = webview.eval(dashboard_token_script(&token));
+    }
 }
 
 /// Show the dashboard (served by the backend) in the main window.
@@ -626,6 +670,60 @@ pub async fn companion_leave(app: AppHandle) {
     companion::leave(&app).await
 }
 
+#[derive(Serialize)]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub enabled: bool,
+    pub reason: Option<String>,
+    pub ready_version: Option<String>,
+    pub auto_update: bool,
+}
+
+/// v4: Settings > About: the version, whether this build updates itself, a downloaded update.
+#[tauri::command]
+pub fn update_info(state: State<'_, AppState>) -> UpdateInfo {
+    let c = crate::updater::config();
+    UpdateInfo {
+        current_version: env!("CARGO_PKG_VERSION").to_string(),
+        enabled: c.enabled,
+        reason: c.reason,
+        ready_version: crate::updater::ready_version(),
+        auto_update: state.settings.get().auto_update,
+    }
+}
+
+/// "Check for updates": the new version, or None when Lumi is up to date.
+#[tauri::command]
+pub async fn update_check(app: AppHandle) -> Result<Option<String>, String> {
+    crate::updater::check_now(&app).await
+}
+
+/// "Restart" on "Update ready": install the downloaded update and start it.
+#[tauri::command]
+pub fn update_restart(app: AppHandle) -> Result<(), String> {
+    crate::updater::install_and_restart(&app)
+}
+
+/// v4: "Rejoin" after Lumi stopped listening or left.
+#[tauri::command]
+pub async fn companion_rejoin(app: AppHandle) -> Result<(), String> {
+    companion::rejoin(&app).await
+}
+
+/// v4 (macOS): open System Settings > Privacy & Security > Screen & System Audio Recording, after
+/// asking macOS once (its own prompt adds Lumi to that list).
+#[tauri::command]
+pub fn companion_screen_permission(app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        if crate::capture::sck::request_permission() {
+            companion::clear_screen_permission(&app);
+            return Ok(());
+        }
+    }
+    open_system_settings(app, "screen".into())
+}
+
 #[tauri::command]
 pub async fn companion_pause(app: AppHandle, kind: String) -> Result<(), String> {
     companion::pause(&app, &kind).await
@@ -746,6 +844,17 @@ mod tests {
         // 12 GB machines report a little less than 12 GiB
         assert_eq!(recommend_profile(12 * GB - 300 * 1024 * 1024), "standard");
         assert_eq!(recommend_profile(0), "light");
+    }
+
+    #[test]
+    fn dashboard_token_injection() {
+        let js = dashboard_token_script("abc\"');x");
+        assert!(js.contains(r#"var t="abc\"');x";"#), "{js}");
+        assert!(js.contains("localStorage.setItem('lumi.token',t)"));
+        let u = url::Url::parse("http://127.0.0.1:8000/meetings/1").unwrap();
+        assert!(same_origin(&u, "http://127.0.0.1:8000"));
+        assert!(!same_origin(&u, "http://127.0.0.1:8001"));
+        assert!(!same_origin(&url::Url::parse("tauri://localhost/index.html").unwrap(), "http://127.0.0.1:8000"));
     }
 
     #[test]

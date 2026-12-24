@@ -25,6 +25,8 @@ export const DEFAULT_SETTINGS: Settings = {
   companion: DEFAULT_COMPANION,
   tools: { web_search: "ask", approval_timeout_s: 90 },
   guests: { mode: "notes_only", team_domains: [], team_names: [] },
+  bot: { admission_timeout_s: 600, max_duration_h: 8, alone_timeout_s: 120, headless: true },
+  memory: { cross_meeting: true },
 };
 
 /**

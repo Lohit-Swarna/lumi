@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Mic, Play, Radio, Square, TriangleAlert } from "lucide-react";
 import { Banner, Button, Checkbox, Dot, ICON, ICON_SM, LevelMeter, Spinner, cx } from "./components";
-import { formatElapsed, useTick } from "./hooks";
+import { formatElapsed, useTick, type LumiStatus } from "./hooks";
+import { openGetLumi } from "./LumiStatus";
 import { sendToWorker } from "../shared/messages";
 import { CONSENT_KEY, isActive, isMeetPageUrl, meetingCodeFromUrl, type MeetState, type SessionState } from "../shared/state";
 import type { Settings } from "../shared/settings";
@@ -23,14 +24,6 @@ function useConsented(): Record<string, boolean> {
   return v;
 }
 
-function backendHost(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
 export function connLabel(s: SessionState): { tone: "ok" | "warn" | "bad"; text: string } {
   if (s.status === "starting") return { tone: "warn", text: "Starting" };
   if (s.status === "stopping") return { tone: "warn", text: "Finishing summary" };
@@ -41,7 +34,7 @@ export function connLabel(s: SessionState): { tone: "ok" | "warn" | "bad"; text:
       return { tone: "warn", text: "Connecting" };
     case "reconnecting":
       return s.backendDown
-        ? { tone: "bad", text: "Backend unreachable, retrying" }
+        ? { tone: "bad", text: "Lumi isn't answering, trying again" }
         : { tone: "warn", text: `Reconnecting${s.reconnectAttempt > 1 ? ` (attempt ${s.reconnectAttempt})` : ""}` };
     default:
       return { tone: "bad", text: "Disconnected" };
@@ -53,14 +46,17 @@ export function SessionControls({
   meet,
   session,
   settings,
+  lumi,
   compact = false,
 }: {
   tab: chrome.tabs.Tab | null;
   meet: MeetState | undefined;
   session: SessionState;
   settings: Settings;
+  lumi?: LumiStatus;
   compact?: boolean;
 }) {
+  const team = !!settings.backendUrl;
   const consented = useConsented();
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -147,8 +143,8 @@ export function SessionControls({
           </Banner>
         )}
         {session.backendDown && (
-          <Banner tone="bad" title="Backend unreachable">
-            Cannot reach {backendHost(settings.backendUrl)}. Audio from the last few seconds is buffered while Lumi keeps retrying.
+          <Banner tone="bad" title={team ? "Your team's Lumi isn't answering" : "Open Lumi on this computer"}>
+            Lumi keeps the last few seconds of audio and keeps trying.
           </Banner>
         )}
       </div>
@@ -162,9 +158,11 @@ export function SessionControls({
       tone="bad"
       title={
         err.kind === "auth"
-          ? "API token rejected"
+          ? "Lumi didn't let this browser in"
           : err.kind === "backend_down"
-            ? "Backend unreachable"
+            ? team
+              ? "Your team's Lumi isn't answering"
+              : "Open Lumi on this computer"
             : err.kind === "capture"
               ? "Tab audio could not be captured"
               : err.kind === "consent"
@@ -172,14 +170,30 @@ export function SessionControls({
                 : "Could not start"
       }
       action={
-        err.kind === "auth" || err.kind === "backend_down" || err.kind === "permission" ? (
+        team && (err.kind === "auth" || err.kind === "backend_down" || err.kind === "permission") ? (
           <Button size="sm" onClick={openSettings}>
             Settings
+          </Button>
+        ) : !team && err.kind === "backend_down" && lumi?.pairing.status === "missing" ? (
+          <Button size="sm" onClick={openGetLumi}>
+            Get Lumi
+          </Button>
+        ) : !team && (err.kind === "backend_down" || err.kind === "auth") && lumi ? (
+          <Button size="sm" onClick={() => lumi.refresh(true)}>
+            Try again
           </Button>
         ) : undefined
       }
     >
-      {err.kind === "auth" ? "The backend requires a valid API token. Set it in Lumi settings." : err.message}
+      {err.kind === "auth"
+        ? team
+          ? "Check the access code in Settings > For IT teams."
+          : "Open Lumi on this computer, then try again."
+        : err.kind === "backend_down"
+          ? team
+            ? "Check that your team's Lumi is running, or ask your IT team."
+            : "Start the Lumi app. The extension connects by itself once it's open."
+          : err.message}
     </Banner>
   );
 
@@ -209,8 +223,8 @@ export function SessionControls({
           Transcribe this meeting
         </div>
         <p className="mt-1.5 text-[12px] leading-[1.5] text-muted">
-          The audio of this Meet tab is sent to your own backend at <span className="font-mono text-[11.5px] text-fg">{backendHost(settings.backendUrl)}</span> and
-          transcribed there{settings.includeMic ? ", together with your microphone" : ""}. Tell participants before you start.
+          The audio of this meeting tab goes to {team ? "your team's Lumi" : "Lumi on this computer"} and is turned into text
+          there{settings.includeMic ? ", together with your microphone" : ""}. Tell participants before you start.
         </p>
         <div className="mt-3">
           {alreadyConsented ? (
@@ -239,7 +253,7 @@ export function SessionControls({
       </div>
       {session.status === "error" && session.dashboardLink && (
         <a className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-fg" href={session.dashboardLink} target="_blank" rel="noreferrer">
-          Open the partial session in the dashboard <ArrowUpRight {...ICON} size={12} />
+          Open the meeting page <ArrowUpRight {...ICON} size={12} />
         </a>
       )}
     </div>

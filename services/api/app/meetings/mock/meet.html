@@ -1,65 +1,105 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Mock Meet</title>
+<!-- Imitates the meet.google.com web UI (selectors/google_meet.json) for the end-to-end tests. -->
 <style>
  body{font-family:system-ui,sans-serif;background:#202124;color:#e8eaed;margin:0}
  .center{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:16px}
  input,textarea{padding:10px;border-radius:6px;border:1px solid #5f6368;background:#303134;color:#e8eaed}
- button{padding:10px 18px;border-radius:20px;border:0;background:#8ab4f8;color:#202124;font-weight:600;cursor:pointer}
- #call{display:none;height:100vh} #stage{flex:1;display:flex;align-items:center;justify-content:center}
- #bar{position:fixed;bottom:0;left:0;right:320px;display:flex;gap:8px;justify-content:center;padding:12px;background:#171717}
+ button,[role=button]{padding:10px 18px;border-radius:20px;border:0;background:#8ab4f8;color:#202124;font-weight:600;cursor:pointer;display:inline-block}
+ #call{display:none;height:100vh;flex-direction:column} #grid{flex:1;display:flex;flex-wrap:wrap;gap:8px;padding:8px;margin-right:330px}
+ [data-participant-id]{width:300px;height:170px;background:#3c4043;border-radius:8px;position:relative}
+ [data-participant-id] .notranslate{position:absolute;left:8px;bottom:6px}
+ .speakbox{position:absolute;inset:0;border-radius:8px} .speakbox.Oaajhc{box-shadow:inset 0 0 0 3px #8ab4f8}
+ #bar{position:fixed;bottom:0;left:0;right:330px;display:flex;gap:8px;justify-content:center;padding:12px;background:#171717}
  #chat{position:fixed;right:0;top:0;bottom:0;width:320px;background:#fff;color:#202124;display:none;flex-direction:column}
  #msgs{flex:1;overflow:auto;padding:8px} .grp{margin:8px 0} .poVWob{font-weight:600;font-size:13px}
+ #banner{display:none;background:#f9ab00;color:#202124;padding:8px;text-align:center}
+ #self-view{width:240px;height:135px;background:#000;border-radius:8px}
  #bot-speaking{width:14px;height:14px;border-radius:50%;background:#34a853;opacity:.25;display:inline-block}
 </style></head>
 <body>
 <div id="prejoin" class="center">
   <h2>Ready to join?</h2>
-  <input type="text" aria-label="Your name" placeholder="Your name">
-  <button id="ask">Ask to join</button>
-</div>
-<div id="waiting" class="center" style="display:none"><p>Asking to be let in…</p></div>
-<div id="denied" class="center" style="display:none"><p>Someone in the call denied your request to join</p></div>
-<div id="ended" class="center" style="display:none"><p>The call has ended</p><button>Return to home screen</button></div>
-<div id="call">
-  <div id="stage"><div>Mock meeting room · bot speaking <span id="bot-speaking"></span></div></div>
-  <div id="bar">
-    <button aria-label="Show everyone" data-participant-count="3">People 3</button>
-    <button aria-label="Chat with everyone" id="chatbtn">Chat</button>
-    <button aria-label="Leave call" id="leave">Leave</button>
+  <div>
+    <div role="button" tabindex="0" id="pj-cam" aria-label="Turn on camera (ctrl + e)">Camera</div>
+    <div role="button" tabindex="0" id="pj-mic" aria-label="Turn off microphone (ctrl + d)">Microphone</div>
   </div>
-  <div id="chat"><div id="msgs" aria-live="polite"></div>
+  <input type="text" aria-label="Your name" placeholder="Your name">
+  <button id="ask"><span>Ask to join</span></button>
+</div>
+<div id="waiting" class="center" style="display:none"><p>Asking to be let in…</p><p>You'll join the call when someone lets you in</p></div>
+<div id="denied" class="center" style="display:none"><p>Someone in the call denied your request to join</p></div>
+<div id="auth" class="center" style="display:none"><p>You need permission to join this call</p><button>Sign in</button></div>
+<div id="invalid" class="center" style="display:none"><p>Check your meeting code</p></div>
+<div id="ended" class="center" style="display:none"><p>The call has ended</p><button>Return to home screen</button></div>
+<div id="removed" class="center" style="display:none"><p>You've been removed from the meeting</p><button>Return to home screen</button></div>
+<div id="disconnected" class="center" style="display:none"><p>You've been disconnected</p><button>Rejoin</button></div>
+<div id="call">
+  <div id="banner" role="status"></div>
+  <div id="stage">Mock meeting room · bot speaking <span id="bot-speaking"></span> <video id="self-view" autoplay muted playsinline></video></div>
+  <div id="grid" data-mock-group="participants"></div>
+  <div id="bar">
+    <div role="button" tabindex="0" id="mic" aria-label="Turn off microphone (ctrl + d)">Mic</div>
+    <div role="button" tabindex="0" id="cam" aria-label="Turn off camera (ctrl + e)">Cam</div>
+    <button aria-label="People" id="people" data-mock-group="participants">People <div class="uGOf1d" id="count">1</div></button>
+    <button aria-label="Chat with everyone" id="chatbtn" data-mock-group="chat">Chat</button>
+    <button aria-label="Leave call" id="leave" data-mock-group="leave">Leave</button>
+  </div>
+  <div id="chat" data-mock-group="chat"><div id="msgs" aria-label="Chat messages" aria-live="polite"></div>
     <textarea aria-label="Send a message" rows="2"></textarea></div>
 </div>
 <script src="/mock/assets/mockcore.js"></script>
 <script>
-const P = MockCore.params, S = MockCore.stats;
+const M = MockCore, S = M.stats;
 const $ = (id) => document.getElementById(id);
-let msgId = 0;
-function show(id){ for (const s of ["prejoin","waiting","denied","ended"]) $(s).style.display = s===id ? "flex" : "none";
+const SCREENS = ["prejoin", "waiting", "denied", "auth", "invalid", "ended", "removed", "disconnected"];
+let msgId = 0, sharing = null;
+function show(id){ for (const s of SCREENS) $(s).style.display = s === id ? "flex" : "none";
   $("call").style.display = id === "call" ? "flex" : "none"; }
-function addMsg(sender, text){
+function addChat(sender, text){
   const g = document.createElement("div"); g.className = "grp";
   const n = document.createElement("div"); n.className = "poVWob"; n.textContent = sender; g.appendChild(n);
   const m = document.createElement("div"); m.setAttribute("data-message-id", "m" + (++msgId));
   const t = document.createElement("div"); t.setAttribute("jsname", "dTKtvb"); t.textContent = text; m.appendChild(t);
   g.appendChild(m); $("msgs").appendChild(g); S.chats.push({sender, text});
 }
+function tile(id, name, speaking){
+  const d = document.createElement("div"); d.setAttribute("data-participant-id", "spaces/mock/devices/" + id);
+  d.innerHTML = `<div class="speakbox ${speaking ? "Oaajhc" : "gjg47c"}"></div><span class="notranslate"></span>`;
+  d.querySelector(".notranslate").textContent = name; return d;
+}
+function renderPeople(people, speaking){
+  const grid = $("grid"); if (!grid) return; grid.innerHTML = "";
+  people.forEach((p, i) => grid.appendChild(tile(i + 1, p, speaking.has(p))));
+  grid.appendChild(tile("self", S.joinedName || "You", false));
+  if (sharing) {
+    const d = tile("p/presentation", sharing + " (Presentation)", false);
+    d.style.width = "640px"; d.style.height = "360px";
+    const c = document.createElement("canvas"); c.id = "share-canvas"; c.width = 640; c.height = 360; d.prepend(c);
+    grid.prepend(d);
+  }
+  if ($("count")) $("count").textContent = String(people.length + 1);
+}
+function label(el, on, what, key){ el.setAttribute("aria-label", `Turn ${on ? "off" : "on"} ${what} (ctrl + ${key})`); }
+let pjCam = false, pjMic = true;
+$("pj-cam").onclick = () => { pjCam = !pjCam; label($("pj-cam"), pjCam, "camera", "e"); };
+$("pj-mic").onclick = () => { pjMic = !pjMic; label($("pj-mic"), pjMic, "microphone", "d"); };
+$("mic").onclick = () => M.botToggleMic();
 $("ask").onclick = async () => {
-  S.joinedName = document.querySelector('input[aria-label="Your name"]').value;
-  show("waiting");
-  await new Promise(r => setTimeout(r, parseInt(P.get("admit_ms") || "1200")));
-  if (P.get("deny")) return show("denied");
-  show("call");
-  await MockCore.connect();
-  if (P.get("chat_before")) addMsg("Alice", "message from before the bot joined");
+  S.cameraOnAtJoin = pjCam; S.micOnAtJoin = pjMic;
+  await M.requestToJoin(document.querySelector('input[aria-label="Your name"]').value);
 };
 $("chatbtn").onclick = () => { $("chat").style.display = "flex"; };
 document.querySelector('textarea[aria-label="Send a message"]').addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const v = e.target.value.trim(); if (v) addMsg("You", v); e.target.value = ""; }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const v = e.target.value.trim(); if (v) addChat("You", v); e.target.value = ""; }
 });
-$("leave").onclick = () => show("ended");
-window.mock = {
-  say: MockCore.say, stats: () => S, endCall: () => show("ended"),
-  postChat: (sender, text) => addMsg(sender, text),
-};
+$("leave").onclick = () => { S.left = true; M.inCall = false; show("ended"); };
+M.install({
+  show, addChat, renderPeople,
+  setMicButton: (muted) => label($("mic"), !muted, "microphone", "d"),
+  banner: (text) => { $("banner").textContent = text || ""; $("banner").style.display = text ? "block" : "none"; },
+  share: (who) => { sharing = who; window.mock.setParticipants(window.mock.stats().people); },
+  texts: { networkLost: "You lost your network connection. Trying to reconnect.", mutedBy: (by) => `${by} muted you`,
+           cantUnmute: "You can't unmute yourself" },
+});
 </script></body></html>

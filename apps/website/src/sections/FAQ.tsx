@@ -16,7 +16,7 @@ const FAQS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Which meeting apps does it work with?",
-    a: "Google Meet, Microsoft Teams and Zoom, and any other meeting app on your computer. Lumi can join Google Meet and Microsoft Teams as a visible participant with its own name. For every other app, Zoom included, it listens on your computer to the call you're in.",
+    a: "Google Meet, Microsoft Teams and Zoom, and any other meeting app on your computer. On Google Meet, Microsoft Teams and Zoom, Lumi joins as its own participant named Lumi, right from your computer. If it can't get in that way, it listens on your computer instead and tells you. For every other app it listens on your computer to the call you're in.",
   },
   {
     q: "Does Lumi talk in the meeting?",
@@ -32,11 +32,27 @@ const FAQS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Do I need an account?",
-    a: "No. There is no sign-up, no login and no email address to give. Download it, open it, done.",
+    a: "You sign in with the Google, Microsoft or Claude account you already have, so there is nothing new to sign up for. With Google or Microsoft, Lumi can also see your upcoming meetings if you allow it. Your meetings, notes and transcripts still stay on your computer.",
+  },
+  {
+    q: "Can someone in the call make Lumi stop?",
+    a: "Yes. Anyone can say \u201cLumi, stop listening\u201d (or type /stop in the chat). Lumi stops listening at once, says so in the chat and leaves the call. You can bring it back from the Lumi orb whenever you like.",
+  },
+  {
+    q: "Can Lumi see what's on the screen?",
+    a: "Only when someone asks. Say \u201cLumi, what's on the screen?\u201d and it looks at what's being shared and describes it in a line of the transcript. It keeps that description, never the picture.",
+  },
+  {
+    q: "Does Lumi remember earlier meetings?",
+    a: "When you meet the same people again, Lumi brings back the decisions and open action items from your last meetings with them, so nothing falls through the cracks. You can turn this off in the settings, and delete any meeting whenever you want.",
+  },
+  {
+    q: "How do I send the recap to everyone?",
+    a: "Press Email recap on the meeting's page. A new email opens in your own Gmail or Outlook, addressed to the people who were there, with the notes and action items. You read it and send it yourself: Lumi never sends mail for you.",
   },
   {
     q: "Is it really free?",
-    a: "Yes. Lumi is free and open source, with no paid plan, no trial and no limit on meetings. It runs on your own computer, so there is nothing for us to charge you for.",
+    a: "Yes. Lumi is free and open source, with no paid plan, no trial and no limit on meetings. It runs on your own computer, so there is nothing for us to charge you for. Signing in doesn't change that.",
   },
   {
     q: "Will other people know Lumi is there?",
@@ -50,7 +66,7 @@ const FAQS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Will it run on my computer?",
-    a: "Most likely. Lumi needs a Mac or PC from the last few years with 8 GB of memory (16 GB is better) and about 5 GB of free space. It works on macOS, Windows and Linux.",
+    a: "Most likely. Lumi needs a Mac, Windows PC or Linux computer from the last few years, with 8 GB of memory (16 GB is better) and about 6 GB of free space. On a Mac it needs macOS 13 or later. Lumi updates itself, so you always have the newest version.",
   },
   {
     q: "Is Lumi affiliated with Google, Microsoft, Zoom or Botato?",

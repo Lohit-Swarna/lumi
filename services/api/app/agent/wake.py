@@ -100,6 +100,30 @@ class AddressDetector:
         return Address(False)
 
 
+# "Lumi, stop listening" / "stop recording" (v4): anyone in the call may ask; Lumi stops at once
+STOP_LISTENING = re.compile(
+    r"^\W*(?:(?:ok(?:ay)?|please|now|hey)[\s,]+)*(?:(?:can|could|would|will) you\s+)?(?:please\s+)?"
+    r"(?:stop|quit|end|cease)\s+(?:the\s+)?(?:listening|recording|transcribing|transcription|taking notes|note[- ]taking)"
+    r"(?:\s+(?:now|please|to (?:us|this|the (?:call|meeting))))*\W*$", re.I)
+
+# "Lumi, what's on the screen?" / "describe the screen" (v4 screen descriptions)
+SCREEN_REQUEST = re.compile(
+    r"\b(?:what'?s|what is|whats)\s+(?:on|in)\s+(?:the\s+|this\s+|my\s+|our\s+|his\s+|her\s+|their\s+)?"
+    r"(?:shared\s+)?(?:screen|slide)s?\b"
+    r"|\b(?:describe|read(?: out)?|summari[sz]e|explain)\s+(?:the\s+|this\s+|my\s+|our\s+)?(?:shared\s+)?"
+    r"(?:screen|slide|presentation)s?\b"
+    r"|\bwhat (?:am i|are we|is \w+|are they) (?:sharing|presenting|showing)\b"
+    r"|\b(?:look at|see) (?:the|my|our) (?:shared )?screen\b", re.I)
+
+
+def is_stop_request(text: str) -> bool:
+    return bool(STOP_LISTENING.match((text or "").strip()))
+
+
+def is_screen_request(text: str) -> bool:
+    return bool(SCREEN_REQUEST.search(text or ""))
+
+
 def looks_like_question(text: str) -> bool:
     t = text.strip()
     return t.endswith("?") or bool(_QUESTION_START.match(t))
@@ -107,7 +131,7 @@ def looks_like_question(text: str) -> bool:
 
 @dataclass
 class ChatCommand:
-    command: str  # ask | summary (the recap) | translate | help | search | doc | board
+    command: str  # ask | summary (the recap) | translate | help | search | doc | board | stop | screen
     argument: str = ""
 
 
@@ -117,9 +141,10 @@ def parse_chat_command(text: str, name: str) -> ChatCommand | None:
     if m:
         cmd = m.group(1).lower()
         aliases = {"q": "ask", "s": "search", "sum": "summary", "recap": "summary", "tr": "translate",
-                   "whiteboard": "board", "wb": "board", "document": "doc"}
+                   "whiteboard": "board", "wb": "board", "document": "doc", "stoplistening": "stop",
+                   "screenshot": "screen"}
         cmd = aliases.get(cmd, cmd)
-        if cmd in {"ask", "summary", "translate", "help", "search", "doc", "board"}:
+        if cmd in {"ask", "summary", "translate", "help", "search", "doc", "board", "stop", "screen"}:
             return ChatCommand(cmd, m.group(2).strip())
         return None
     m = re.match(rf"^@?{re.escape(name)}\b[\s,:]*(.*)$", t, re.I | re.S)

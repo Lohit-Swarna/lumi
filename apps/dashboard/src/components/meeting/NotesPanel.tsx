@@ -1,4 +1,4 @@
-import { FileText, Lock, NotebookPen, Pencil, RotateCcw } from "lucide-react";
+import { FileText, Gavel, Lock, NotebookPen, Pencil, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, isUnsupported } from "../../lib/api";
@@ -70,6 +70,19 @@ export function NotesPanel({ meetingId, notes, locked, live, botName, summary, o
           <div className="flex items-center gap-2 text-[12px] text-muted"><FileText className="size-3.5" aria-hidden />Summary</div>
           <p className="mt-1.5 text-[13.5px] leading-relaxed">{summary.overview}</p>
           <Link to={`/summaries/${meetingId}`} className="mt-3 inline-flex text-[12.5px] font-medium text-violet hover:underline">Open full minutes</Link>
+        </Card>
+      )}
+      {!!summary?.decisions?.length && (
+        <Card className="p-4">
+          <h2 className="flex items-center gap-2 text-[13px] font-medium"><Gavel className="size-3.5 text-muted" aria-hidden />Decisions</h2>
+          <ul className="mt-2 space-y-1.5" aria-label="Decisions">
+            {summary.decisions.map((d, i) => (
+              <li key={i} className="flex gap-2.5 text-[13.5px] leading-relaxed">
+                <span className="mt-[9px] size-1.5 shrink-0 rounded-full bg-ok" aria-hidden />
+                <span>{d}</span>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
       <Card>

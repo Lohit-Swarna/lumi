@@ -10,7 +10,8 @@ import { answerHtml, citedSources, sourceLabel } from "./lib/answers";
 import { formatElapsed, formatUntil } from "./lib/format";
 import { mascotSvg, setLevel, setMascot } from "./lib/mascot";
 import { policyLabel, policySummary } from "./lib/policy";
-import { APPROVAL_CHOICES, approvalKey, approvalText, isDecision } from "./lib/approval";
+import { approvalChoices, approvalKey, approvalText, isDecision, toolKind } from "./lib/approval";
+import { meetingLine, rejoinOffer, showOrbLeave, toastButtons } from "./lib/notices";
 import { countdown, keyAction, meetingName, promptMenu, promptNotes, promptSubtitle, type PromptAction } from "./lib/prompt";
 import { call, esc, inTauri, on } from "./lib/tauri";
 import type { Answer, ApprovalDecision, Mode, Snapshot } from "./lib/types";
@@ -29,6 +30,7 @@ let lastKeys: Record<string, string> = {};
 // ----------------------------------------------------------------------------- static layout
 stage.innerHTML = `
   <div class="orb-wrap" data-act="orb" role="button" tabindex="0" aria-label="Lumi">${mascotSvg("orb")}</div>
+  <button class="orb-leave" data-act="leave" hidden aria-label="Leave the meeting now" title="Leave now"></button>
   <section class="bubble" role="alertdialog" aria-live="assertive" aria-labelledby="bubble-title"></section>
   <section class="toast" role="status" aria-live="polite"></section>
   <section class="panel" role="dialog" aria-label="Lumi"></section>`;
@@ -37,6 +39,7 @@ const orb = stage.querySelector<HTMLElement>(".orb-wrap .lumi")!;
 const bubble = stage.querySelector<HTMLElement>(".bubble")!;
 const toastEl = stage.querySelector<HTMLElement>(".toast")!;
 const panel = stage.querySelector<HTMLElement>(".panel")!;
+const orbLeave = stage.querySelector<HTMLButtonElement>(".orb-leave")!;
 
 const ICON = {
   video: `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true"><rect x="2.5" y="5" width="10.5" height="10" rx="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M13 9l4.5-2.6v7.2L13 11" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
@@ -69,12 +72,13 @@ function render() {
   setMascot(orb, s.mascot, { recording: !!s.meeting?.recording });
   orbWrap.setAttribute("aria-label", `Lumi: ${s.status_text}`);
   orbWrap.title = `Lumi \u2014 ${s.status_text}`;
+  orbLeave.hidden = !showOrbLeave(s);
   if (changed("bubble", [s.prompt?.detection.id, s.prompt?.detection.title, s.prompt?.detection.has_guests, s.companion.remind_consent, menuOpen, s.prompt ? null : s.approval?.id, s.approvals_waiting, approving])) {
     renderBubble();
     if (menuOpen) bubble.querySelector<HTMLButtonElement>(".menu button")?.focus();
   }
   if (changed("toast", [s.toast, s.meeting?.meeting_id])) renderToast();
-  if (s.mode === "panel" && changed("panel", [s.status_text, s.meeting, s.answers, s.setup, s.paused_until, s.companion.join_policy, s.voice_muted, pauseOpen, asking, askError, s.backend_up])) renderPanel();
+  if (s.mode === "panel" && changed("panel", [s.status_text, s.meeting, s.answers, s.setup, s.paused_until, s.companion.join_policy, s.voice_muted, pauseOpen, asking, askError, s.backend_up, s.rejoin, s.update_ready, s.needs_screen_permission])) renderPanel();
   tick();
 }
 
@@ -86,16 +90,17 @@ function renderApproval() {
   }
   const t = approvalText(a);
   const more = snap?.approvals_waiting ?? 0;
+  const icon = toolKind(a.tool) === "web_search" ? ICON.globe : ICON.page;
   bubble.innerHTML = `
-    <div class="bubble-card approval">
+    <div class="bubble-card approval" data-tool="${esc(toolKind(a.tool))}">
       <div class="bubble-head">
-        <span class="chip">${ICON.globe}Web search</span>
+        <span class="chip">${icon}${esc(t.chip)}</span>
         <span class="count" aria-hidden="true"></span>
       </div>
       <p class="lead">${esc(t.lead)}</p>
       ${t.quote ? `<p class="quote">\u201c${esc(t.quote)}\u201d</p>` : ""}
       <h2 id="bubble-title">${esc(t.ask)}</h2>
-      <div class="choices">${APPROVAL_CHOICES.map(
+      <div class="choices">${approvalChoices(a.tool).map(
         (c, i) => `<button class="btn ${i === 0 ? "btn-primary" : c.decision === "deny" ? "btn-ghost" : ""}" data-act="approve" data-decision="${c.decision}" title="${esc(c.hint)}${c.decision === "deny" ? " (Esc)" : ""}" ${approving ? "disabled" : ""}>${esc(c.label)}</button>`,
       ).join("")}</div>
       ${more > 0 ? `<p class="more">${more} more waiting</p>` : ""}
@@ -143,12 +148,13 @@ function renderToast() {
   const m = snap?.meeting;
   const joined = (t.kind === "joined" || t.kind === "quiet") && m;
   const sub = joined ? (m!.mode === "listen_local" ? (m!.quiet ? "Listening quietly, notes only" : "Listening on this computer") : "Joined as a participant") : "";
+  const buttons = toastButtons(t, !!m);
   toastEl.innerHTML = `
     <div class="toast-card ${esc(t.kind)}">
       <div class="toast-text"><b>${esc(t.text)}</b>${sub ? `<span>${sub}</span>` : ""}${
         joined && snap?.companion.remind_consent ? `<span class="hint">Remember to tell everyone I'm taking notes.</span>` : ""
       }</div>
-      ${joined ? `<button class="btn btn-danger" data-act="leave">Leave</button>` : ""}
+      ${buttons.map((b) => `<button class="btn ${b.act === "leave" ? "btn-danger" : b.primary ? "btn-primary" : ""}" data-act="${b.act}">${esc(b.label)}</button>`).join("")}
       <button class="btn btn-icon btn-ghost" data-act="dismiss-toast" aria-label="Close">${ICON.close}</button>
     </div>`;
 }
@@ -165,7 +171,29 @@ function answerItem(a: Answer): string {
   </li>`;
 }
 
+function rejoinCard(s: Snapshot): string {
+  const r = rejoinOffer(s);
+  if (!r) return "";
+  return `<div class="card status-card rejoin-card"><b>${esc(r.title)}</b><p class="muted">${esc(r.text)}</p>
+    <button class="btn btn-primary" data-act="rejoin">Rejoin</button></div>`;
+}
+
+function extrasCard(s: Snapshot): string {
+  const parts: string[] = [];
+  if (s.needs_screen_permission) {
+    parts.push(`<div class="card status-card"><b>Let Lumi hear the call</b><p class="muted small">To hear the other people in the call, Lumi needs the \u201cScreen & System Audio Recording\u201d permission. It never records your screen.</p>
+      <button class="btn" data-act="screen-permission">Open System Settings</button></div>`);
+  }
+  if (s.update_ready) {
+    parts.push(`<div class="card status-card"><b>Lumi ${esc(s.update_ready)} is ready</b><p class="muted small">Restart to finish updating. It takes a few seconds.</p>
+      <button class="btn" data-act="restart-update"${s.meeting ? ` title="You're in a meeting: Lumi will leave it"` : ""}>Restart now</button></div>`);
+  }
+  return parts.join("");
+}
+
 function statusCard(s: Snapshot): string {
+  const rejoin = rejoinCard(s);
+  if (rejoin && s.backend_up) return rejoin;
   if (!s.backend_up) {
     return `<div class="card status-card"><b>${esc(s.status_text)}</b><p class="muted">${
       s.status === "starting" ? "Give me a moment, I'm getting ready." : "My engine isn't answering. Opening Lumi shows what's wrong."
@@ -199,9 +227,7 @@ function meetingCard(s: Snapshot): string {
       ${m.recording ? `<span class="rec"><i></i>${m.connected ? "Listening" : "Reconnecting"}</span>` : `<span class="rec off">${m.quiet ? "Quiet" : "Joined"}</span>`}
     </div>
     <b class="meeting-title">${esc(m.title)}</b>
-    <p class="muted small"><span class="elapsed">${formatElapsed(Date.now() + skew - m.started_ms)}</span> \u00b7 ${
-      m.mode === "listen_local" ? "listening on this computer" : "joined as a participant"
-    }${m.quiet ? " \u00b7 notes only" : ""}</p>
+    <p class="muted small"><span class="elapsed">${formatElapsed(Date.now() + skew - m.started_ms)}</span> \u00b7 ${esc(meetingLine(m))}</p>
     ${m.warning ? `<p class="warn small">${esc(m.warning)}</p>` : ""}
     <div class="meeting-actions">
       <button class="btn btn-danger" data-act="leave">Leave</button>
@@ -239,6 +265,7 @@ function renderPanel() {
       </div>` : ""}
       <div class="panel-body">
         ${s.meeting ? meetingCard(s) : statusCard(s)}
+        ${extrasCard(s)}
         <div class="answers-head"><span>${s.meeting ? "Latest answers" : "Answers"}</span></div>
         ${answers.length ? `<ul class="answers">${answers.map(answerItem).join("")}</ul>` : `<p class="empty muted small">${
           s.meeting ? "Questions asked in the meeting show up here, with their sources." : "Ask me anything. I'll look it up and cite my sources."
@@ -354,6 +381,18 @@ stage.addEventListener("click", async (ev) => {
       return render();
     case "leave":
       return call("companion_leave");
+    case "rejoin":
+      return call("companion_rejoin").catch((e) => {
+        askError = String(e).replace(/^Error:\s*/, "");
+        render();
+      });
+    case "screen-permission":
+      return call("companion_screen_permission").catch(() => {});
+    case "restart-update":
+      return call("update_restart").catch((e) => {
+        askError = String(e).replace(/^Error:\s*/, "");
+        render();
+      });
     case "dismiss-toast":
       return call("companion_dismiss_toast");
     case "close":

@@ -7,6 +7,8 @@ pub mod playback;
 #[cfg(target_os = "linux")]
 pub mod pulse;
 pub mod resample;
+#[cfg(target_os = "macos")]
+pub mod sck;
 pub mod sources;
 pub mod stream;
 
@@ -22,6 +24,10 @@ pub struct CaptureConfig {
     pub mic_device: Option<String>,
     pub mic: bool,
     pub system_audio: bool,
+    /// v4: send each source separately with its tag (`m` microphone = "You", `s` system audio =
+    /// "Others") after `{"type":"audio_format","tagged":true}`; false = one mixed stream (engines
+    /// from before v4).
+    pub tagged: bool,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -35,6 +41,10 @@ pub enum CaptureEvent {
     Ended,
     /// A source could not start (e.g. no system audio on macOS); capture goes on with the others.
     SourceWarning { message: String },
+    /// macOS: system audio needs the "Screen & System Audio Recording" permission.
+    NeedsScreenPermission,
+    /// v4: someone said "Lumi, stop listening" (the engine stopped transcribing).
+    StoppedListening,
 }
 
 pub type EventSink = Arc<dyn Fn(CaptureEvent) + Send + Sync>;
@@ -96,6 +106,10 @@ impl Capture {
                     threads.push(h.thread);
                     fifos.push(mixer::Input { fifo: f, system: true });
                 }
+                Err(e) if e == sources::SCREEN_PERMISSION_ERROR => {
+                    events(CaptureEvent::NeedsScreenPermission);
+                    warnings.push("system audio needs the screen recording permission".into());
+                }
                 Err(e) => warnings.push(e),
             }
         }
@@ -110,8 +124,8 @@ impl Capture {
         log::info!("capture sources: {labels:?}");
 
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
-        threads.push(mixer::spawn(fifos, tx, stop.clone(), meters.clone(), Duration::from_millis(100)));
-        let stream = stream::spawn(cfg.ws_url.clone(), rx, events, meters.clone());
+        threads.push(mixer::spawn(fifos, tx, stop.clone(), meters.clone(), Duration::from_millis(100), cfg.tagged));
+        let stream = stream::spawn_with(cfg.ws_url.clone(), rx, events, meters.clone(), cfg.tagged);
         Ok(Self { stop, meters, threads, stream, sources: labels })
     }
 

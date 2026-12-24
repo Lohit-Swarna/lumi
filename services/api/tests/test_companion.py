@@ -196,10 +196,10 @@ def test_participant_bot_flows(client, clock):
     d = detect(client, app="google_meet", title="No link")
     r = client.post(f"/api/companion/detections/{d['id']}/respond", json={"action": "join", "mode": "participant_bot"})
     assert r.status_code == 422 and "meeting link" in r.json()["detail"]
-    # a Zoom link: participant mode is Meet/Teams only
-    z = detect(client, app="zoom", url="https://us02web.zoom.us/j/81234567890?pwd=abc")
+    # a Webex link: participant mode is Meet/Teams/Zoom only (v4 added Zoom)
+    z = detect(client, app="webex", url="https://acme.webex.com/meet/jane")
     r = client.post(f"/api/companion/detections/{z['id']}/respond", json={"action": "join", "mode": "participant_bot"})
-    assert r.status_code == 422 and "Google Meet and Microsoft Teams" in r.json()["detail"]
+    assert r.status_code == 422 and "Google Meet, Microsoft Teams and Zoom" in r.json()["detail"]
     # a Meet link: the visible participant (bot) joins
     m = detect(client, app="google_meet", url=MEET, title="Sync")
     r = client.post(f"/api/companion/detections/{m['id']}/respond", json={"action": "join", "mode": "participant_bot"})

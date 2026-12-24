@@ -250,7 +250,7 @@ async def test_bad_model_fails_with_the_servers_message(tmp_path, fake_binary):
     # the file vanishes between the check and the start: the server exits with an error
     orig = server.command
 
-    def command(binary, m, port):
+    def command(binary, m, port, mmproj=None):
         gone.unlink(missing_ok=True)
         return orig(binary, m, port)
     server.command = command  # type: ignore[method-assign]

@@ -9,8 +9,8 @@ import { DownloadButtons } from "./Hero";
 const INCLUDED = [
   "Every feature on this page",
   "No limit on meetings or minutes",
-  "No account, no sign-up, no card",
-  "Free updates, too",
+  "No sign-up and no card: use the Google, Microsoft or Claude account you have",
+  "Automatic updates, free too",
   "Use it at work or at home",
   "The code is public: read it, change it, share it",
 ];
@@ -19,7 +19,7 @@ export function Pricing() {
   return (
     <Section id="pricing" className="overflow-hidden border-t border-line">
       <SectionHeader id="pricing" eyebrow="Pricing" title="Free. Open source." align="center">
-        No plans, no trials, no account. Download Lumi and it's yours.
+        No plans, no trials, no card. Download Lumi, sign in with an account you already have, and it's yours.
       </SectionHeader>
       <Reveal className="mx-auto mt-14 max-w-[880px]">
         <div className="card grid overflow-hidden shadow-[var(--mm-shadow)] md:grid-cols-[1fr_1.2fr]">

@@ -1,0 +1,17 @@
+{
+  "title": "Team offsite planning (real-model harness)",
+  "participants": ["Priya", "Sam", "Alex"],
+  "notes": "speaker = who says it in the mock Google Meet room (bot path); source = the capture source in the local path (mic = the user, shown as You; system = everyone else, shown as Others). 'wait' = what to wait for before the next line.",
+  "lines": [
+    {"speaker": "Priya", "source": "system", "text": "Good morning everyone, let's plan the team offsite."},
+    {"speaker": "Sam", "source": "system", "text": "I think Lisbon is the best option, the flights are cheap in May."},
+    {"speaker": "Alex", "source": "mic", "text": "I agree. I will book the venue by Friday."},
+    {"speaker": "Priya", "source": "system", "text": "Sam, can you send the budget to the finance team tomorrow?"},
+    {"speaker": "Sam", "source": "system", "text": "Yes, I will send the budget to finance tomorrow."},
+    {"speaker": "Alex", "source": "mic", "text": "Lumi, what is the capital of Portugal?", "wait": "answer", "check": "question"},
+    {"speaker": "Priya", "source": "system", "text": "Lumi, draft a plan for the offsite.", "wait": "artifact", "check": "doc"},
+    {"speaker": "Sam", "source": "system", "text": "Lumi, share a recap.", "wait": "answer", "check": "recap"},
+    {"speaker": "Priya", "source": "system", "text": "Lumi, what's on the screen?", "wait": "answer", "check": "screen", "share_screen": true},
+    {"speaker": "Alex", "source": "mic", "text": "Lumi, stop listening.", "wait": "ended", "check": "stop"}
+  ]
+}

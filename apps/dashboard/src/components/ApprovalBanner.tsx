@@ -4,6 +4,7 @@ import { useMeetings } from "../hooks/useMeetings";
 import { useNow } from "../hooks/useNow";
 import { stillPending, useToolApprovals } from "../hooks/useToolApprovals";
 import { meetingTitle } from "../lib/format";
+import { approvalTool } from "../lib/notices";
 import { buttonVariants } from "./ui/button";
 
 /**
@@ -24,7 +25,7 @@ export function ApprovalBanner() {
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-blue/30 bg-blue-soft px-4 py-2 text-[12.5px] sm:px-8">
       <Globe className="size-3.5 shrink-0 text-blue" aria-hidden />
       <span className="min-w-0 flex-1 text-fg">
-        Lumi is waiting for your OK to search the web{m ? <> in <span className="font-medium">{meetingTitle(m)}</span></> : null}
+        Lumi {approvalTool(a.tool).title.replace(/^wants to /, "is waiting for your OK to ")}{m ? <> in <span className="font-medium">{meetingTitle(m)}</span></> : null}
         {shown.length > 1 && <span className="text-muted"> · {shown.length - 1} more waiting</span>}
       </span>
       <Link to={`/meetings/${a.meeting_id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Review</Link>

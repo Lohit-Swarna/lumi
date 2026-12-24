@@ -201,9 +201,9 @@ export class StreamClient {
       if (this.pingTimer) clearInterval(this.pingTimer);
       this.pingTimer = null;
       if (this.stopped) return;
-      if (AUTH_CODES.has(ev.code)) return this.fatal("auth", "The backend rejected the API token (WebSocket closed with code " + ev.code + ").");
-      if (NOT_FOUND_CODES.has(ev.code)) return this.fatal("not_found", "The backend no longer knows this session.");
-      if (ev.code === 1000 && opened) return this.fatal("ended", "The backend ended the session.");
+      if (AUTH_CODES.has(ev.code)) return this.fatal("auth", "Lumi didn't let this browser in.");
+      if (NOT_FOUND_CODES.has(ev.code)) return this.fatal("not_found", "Lumi no longer has this session.");
+      if (ev.code === 1000 && opened) return this.fatal("ended", "Lumi ended the session.");
       if (!opened) this.failuresSinceOpen++;
       this.scheduleReconnect(ev.code);
     };
@@ -224,8 +224,8 @@ export class StreamClient {
       this.opts.probe!().then(
         (result) => {
           if (this.stopped) return;
-          if (result === "auth") return this.fatal("auth", "The backend rejected the API token. Set the token in Lumi settings.");
-          if (result === "not_found") return this.fatal("not_found", "The backend no longer knows this session.");
+          if (result === "auth") return this.fatal("auth", "Lumi didn't let this browser in.");
+          if (result === "not_found") return this.fatal("not_found", "Lumi no longer has this session.");
           this.setState("reconnecting", { ...info, backendDown: result === "down" });
         },
         () => this.setState("reconnecting", { ...info, backendDown: true }),

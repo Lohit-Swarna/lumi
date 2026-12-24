@@ -17,7 +17,7 @@ from .session import ACTIVE, BotFactory, MeetingSession
 log = logging.getLogger(__name__)
 
 EXTENSION_PLATFORMS = {"google_meet", "teams", "mock_meet", "mock_teams"}
-LOCAL_PLATFORMS = {"google_meet", "teams", "zoom", "webex", "slack", "other", "mock_meet", "mock_teams"}
+LOCAL_PLATFORMS = {"google_meet", "teams", "zoom", "webex", "slack", "other", "mock_meet", "mock_teams", "mock_zoom"}
 STREAM_MODES = ("extension", "local")  # sessions fed through the extension stream protocol
 
 
@@ -65,7 +65,9 @@ class SessionManager:
             url = normalize_meet_url(url)
             platform = platform or detect_platform(url)
             if platform == "unknown" or (mode == "extension" and platform not in EXTENSION_PLATFORMS):
-                raise ValueError("Unrecognised meeting link. Paste a Google Meet or Microsoft Teams link.")
+                raise ValueError("Unrecognised meeting link. Paste a Google Meet, Microsoft Teams or Zoom link."
+                             if mode != "extension" else
+                             "Unrecognised meeting link. Paste a Google Meet or Microsoft Teams link.")
         now = datetime.now(timezone.utc)
         fields: dict[str, Any] = dict(
             url=url, platform=platform, mode=mode, bot_name=bot_name or rt.assistant.bot_name,
@@ -191,6 +193,6 @@ def _answer_dict(ans: Any) -> dict[str, Any]:
 
 def _default_title(platform: str, mode: str = "bot") -> str:
     label = {"google_meet": "Google Meet", "teams": "Teams meeting", "mock_meet": "Test meeting",
-             "mock_teams": "Test Teams meeting", "zoom": "Zoom meeting", "webex": "Webex meeting",
+             "mock_teams": "Test Teams meeting", "mock_zoom": "Test Zoom meeting", "zoom": "Zoom meeting", "webex": "Webex meeting",
              "slack": "Slack huddle"}.get(platform, "Meeting")
     return f"{label} · {datetime.now().strftime('%b %d, %H:%M')}"

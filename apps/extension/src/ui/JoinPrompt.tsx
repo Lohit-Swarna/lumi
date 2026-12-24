@@ -59,7 +59,7 @@ export function JoinPrompt({ prompt, compact = false }: { prompt: Prompt; compac
         <div className="min-w-0 flex-1">
           <div className="text-[13.5px] font-semibold tracking-[-0.01em] text-fg">{copy.title}</div>
           <div className="mt-0.5 truncate text-[12px] text-muted">
-            {prompt.title ? <span className="text-fg/90">{prompt.title}</span> : "This Google Meet call"}
+            {prompt.title ? <span className="text-fg/90" data-meeting-content>{prompt.title}</span> : "This Google Meet call"}
             {secondsLeft < 120 && <span className="tabular-nums text-faint"> · {secondsLeft} s</span>}
           </div>
         </div>

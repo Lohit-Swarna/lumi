@@ -24,7 +24,7 @@ def _given(request: Request) -> str | None:
 def require_token(request: Request) -> None:
     """Accepts the API token (``MA_API_TOKEN``) or a session token from ``/api/auth/login``."""
     svc: Services = request.app.state.services
-    if not svc.auth.check(_given(request)):
+    if not svc.auth.check(_given(request), request.method, request.url.path):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing or invalid token",
                             headers={"WWW-Authenticate": "Bearer"})
 
@@ -33,4 +33,4 @@ def ws_token_ok(ws: WebSocket) -> bool:
     svc: Services = ws.app.state.services
     header = ws.headers.get("authorization", "")
     given = header[7:].strip() if header.lower().startswith("bearer ") else ws.query_params.get("token")
-    return svc.auth.check(given)
+    return svc.auth.check(given, "GET", ws.url.path)

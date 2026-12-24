@@ -54,6 +54,7 @@ import {
   src,
 } from "./fixtures";
 import { buildArtifacts, buildCalendar, decorateDetails, draftFor, memoryAnswer, reviseContent } from "./workspace";
+import { addDemoScreens, DEMO_ACCOUNT, demoRecapEmail, demoSearch } from "./v4";
 
 export const LIVE_ID = "a1f3c9d2";
 
@@ -80,6 +81,7 @@ function db(): DemoState {
   if (state) return state;
   const details = buildFixtures().map(buildDetail);
   decorateDetails(details);
+  addDemoScreens(details);
   state = {
     details: new Map(details.map((d) => [d.meeting.id, d])),
     searches: buildSearches(details),
@@ -182,6 +184,9 @@ function emit(e: LiveEvent) {
   for (const s of [...subscribers]) if (s.meeting === "*" || s.meeting === e.meeting_id || GLOBAL_EVENTS.has(e.type)) s.handler(e);
 }
 
+/** Push an event to the demo stream (tests). */
+export const emitDemo = (e: LiveEvent): void => emit(e);
+
 function recordActivity(meeting_id: string, a: Omit<Activity, "id" | "meeting_id" | "created_at" | "status"> & { status?: Activity["status"] }) {
   const act: Activity = { id: `d${nextId()}`, meeting_id, created_at: iso(Date.now()), status: "ok", ...a };
   db().activity.unshift(act);
@@ -271,7 +276,10 @@ type ScriptStep =
   | { notes: string }
   | { item: WorkItem }
   | { search: SearchAsk }
-  | { artifact: { kind: ArtifactKind; request: string; by: string; line: string } };
+  | { artifact: { kind: ArtifactKind; request: string; by: string; line: string } }
+  | { screen: { by: string; line: string; text: string } }
+  | { approval: { tool: "create_board" | "create_doc" | "share_recap"; by: string; request: string; line: string } }
+  | { notice: "muted_by_host" };
 
 const SCRIPT: ScriptStep[] = [
   { say: ["Lena Fischer", "I'd rather not keep a recorder tab open. People close it by accident."] },
@@ -312,6 +320,10 @@ const SCRIPT: ScriptStep[] = [
     },
   },
   { artifact: { kind: "doc", request: "draft an agenda for next week's sync", by: "Priya Raman", line: "Lumi, draft an agenda for next week's sync." } },
+  { say: ["Sam Okafor", "Let me share the latency dashboard."] },
+  { screen: { by: "Lena Fischer", line: "Lumi, what's on the screen?", text: "A dashboard titled “Answer latency” with a line chart: the p95 drops from 4.1 s to 2.3 s after Tuesday. A table below lists the three slowest questions." } },
+  { approval: { tool: "create_board", by: "Diego Alvarez", request: "ideas for the launch checklist", line: "Lumi, put ideas for the launch checklist on a whiteboard." } },
+  { notice: "muted_by_host" },
 ];
 let scriptAt = 0;
 
@@ -344,6 +356,16 @@ function liveTick() {
   } else if ("search" in step) {
     streamSegment(d, step.search.asker, step.search.line);
     later(900, () => searchFlow(d, step.search));
+  } else if ("screen" in step) {
+    streamSegment(d, step.screen.by, step.screen.line);
+    later(1200, () => describeScreen(d, step.screen.text, step.screen.by));
+  } else if ("approval" in step) {
+    if (scriptAt <= SCRIPT.length) {
+      streamSegment(d, step.approval.by, step.approval.line);
+      later(900, () => askToolApproval(d, step.approval.tool, step.approval.by, step.approval.request));
+    }
+  } else if ("notice" in step) {
+    if (scriptAt <= SCRIPT.length) emit({ type: step.notice, meeting_id: d.meeting.id, data: {} });
   } else if (scriptAt <= SCRIPT.length) {
     // Draft a doc once per session (not on every loop of the script).
     const a = step.artifact;
@@ -414,14 +436,51 @@ function searchFlow(d: MeetingDetail, a: SearchAsk) {
   });
 }
 
+/** v4: "Lumi, what's on the screen?": a description stored as a transcript line (source "screen"). */
+function describeScreen(d: MeetingDetail, text: string, by: string): Segment {
+  const seg = addSegment(d, "Screen", text, { source: "screen" });
+  emit({ type: "segment", meeting_id: d.meeting.id, data: seg });
+  emit({ type: "screen_description", meeting_id: d.meeting.id, data: { segment: seg, text, asked_by: by } });
+  recordActivity(d.meeting.id, { agent: "context", action: "Described the shared screen", detail: text.slice(0, 60), duration_ms: 2300 });
+  return seg;
+}
+
+/** v4: someone other than the owner asks for an action: Lumi asks the owner first (tool approval with a kind). */
+function askToolApproval(d: MeetingDetail, tool: "create_board" | "create_doc" | "share_recap", by: string, request: string) {
+  const grant = d.meeting.tool_grants?.[tool];
+  const run = () => {
+    if (tool === "share_recap") postInCall(d, recapText(d));
+    else startArtifact(d, tool === "create_doc" ? "doc" : "whiteboard", request, by);
+  };
+  if (grant === "meeting" || grant === "always") return run();
+  const ap: ToolApproval = {
+    id: `ta_${nextId()}`,
+    meeting_id: d.meeting.id,
+    tool,
+    question: request,
+    query: "",
+    asker: by,
+    channel: "voice",
+    expires_at: iso(Date.now() + db().settings.tools.approval_timeout_s * 1000),
+    status: "pending",
+  };
+  db().approvals.push(ap);
+  waitingAnswers.set(ap.id, (ok) => ok && run());
+  emit({ type: "tool_approval", meeting_id: d.meeting.id, data: { ...ap } });
+  later(db().settings.tools.approval_timeout_s * 1000, () => {
+    if (db().approvals.some((x) => x.id === ap.id)) resolveApproval(ap.id, "deny");
+  });
+}
+
 function resolveApproval(id: string, decision: ToolGrant): ToolApproval {
   const list = db().approvals;
   const ap = list.find((x) => x.id === id);
   if (!ap) throw new ApiError(404, "This question was already answered");
   db().approvals = list.filter((x) => x.id !== id);
   const d = db().details.get(ap.meeting_id);
-  if (d && (decision === "meeting" || decision === "always")) d.meeting.tool_grants = { ...d.meeting.tool_grants, web_search: decision };
-  if (decision === "always") db().settings.tools.web_search = "allow";
+  const tool = ap.tool || "web_search";
+  if (d && (decision === "meeting" || decision === "always")) d.meeting.tool_grants = { ...d.meeting.tool_grants, [tool]: decision };
+  if (decision === "always" && tool === "web_search") db().settings.tools.web_search = "allow";
   const done = { ...ap, status: "resolved", decision };
   emit({ type: "tool_approval_resolved", meeting_id: ap.meeting_id, data: { id, decision } });
   const run = waitingAnswers.get(id);
@@ -1033,6 +1092,14 @@ on("POST", "/api/meetings/:id/tool-approvals/:aid", (_m, _q, b) => {
   const decision = (b as { decision?: ToolGrant })?.decision;
   if (!decision || !["once", "meeting", "always", "deny"].includes(decision)) throw new ApiError(422, "Unknown decision");
   return { approval: resolveApproval(decodeURIComponent(_m[2]), decision) };
+});
+on("GET", "/api/account", () => structuredClone(DEMO_ACCOUNT));
+on("GET", "/api/search", (_m, q) => ({ results: demoSearch([...db().details.values()], db().artifacts, q.get("q") ?? "", Number(q.get("limit")) || 50) }));
+on("GET", "/api/meetings/:id/recap-email", (m) => demoRecapEmail(get(m[1])));
+on("POST", "/api/meetings/:id/screen", (m) => {
+  const d = get(m[1]);
+  const seg = describeScreen(d, "A shared slide with a bar chart and three bullet points.", "You");
+  return { description: seg.text, segment: seg };
 });
 on("POST", "/api/memory/ask", async (_m, _q, b) => {
   const body = (b ?? {}) as { question?: string; meeting_ids?: string[]; days?: number };

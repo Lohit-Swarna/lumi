@@ -44,7 +44,11 @@ describe("features", () => {
       expect.arrayContaining([
         "Builds docs and whiteboards while you talk",
         "Asks before it searches the web",
-        "Joins as a visible participant",
+        "Joins as its own participant",
+        "Describes the shared screen",
+        "Remembers the people you meet",
+        "\u201cLumi, stop listening\u201d",
+        "Recap by your own email",
         "Answers in writing",
         "Notes and action items, live",
         "A recap before the call ends",
@@ -74,7 +78,12 @@ describe("permissions", () => {
     expect(LEVELS.find((l) => l.tag === "Default")?.id).toBe("ask");
     expect(screen.getByRole("heading", { name: "How Lumi joins" })).toBeTruthy();
     expect(text()).toMatch(/Automatic by default: as a visible participant/);
-    expect(JOIN_WAYS.map((w) => w.how)).toEqual(["Joins as a participant", "Joins as a participant", "Listens on your computer"]);
+    expect(JOIN_WAYS.map((w) => [w.app, w.how])).toEqual([
+      ["Google Meet", "Joins as a participant"],
+      ["Microsoft Teams", "Joins as a participant"],
+      ["Zoom", "Joins as a participant"],
+      ["Other apps", "Listens on your computer"],
+    ]);
   });
 });
 
@@ -91,7 +100,8 @@ describe("privacy", () => {
 describe("how it works and FAQ", () => {
   it("describes joining as a participant and the recap", () => {
     render(<HowItWorks />);
-    expect(text()).toMatch(/joins as a participant and says hello in the chat/);
+    expect(text()).toMatch(/joins as a participant named Lumi and says hello in the chat/);
+    expect(text()).toMatch(/sign in with Google, Microsoft or Claude/);
     expect(text()).toMatch(/shares a recap before the call ends/);
   });
 

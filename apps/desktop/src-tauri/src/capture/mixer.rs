@@ -1,4 +1,7 @@
-//! Mixes the 16 kHz sources every 100 ms into PCM16 frames for the stream.
+//! Every 100 ms, turns the 16 kHz sources into PCM16 frames for the stream: one frame per source,
+//! each starting with its tag byte (v4, "tagged" frames: `m` = this computer's microphone, which
+//! the engine labels "You"; `s` = system audio, "Others"), or, for an engine from before v4, one
+//! mixed frame without a tag.
 
 use super::resample::{rms, to_pcm16le};
 use super::sources::Fifo;
@@ -12,6 +15,30 @@ pub struct Input {
     pub fifo: Fifo,
     /// system audio (ducked while Lumi itself speaks)
     pub system: bool,
+}
+
+/// Tag byte of a source in a tagged frame (contract v4, stream protocol addition).
+pub const TAG_MIC: u8 = b'm';
+pub const TAG_SYSTEM: u8 = b's';
+pub const TAG_MIXED: u8 = 0;
+
+impl Input {
+    pub fn tag(&self) -> u8 {
+        if self.system {
+            TAG_SYSTEM
+        } else {
+            TAG_MIC
+        }
+    }
+}
+
+/// `tag` followed by the PCM16 little-endian samples.
+pub fn tagged_frame(tag: u8, samples: &[f32]) -> Vec<u8> {
+    let pcm = to_pcm16le(samples);
+    let mut f = Vec::with_capacity(pcm.len() + 1);
+    f.push(tag);
+    f.extend_from_slice(&pcm);
+    f
 }
 
 /// The mixer runs on its own clock: it emits exactly 16 000 samples per second of wall time, so
@@ -58,6 +85,7 @@ pub fn spawn(
     stop: Arc<AtomicBool>,
     meters: Arc<Meters>,
     tick: Duration,
+    tagged: bool,
 ) -> std::thread::JoinHandle<()> {
     std::thread::Builder::new()
         .name("lumi-mixer".into())
@@ -67,6 +95,7 @@ pub fn spawn(
             let mut emitted: u64 = 0;
             let mut mix: Vec<f32> = Vec::new();
             let mut tmp: Vec<f32> = Vec::new();
+            let mut frames: Vec<Vec<u8>> = Vec::new();
             while !stop.load(Ordering::Relaxed) {
                 let now = Instant::now();
                 if next > now {
@@ -82,6 +111,7 @@ pub fn spawn(
                 mix.clear();
                 mix.resize(n, 0.0);
                 let duck = meters.playing.load(Ordering::Relaxed);
+                frames.clear();
                 for inp in &inputs {
                     tmp.clear();
                     {
@@ -92,13 +122,24 @@ pub fn spawn(
                     }
                     let gain = if inp.system && duck { 0.05 } else { 1.0 };
                     mix_into(&mut mix, &tmp, gain);
+                    if tagged {
+                        // each source keeps the clock: a late source is padded with silence
+                        tmp.resize(n, 0.0);
+                        for x in tmp.iter_mut() {
+                            *x = limit(*x * gain);
+                        }
+                        frames.push(tagged_frame(inp.tag(), &tmp));
+                    }
                 }
                 for x in mix.iter_mut() {
                     *x = limit(*x);
                 }
                 meters.set_level(rms(&mix));
                 meters.sent_samples.fetch_add(n as u64, Ordering::Relaxed);
-                if tx.send(to_pcm16le(&mix)).is_err() {
+                if !tagged {
+                    frames.push(to_pcm16le(&mix));
+                }
+                if frames.drain(..).any(|f| tx.send(f).is_err()) {
                     break;
                 }
             }
@@ -149,6 +190,7 @@ mod tests {
             stop.clone(),
             meters.clone(),
             Duration::from_millis(100),
+            false,
         );
         let mut got = Vec::new();
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -165,5 +207,44 @@ mod tests {
         let s = i16::from_le_bytes([got[0], got[1]]);
         assert!((s as i32 - 16384).abs() < 2, "{s}");
         assert!((meters.level() - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn tagged_frames_keep_the_sources_apart() {
+        let mic = new_fifo();
+        let sys = new_fifo();
+        push(&mic, &vec![0.25; 4800]);
+        push(&sys, &vec![-0.5; 4800]);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let meters = Arc::new(Meters::default());
+        let h = spawn(
+            vec![Input { fifo: mic, system: false }, Input { fifo: sys, system: true }],
+            tx,
+            stop.clone(),
+            meters.clone(),
+            Duration::from_millis(100),
+            true,
+        );
+        let mut got: Vec<Vec<u8>> = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while got.len() < 2 && Instant::now() < deadline {
+            if let Ok(f) = rx.try_recv() {
+                got.push(f);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        stop.store(true, Ordering::Relaxed);
+        h.join().unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0][0], TAG_MIC);
+        assert_eq!(got[1][0], TAG_SYSTEM);
+        // same length (same clock), odd (tag + PCM16), and not mixed
+        assert_eq!(got[0].len(), got[1].len());
+        assert_eq!(got[0].len() % 2, 1);
+        let s = |f: &Vec<u8>| i16::from_le_bytes([f[1], f[2]]);
+        assert!((s(&got[0]) as i32 - 8192).abs() < 2, "{}", s(&got[0]));
+        assert!((s(&got[1]) as i32 + 16384).abs() < 2, "{}", s(&got[1]));
+        assert_eq!(tagged_frame(TAG_MIXED, &[0.0])[0], 0);
     }
 }

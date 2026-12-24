@@ -14,13 +14,14 @@ export interface Level {
 }
 
 /**
- * How Lumi joins once it may (the app's `companion.join_mode`, default "auto"): as a visible participant
- * where the meeting app allows it, otherwise by listening on this computer.
+ * How Lumi joins once it may (the app's `companion.join_mode`, default "auto"): as its own participant named
+ * Lumi on Google Meet, Microsoft Teams and Zoom, otherwise by listening on this computer.
  */
 export const JOIN_WAYS: { app: string; how: string }[] = [
   { app: "Google Meet", how: "Joins as a participant" },
   { app: "Microsoft Teams", how: "Joins as a participant" },
-  { app: "Zoom and others", how: "Listens on your computer" },
+  { app: "Zoom", how: "Joins as a participant" },
+  { app: "Other apps", how: "Listens on your computer" },
 ];
 
 export const LEVELS: Level[] = [

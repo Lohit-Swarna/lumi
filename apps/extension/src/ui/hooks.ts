@@ -4,6 +4,8 @@ import { FEED_KEY, IDLE_SESSION, MEET_TABS_KEY, SESSION_KEY, type MeetState, typ
 import { emptyFeed, type Feed } from "../shared/feed";
 import { testConnection, type ConnectionReport } from "../shared/backend";
 import { PROMPTS_KEY, type JoinPrompt } from "../shared/companion";
+import { PAIRING_KEY, linkLabel, sanitizePairState, type LumiLink, type PairState } from "../shared/pairing";
+import { sendToWorker } from "../shared/messages";
 
 function useStorageValue<T>(area: "local" | "session", key: string, map: (raw: unknown) => T): T | undefined {
   const [value, setValue] = useState<T | undefined>(undefined);
@@ -136,4 +138,39 @@ export function formatElapsed(ms: number): string {
   const sec = s % 60;
   const mm = String(m).padStart(h ? 2 : 1, "0");
   return h ? `${h}:${mm}:${String(sec).padStart(2, "0")}` : `${mm}:${String(sec).padStart(2, "0")}`;
+}
+
+export interface LumiStatus {
+  pairing: PairState;
+  /** A team address from "For IT teams" is set. */
+  team: boolean;
+  link: LumiLink;
+  /** Looking for Lumi right now. */
+  busy: boolean;
+  /** Ask again (force: even when connected). */
+  refresh: (force?: boolean) => void;
+}
+
+/**
+ * Lumi on this computer (pairing state kept by the service worker), or the team's Lumi. Opening a page asks the
+ * worker to pair when it is not connected yet ("when the side panel opens").
+ */
+export function useLumi(settings: Settings, ready: boolean): LumiStatus {
+  const pairing = useStorageValue("local", PAIRING_KEY, sanitizePairState) ?? sanitizePairState(undefined);
+  const [busy, setBusy] = useState(false);
+  const team = !!settings.backendUrl;
+  const refresh = useCallback(
+    (force = false) => {
+      setBusy(true);
+      void sendToWorker({ target: "sw", kind: "pair/refresh", force })
+        .catch(() => undefined)
+        .finally(() => setBusy(false));
+    },
+    [],
+  );
+  useEffect(() => {
+    if (ready && !team) refresh(false);
+  }, [ready, team, refresh]);
+  const link = busy && pairing.status !== "paired" && pairing.status !== "starting" && !team ? { tone: "idle" as const, text: "Looking for Lumi\u2026" } : linkLabel(pairing, team);
+  return { pairing, team, link, busy, refresh };
 }

@@ -67,7 +67,8 @@ export interface Meeting {
   tool_grants?: Record<string, ToolGrant>;
 }
 
-export type SegmentSource = "audio" | "chat" | "assistant";
+/** v4 adds "screen": a description of the shared screen (the picture itself is not kept). */
+export type SegmentSource = "audio" | "chat" | "assistant" | "screen";
 
 export interface Segment {
   id: number;
@@ -169,10 +170,13 @@ export interface Artifact {
   content: Partial<DocContent & BoardContent>;
 }
 
+/** v4: what Lumi asks the owner's OK for. */
+export type ApprovalTool = "web_search" | "create_doc" | "create_board" | "share_recap";
+
 export interface ToolApproval {
   id: string;
   meeting_id: string;
-  tool: string;
+  tool: ApprovalTool | string;
   question: string;
   query: string;
   asker: string;
@@ -305,6 +309,67 @@ export interface Settings {
   tools: { web_search: ToolPolicy; approval_timeout_s: number };
   /** v3: outside guests. */
   guests: { mode: GuestMode; team_domains: string[]; team_names: string[] };
+  /** v4: how Lumi behaves as its own participant in a call. */
+  bot: BotSettings;
+  /** v4: remember earlier meetings with the same people. */
+  memory: { cross_meeting: boolean };
+}
+
+export interface BotSettings {
+  /** Wait in the lobby up to this long for someone to let Lumi in. */
+  admission_timeout_s: number;
+  /** Leave after this many hours at most. */
+  max_duration_h: number;
+  /** Leave when Lumi has been alone this long. */
+  alone_timeout_s: number;
+  headless: boolean;
+}
+
+// ------------------------------------------------------------------ v4: accounts, search, recap email
+
+export type AccountProvider = "google" | "microsoft" | "claude";
+
+export interface Account {
+  provider: AccountProvider | string;
+  sub?: string;
+  email: string;
+  name: string;
+  picture?: string;
+}
+
+/** GET /api/account (no tokens). */
+export interface AccountStatus {
+  account: Account | null;
+  calendar: { connected: boolean; provider?: string | null; last_sync?: string | null; error?: string | null };
+}
+
+/** WS `screen_description`: the engine sends `{text, segment_id, asked_by}` after the `segment` (source "screen"). */
+export interface ScreenDescription {
+  text?: string;
+  description?: string;
+  segment_id?: number;
+  segment?: Segment;
+  asked_by?: string;
+}
+
+export type SearchKind = "transcript" | "notes" | "action_item" | "doc";
+
+/** One hit of GET /api/search. */
+export interface SearchHit {
+  meeting_id: string;
+  title: string;
+  date: string;
+  kind: SearchKind | string;
+  offset_s: number | null;
+  snippet: string;
+}
+
+/** GET /api/meetings/{id}/recap-email: the user sends it from their own mail. */
+export interface RecapEmail {
+  to: string[];
+  subject: string;
+  body: string;
+  compose: { gmail: string; outlook: string; mailto: string };
 }
 
 // ------------------------------------------------------------------ v2: companion (join permissions)
@@ -514,6 +579,14 @@ export type LiveEvent =
   | { type: "detection_updated"; meeting_id: string; data: Detection }
   | { type: "setup_progress"; meeting_id: string; data: SetupComponent }
   | { type: "setup_done"; meeting_id: string; data: { ready: boolean } }
+  // v4
+  | { type: "account"; meeting_id: string; data: { account: Account | null } | Account | null }
+  | { type: "fallback_local"; meeting_id: string; data: { meeting_id?: string; reason?: string } }
+  | { type: "platform_changed"; meeting_id: string; data: { platform?: string; missing?: string[] } }
+  | { type: "muted_by_host"; meeting_id: string; data: Record<string, unknown> | null }
+  | { type: "rejoining"; meeting_id: string; data: { attempt?: number } }
+  | { type: "stopped_listening"; meeting_id: string; data: { by?: string } }
+  | { type: "screen_description"; meeting_id: string; data: ScreenDescription }
   | { type: "ping"; meeting_id: string; data: unknown };
 
 export type LiveEventType = LiveEvent["type"];

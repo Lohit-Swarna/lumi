@@ -53,6 +53,10 @@ class ExtensionBridge(MeetingBot):
         self._reason = ""
         self._sent_texts: deque[tuple[float, str]] = deque(maxlen=50)
         self.participants: list[str] = []
+        # v4: tagged audio ("mic" / "system", see the stream protocol); set by the session. Without it every
+        # chunk goes to ``callbacks.on_audio`` as before.
+        self.on_source_audio = None
+        self.source_frames: dict[str, int] = {}
 
     # ------------------------------------------------------------------ MeetingBot
     async def start(self) -> None:
@@ -87,7 +91,7 @@ class ExtensionBridge(MeetingBot):
 
     async def diagnostics(self) -> dict:
         return {"mode": "extension", "connected_sockets": len(self.sockets), "audio_seconds": round(self.audio_bytes / 32000, 1),
-                "frames": self.frames, "commands_sent": self.commands_sent, "backlog": len(self.backlog),
+                "frames": self.frames, "source_frames": dict(self.source_frames), "commands_sent": self.commands_sent, "backlog": len(self.backlog),
                 "idle_s": round(self.clock() - self.last_activity, 1)}
 
     # ------------------------------------------------------------------ socket side
@@ -130,7 +134,8 @@ class ExtensionBridge(MeetingBot):
         self.commands_sent += 1
         return True
 
-    def feed_pcm(self, data: bytes) -> None:
+    def feed_pcm(self, data: bytes, source: str = "") -> None:
+        """PCM16 16 kHz mono. ``source``: "" (untagged, as before), "mic" or "system" (v4 tagged frames)."""
         if len(data) % 2:
             data = data[:-1]
         if not data:
@@ -139,6 +144,10 @@ class ExtensionBridge(MeetingBot):
         self.frames += 1
         self.touch()
         audio: np.ndarray = pcm16_to_float(data)
+        if source and self.on_source_audio is not None:
+            self.source_frames[source] = self.source_frames.get(source, 0) + 1
+            self.on_source_audio(source, audio)
+            return
         result = self.cb.on_audio(audio)
         if asyncio.iscoroutine(result):  # pragma: no cover - sessions use a sync callback
             asyncio.ensure_future(result)

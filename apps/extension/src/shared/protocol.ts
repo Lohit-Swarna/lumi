@@ -65,7 +65,15 @@ export type ServerEvent =
   | { type: "tool_approval_resolved"; meeting_id: string; data: { id: string; decision?: ApprovalDecision | string } }
   | { type: "ping"; meeting_id: string; data: unknown }
   | { type: "send_chat"; meeting_id: string; data: { text: string; interaction_id?: number } }
-  | { type: "speak"; meeting_id: string; data: { wav_b64: string; text?: string; interaction_id?: number } };
+  | { type: "speak"; meeting_id: string; data: { wav_b64: string; text?: string; interaction_id?: number } }
+  // v4
+  | { type: "capture_screen"; meeting_id: string; data: { request_id?: string; asked_by?: string } }
+  | { type: "screen_description"; meeting_id: string; data: { text: string; asked_by?: string; segment_id?: number } }
+  | { type: "stopped_listening"; meeting_id: string; data: { by?: string } }
+  | { type: "fallback_local"; meeting_id: string; data: { reason?: string } }
+  | { type: "platform_changed"; meeting_id: string; data: { platform?: string; missing?: string[] } }
+  | { type: "muted_by_host"; meeting_id: string; data: Record<string, unknown> }
+  | { type: "rejoining"; meeting_id: string; data: { attempt?: number } };
 
 export type ServerEventType = ServerEvent["type"];
 
@@ -73,6 +81,7 @@ const KNOWN: ReadonlySet<string> = new Set<ServerEventType>([
   "status", "segment", "segment_update", "thinking", "progress", "interaction", "suggestion",
   "notes", "summary", "activity", "speaking", "error", "ping", "send_chat", "speak",
   "tool_approval", "tool_approval_resolved",
+  "capture_screen", "screen_description", "stopped_listening", "fallback_local", "platform_changed", "muted_by_host", "rejoining",
 ]);
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -143,6 +152,50 @@ export function parseServerEvent(raw: string): ServerEvent | null {
     case "tool_approval_resolved":
       if (!isObj(data) || typeof data.id !== "string" || !data.id) return null;
       return { type, meeting_id, data: { id: data.id, decision: typeof data.decision === "string" ? data.decision : undefined } };
+    case "capture_screen": {
+      const d = isObj(data) ? data : {};
+      return {
+        type,
+        meeting_id,
+        data: {
+          ...(typeof d.request_id === "string" || typeof d.request_id === "number" ? { request_id: String(d.request_id) } : {}),
+          ...(typeof d.asked_by === "string" ? { asked_by: d.asked_by } : {}),
+        },
+      };
+    }
+    case "screen_description": {
+      // {text} or {description}, or a whole Segment (source "screen")
+      if (!isObj(data)) return null;
+      const seg = isObj(data.segment) ? data.segment : data;
+      const text = typeof data.description === "string" ? data.description : typeof seg.text === "string" ? seg.text : "";
+      if (!text.trim()) return null;
+      return {
+        type,
+        meeting_id,
+        data: {
+          text: text.trim(),
+          ...(typeof data.asked_by === "string" ? { asked_by: data.asked_by } : {}),
+          ...(typeof data.segment_id === "number" ? { segment_id: data.segment_id } : typeof seg.id === "number" ? { segment_id: seg.id } : {}),
+        },
+      };
+    }
+    case "stopped_listening":
+      return { type, meeting_id, data: { ...(isObj(data) && typeof data.by === "string" ? { by: data.by } : {}) } };
+    case "fallback_local":
+      return { type, meeting_id, data: { ...(isObj(data) && typeof data.reason === "string" ? { reason: data.reason } : {}) } };
+    case "platform_changed":
+      return {
+        type,
+        meeting_id,
+        data: {
+          ...(isObj(data) && typeof data.platform === "string" ? { platform: data.platform } : {}),
+          missing: isObj(data) && Array.isArray(data.missing) ? data.missing.filter((x): x is string => typeof x === "string") : [],
+        },
+      };
+    case "muted_by_host":
+      return { type, meeting_id, data: isObj(data) ? data : {} };
+    case "rejoining":
+      return { type, meeting_id, data: { ...(isObj(data) && typeof data.attempt === "number" ? { attempt: data.attempt } : {}) } };
     default:
       if (!isObj(data)) return null;
       return { type, meeting_id, data } as ServerEvent;

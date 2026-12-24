@@ -1,7 +1,9 @@
-// REST client for the user's own Lumi backend. No other host is ever contacted.
+// REST client for Lumi (the app on this computer, or a team's Lumi). No other host is ever contacted.
+// Error messages are written for people: they end up on screen (see shared/words.ts).
 
 import type { ApprovalDecision, Detection, DetectionResult, Meeting } from "./types";
 import type { Settings } from "./settings";
+import { friendlyText } from "./words";
 
 export type BackendErrorKind = "network" | "auth" | "not_found" | "http" | "config";
 
@@ -59,21 +61,21 @@ async function request<T>(
   const { timeoutMs = 8000, auth = true, ...rest } = init;
   const headers = new Headers(rest.headers);
   if (auth && conn.apiToken) headers.set("Authorization", `Bearer ${conn.apiToken}`);
-  if (rest.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (rest.body && !(rest.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res: Response;
   try {
     res = await fetchImpl(apiUrl(conn, path), { ...rest, headers, signal: ctrl.signal, credentials: "omit" });
   } catch (e) {
-    throw new BackendError("network", `Cannot reach the backend at ${conn.backendUrl}`);
+    throw new BackendError("network", "Lumi isn't answering right now.");
   } finally {
     clearTimeout(timer);
   }
   if (res.status === 401 || res.status === 403) {
-    throw new BackendError("auth", "The backend rejected the API token. Set the token in Lumi settings.", res.status);
+    throw new BackendError("auth", "Lumi didn't let this browser in.", res.status);
   }
-  if (res.status === 404) throw new BackendError("not_found", `Not found: ${path}`, 404);
+  if (res.status === 404) throw new BackendError("not_found", "Lumi couldn't find that meeting.", 404);
   if (!res.ok) {
     let detail = "";
     try {
@@ -82,7 +84,7 @@ async function request<T>(
     } catch {
       /* ignore */
     }
-    throw new BackendError("http", detail || `Backend error ${res.status}`, res.status);
+    throw new BackendError("http", friendlyText(detail, "Lumi couldn't do that just now."), res.status);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -111,6 +113,7 @@ export interface ConnectionReport {
 /** /api/health + /api/auth/status, and a token check against /api/config when auth is required. */
 export async function testConnection(s: Pick<Settings, "backendUrl" | "apiToken">, fetchImpl: typeof fetch = fetch): Promise<ConnectionReport> {
   const conn = { backendUrl: s.backendUrl, apiToken: s.apiToken };
+  if (!conn.backendUrl) return { reachable: false, error: "No address yet." };
   let health: Health;
   try {
     health = await request<Health>(conn, "/api/health", { timeoutMs: 6000 }, fetchImpl);
@@ -135,7 +138,7 @@ export async function testConnection(s: Pick<Settings, "backendUrl" | "apiToken"
   }
   if (!conn.apiToken && report.authRequired) {
     report.authOk = false;
-    report.error = "The backend requires an API token.";
+    report.error = "This Lumi needs an access code.";
     return report;
   }
   try {
@@ -147,6 +150,10 @@ export async function testConnection(s: Pick<Settings, "backendUrl" | "apiToken"
     if (err.kind === "auth") report.error = err.message;
   }
   return report;
+}
+
+export function getHealth(conn: Conn, fetchImpl: typeof fetch = fetch): Promise<Health> {
+  return request<Health>(conn, "/api/health", { timeoutMs: 4000 }, fetchImpl);
 }
 
 export interface CreateSessionBody {
@@ -192,6 +199,39 @@ export function approveInteraction(conn: Conn, meetingId: string, iid: number, o
 
 export function dismissInteraction(conn: Conn, meetingId: string, iid: number, fetchImpl: typeof fetch = fetch) {
   return request(conn, `/api/meetings/${encodeURIComponent(meetingId)}/interactions/${iid}/dismiss`, { method: "POST" }, fetchImpl);
+}
+
+/**
+ * v4: describe the shared screen. `png` is a capture of the Meet tab; it is sent as multipart form data
+ * (field `image`, plus `request_id` when Lumi asked for it) and is not kept by Lumi. Returns the description.
+ */
+export async function describeScreen(
+  conn: Conn,
+  meetingId: string,
+  png: Blob,
+  requestId?: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ text: string; segment?: unknown }> {
+  const form = new FormData();
+  form.append("image", png, "screen.png");
+  if (requestId) form.append("request_id", requestId);
+  const r = await request<Record<string, unknown> | undefined>(
+    conn,
+    `/api/meetings/${encodeURIComponent(meetingId)}/screen`,
+    { method: "POST", body: form, timeoutMs: 60000 },
+    fetchImpl,
+  );
+  return { text: screenText(r), segment: r?.segment };
+}
+
+/** The description in whatever shape Lumi answers: {description} | {text} | {segment: {text}} | a Segment. */
+export function screenText(r: unknown): string {
+  if (typeof r !== "object" || r === null) return "";
+  const o = r as Record<string, unknown>;
+  for (const k of ["description", "text"]) if (typeof o[k] === "string") return (o[k] as string).trim();
+  const seg = o.segment;
+  if (typeof seg === "object" && seg !== null && typeof (seg as { text?: unknown }).text === "string") return ((seg as { text: string }).text).trim();
+  return "";
 }
 
 /** v3: answer a web-search approval (once | meeting | always | deny). */

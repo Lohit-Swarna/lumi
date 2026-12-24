@@ -6,18 +6,21 @@ import {
   ClipboardCopy,
   ExternalLink,
   FileText,
+  Info,
   Languages,
   ListChecks,
   Loader2,
   LogOut,
   MessageSquare,
   Mic,
+  Monitor,
   NotebookPen,
   Send,
   ScrollText,
   Share2,
   Sparkles,
   StickyNote,
+  TriangleAlert,
   UserRoundX,
   Users,
   Volume2,
@@ -34,6 +37,7 @@ import { ErrorState } from "../components/ErrorState";
 import { ExportMenu } from "../components/ExportMenu";
 import { ActionItemsPanel } from "../components/meeting/ActionItemsPanel";
 import { ArtifactsPanel } from "../components/meeting/ArtifactsPanel";
+import { EmailRecapButton } from "../components/meeting/EmailRecap";
 import { NotesPanel } from "../components/meeting/NotesPanel";
 import { Avatar, ModeBadge, PlatformIcon, speakerColor, StatusBadge } from "../components/meeting-bits";
 import { Page } from "../components/PageHeader";
@@ -56,12 +60,51 @@ import { useEvents } from "../lib/events";
 import { recapText } from "../lib/exporters";
 import { clock, languageName, meetingTitle, ms, platformLabel, when } from "../lib/format";
 import { initialLiveState, liveMeetingReducer, participantsOf, pendingSuggestions } from "../lib/meetingReducer";
+import type { MeetingNotice } from "../lib/notices";
 import type { Interaction, Segment } from "../lib/types";
 import { cn, copyText } from "../lib/utils";
 
 const POLICY_LABEL = { auto: "Answers automatically", suggest: "Suggests for approval", silent: "Never interrupts" } as const;
 
+function ScreenLine({ s, flash }: { s: Segment; flash?: boolean }) {
+  return (
+    <motion.li
+      id={`seg-${s.id}`}
+      data-offset={s.offset_s}
+      data-source="screen"
+      layout="position"
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={cn("my-1 flex scroll-mt-24 gap-3 rounded-sm border border-blue/25 bg-blue-soft px-3 py-2", flash && "ring-2 ring-[var(--mm-ring)]")}
+    >
+      <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-1 text-blue" aria-hidden><Monitor className="size-3.5" /></span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2 text-[12px]">
+          <span className="font-medium text-blue">On the screen</span>
+          <span className="tabular-nums text-faint">{clock(s.offset_s)}</span>
+        </div>
+        <p className="mt-0.5 whitespace-pre-wrap text-[13px] leading-relaxed text-fg">{s.text}</p>
+      </div>
+    </motion.li>
+  );
+}
+
+function Notices({ notices }: { notices: MeetingNotice[] }) {
+  if (!notices.length) return null;
+  return (
+    <ul aria-label="Call updates" className="mb-4 space-y-1.5">
+      {notices.map((n) => (
+        <li key={`${n.kind}-${n.at}`} className={cn("flex items-start gap-2 rounded-sm border px-3 py-1.5 text-[12.5px]", n.tone === "warn" ? "border-warn/30 text-warn" : "border-line text-muted")}>
+          {n.tone === "warn" ? <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
+          <span>{n.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function TranscriptLine({ s, botName, flash }: { s: Segment; botName: string; flash?: boolean }) {
+  if (s.source === "screen") return <ScreenLine s={s} flash={flash} />;
   const ai = s.source === "assistant";
   return (
     <motion.li
@@ -76,7 +119,7 @@ function TranscriptLine({ s, botName, flash }: { s: Segment; botName: string; fl
       <Avatar name={s.speaker} assistant={ai} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2 text-[12px]">
-          <span className="font-medium" style={{ color: ai ? "var(--mm-violet)" : speakerColor(s.speaker) }}>{ai ? botName : s.speaker}</span>
+          <span className="font-medium" style={{ color: ai ? "var(--mm-violet)" : speakerColor(s.speaker) }}>{ai ? botName : s.speaker || "Participant"}</span>
           {s.source === "chat" && <span className="inline-flex items-center gap-1 text-muted"><MessageSquare className="size-3" aria-hidden />chat</span>}
           {ai && <span className="text-muted">assistant</span>}
           <span className="tabular-nums text-faint">{clock(s.offset_s)}</span>
@@ -304,7 +347,8 @@ export default function MeetingPage() {
   const connected = useEvents(id, (event) => {
     dispatch({ type: "event", event });
     if (event.type === "status") upsert(event.data);
-    if (event.type === "error") toast.error("Lumi hit a problem", event.data.message);
+    // the host muting Lumi is shown as a notice on the page, not as a problem
+    if (event.type === "error" && (event.data as { kind?: string }).kind !== "muted_by_host") toast.error("Lumi hit a problem", event.data.message);
   });
 
   // Reload once when the stream reconnects, to catch up on anything missed.
@@ -456,12 +500,15 @@ export default function MeetingPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" icon={<ClipboardCopy />} loading={recapBusy === "copy"} disabled={!!recapBusy} onClick={copyRecap}>Copy recap</Button>
           {live && inCall && <Button variant="outline" icon={<Share2 />} loading={recapBusy === "share"} disabled={!!recapBusy} onClick={shareRecap}>Share recap in the call</Button>}
+          <EmailRecapButton meetingId={m.id} />
           <ExportMenu id={m.id} name={meetingTitle(m)} page={() => ({ detail: d, artifacts: state.artifacts ?? [] })} />
           {live && <Button variant="danger-soft" icon={<LogOut />} disabled={m.status === "ending"} onClick={() => setLeaveOpen(true)}>Leave</Button>}
         </div>
       </header>
 
       <AnimatePresence>{state.speaking && <SpeakingBar text={state.speaking.text} botName={m.bot_name} />}</AnimatePresence>
+
+      <Notices notices={state.notices ?? []} />
 
       {waiting.length > 0 && (
         <section aria-label="Waiting for your OK" className="mb-6 space-y-3">

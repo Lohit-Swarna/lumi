@@ -28,6 +28,9 @@ export type ToWorker =
   | { target: "sw"; kind: "prompt/answer"; tabId: number; action: "join" | "decline"; consent: boolean }
   | { target: "sw"; kind: "prompt/refresh"; tabId: number }
   | { target: "sw"; kind: "settings/changed" }
+  // v4: pairing with the Lumi app on this computer, and describing the shared screen
+  | { target: "sw"; kind: "pair/refresh"; force?: boolean }
+  | { target: "sw"; kind: "session/screen" }
   // from the offscreen document
   | { target: "sw"; kind: "offscreen/event"; event: ServerEvent }
   | { target: "sw"; kind: "offscreen/conn"; state: ConnState; info: StateInfo; stats: StreamStats; level: number }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, sanitizeSettings, normalizeBaseUrl, isLocalUrl, originPattern, meetingDashboardUrl } from "../../src/shared/settings";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, sanitizeSettings, normalizeBaseUrl, isLocalUrl, originPattern, meetingDashboardUrl, migrateSettings } from "../../src/shared/settings";
 
 function memoryArea() {
   const data: Record<string, unknown> = {};
@@ -22,7 +22,8 @@ beforeEach(() => {
 describe("settings storage", () => {
   it("returns defaults when nothing is stored", async () => {
     expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS.backendUrl).toBe("http://localhost:8000");
+    // no team address: the extension pairs with Lumi on this computer
+    expect(DEFAULT_SETTINGS.backendUrl).toBe("");
     expect(DEFAULT_SETTINGS.voiceReplies).toBe(false);
     expect(DEFAULT_SETTINGS.speakIntoCall).toBe(false);
     expect(DEFAULT_SETTINGS.includeMic).toBe(false);
@@ -61,8 +62,20 @@ describe("URL helpers", () => {
     expect(isLocalUrl("https://mm.example.com")).toBe(false);
     expect(originPattern("https://mm.example.com:8443/x")).toBe("https://mm.example.com/*");
   });
-  it("builds dashboard links (same origin as the backend by default)", () => {
-    expect(meetingDashboardUrl(DEFAULT_SETTINGS, "abc")).toBe("http://localhost:8000/meetings/abc");
-    expect(meetingDashboardUrl({ ...DEFAULT_SETTINGS, dashboardUrl: "http://localhost:5173" }, "abc")).toBe("http://localhost:5173/meetings/abc");
+  it("builds meeting page links (team address, or the hidden override; none for the app on this computer)", () => {
+    expect(meetingDashboardUrl(DEFAULT_SETTINGS, "https://lumi.example.org", "abc")).toBe("https://lumi.example.org/meetings/abc");
+    expect(meetingDashboardUrl({ ...DEFAULT_SETTINGS, dashboardUrl: "http://localhost:5173" }, "", "abc")).toBe("http://localhost:5173/meetings/abc");
+    expect(meetingDashboardUrl(DEFAULT_SETTINGS, "", "abc")).toBe("");
+  });
+});
+
+describe("v4 migration", () => {
+  it("clears the old default local address so the extension pairs instead", () => {
+    expect(migrateSettings({ backendUrl: "http://localhost:8000", apiToken: "" })).toMatchObject({ backendUrl: "" });
+    expect(migrateSettings({ backendUrl: "http://127.0.0.1:8000/" })).toMatchObject({ backendUrl: "" });
+    // a team address, or the old address with an access code, is the user's choice and stays
+    expect(migrateSettings({ backendUrl: "https://lumi.example.org", apiToken: "" })).toBeNull();
+    expect(migrateSettings({ backendUrl: "http://localhost:8000", apiToken: "abc" })).toBeNull();
+    expect(migrateSettings({ botName: "Nova", backendUrl: "http://localhost:8000" })).toMatchObject({ botName: "Lumi", backendUrl: "" });
   });
 });

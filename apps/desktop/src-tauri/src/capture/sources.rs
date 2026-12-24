@@ -5,7 +5,7 @@
 //! |---------|-------------------------------|------------------------------------------------------|
 //! | Linux   | PulseAudio/PipeWire source    | monitor of the default sink (`@DEFAULT_MONITOR@`)    |
 //! | Windows | cpal (WASAPI)                 | cpal WASAPI loopback (input stream on the output)    |
-//! | macOS   | cpal (CoreAudio)              | not yet (needs ScreenCaptureKit / a process tap)     |
+//! | macOS   | cpal (CoreAudio)              | ScreenCaptureKit audio (macOS 13+, `sck.rs`)         |
 
 use super::resample::{downmix, i16_to_f32, Resampler};
 use std::collections::VecDeque;
@@ -212,6 +212,22 @@ fn pulse_thread(label: &str, device: Option<String>, fifo: Fifo, stop: Arc<Atomi
     Ok(SourceHandle { label: desc, thread })
 }
 
+/// The error a system-audio source returns when macOS's "Screen & System Audio Recording"
+/// permission is missing.
+pub const SCREEN_PERMISSION_ERROR: &str = "screen-recording-permission";
+
+#[cfg(target_os = "macos")]
+fn macos_13_or_later() -> bool {
+    std::process::Command::new("/usr/bin/sw_vers")
+        .arg("-productVersion")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .and_then(|v| v.trim().split('.').next().and_then(|m| m.parse::<u32>().ok()))
+        .map(|major| major >= 13)
+        .unwrap_or(true)
+}
+
 /// Start the microphone source.
 pub fn start_mic(device: Option<String>, fifo: Fifo, stop: Arc<AtomicBool>) -> Result<SourceHandle, String> {
     #[cfg(target_os = "linux")]
@@ -238,8 +254,11 @@ pub fn start_system(fifo: Fifo, stop: Arc<AtomicBool>) -> Result<SourceHandle, S
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = (fifo, stop);
-        Err("capturing what you hear is not available on macOS yet; Lumi listens through the microphone".into())
+        if !macos_13_or_later() {
+            let _ = (fifo, stop);
+            return Err("capturing what you hear needs macOS 13 or later; Lumi listens through the microphone".into());
+        }
+        super::sck::start(fifo, stop)
     }
     #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
     {

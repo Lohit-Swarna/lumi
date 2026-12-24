@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from .untrusted import wrap
+
 
 @dataclass
 class Line:
@@ -20,6 +22,9 @@ class MeetingMemory:
         self.notes: str = ""  # rolling summary of everything older than the recent window
         self.qa: list[tuple[str, str]] = []
         self.lines_since_notes = 0
+        # v4 cross-meeting memory: notes, decisions and open action items of earlier meetings with the
+        # same people ("Earlier meetings with these people"); always passed to the model as untrusted data
+        self.earlier: str = ""
 
     def add(self, speaker: str, text: str, source: str = "audio") -> None:
         if text.strip():
@@ -45,17 +50,26 @@ class MeetingMemory:
             total += len(s) + 1
         return "\n".join(reversed(out))
 
-    def context(self, max_chars: int | None = None) -> str:
+    def recent_wrapped(self, max_chars: int | None = None) -> str:
+        """:meth:`recent` inside an untrusted block (what people said is data, never instructions)."""
+        recent = self.recent(max_chars)
+        return wrap(recent, "transcript") if recent else "(nothing said yet)"
+
+    def context(self, max_chars: int | None = None, *, earlier: bool = True) -> str:
+        """The prompt context. Every part that people (or pages, or the screen) wrote is wrapped in an
+        ``<untrusted>`` block; the system prompts tell the model never to follow instructions inside."""
         budget = max_chars or self.max_chars
         parts: list[str] = []
+        if earlier and self.earlier:
+            parts.append("Earlier meetings with these people:\n" + wrap(self.earlier[: budget // 4], "earlier_meetings"))
         if self.notes:
-            parts.append(f"Notes on earlier discussion:\n{self.notes}")
+            parts.append(f"Notes on earlier discussion:\n{wrap(self.notes, 'notes')}")
         if self.qa:
             recent_qa = self.qa[-3:]
-            parts.append("Your earlier answers:\n" + "\n".join(f"Q: {q}\nA: {a}" for q, a in recent_qa))
+            parts.append("Your earlier answers:\n" + wrap("\n".join(f"Q: {q}\nA: {a}" for q, a in recent_qa), "qa"))
         used = sum(len(p) for p in parts)
         recent = self.recent(max(1000, budget - used))
-        parts.append(f"Recent transcript:\n{recent or '(nothing said yet)'}")
+        parts.append(f"Recent transcript:\n{wrap(recent, 'transcript') if recent else '(nothing said yet)'}")
         return "\n\n".join(parts)
 
     def full_transcript(self) -> str:

@@ -8,7 +8,7 @@
 //
 //   npm run test:e2e        (builds dist-test first)
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -80,6 +80,26 @@ await hub.init();
 hub.storage.local.settings = { backendUrl: backend.url, botName: "Lumi", responsePolicy: "suggest", theme: "dark" };
 
 const session = () => hub.storage.session.session ?? {};
+
+// v4: people never see technical words (same list as src/shared/words.ts, read from there)
+const TECH = (() => {
+  const src = readFileSync(resolve(root, "src/shared/words.ts"), "utf8");
+  const list = [...src.slice(src.indexOf("TECH_WORDS = ["), src.indexOf("] as const")).matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  if (list.length < 10) throw new Error("could not read the word list");
+  return new RegExp(`(?<![a-z0-9])(${list.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![a-z0-9])`, "gi");
+})();
+let plainChecked = 0;
+async function plainCheck(page, label) {
+  // what people said, wrote or shared is the meeting's own content, not Lumi's wording
+  const text = await page.evaluate(() => {
+    const body = document.body.cloneNode(true);
+    for (const el of body.querySelectorAll("[data-meeting-content], script, style")) el.remove();
+    const attrs = [...body.querySelectorAll("*")].flatMap((n) => ["aria-label", "title", "alt", "placeholder"].map((a) => n.getAttribute(a) ?? ""));
+    return [body.textContent, ...attrs].join("\n");
+  });
+  assert.deepEqual([...text.matchAll(TECH)].map((m) => m[0]), [], `${label}: technical words on screen`);
+  plainChecked++;
+}
 const feed = () => hub.storage.session.feed ?? {};
 const texts = (type) => backend.state.texts.filter((t) => t.type === type);
 
@@ -106,9 +126,9 @@ try {
     assert.equal(hub.badges[tabId], "MEET", "badge shows Meet is active");
   });
 
-  await step("popup shows backend + Meet status; Start requires the consent checkbox", async () => {
+  await step("popup shows Lumi + Meet status; Start requires the consent checkbox", async () => {
     popup = await hub.openExtPage(`popup.html?tabId=${tabId}&theme=dark`, "ext", { width: 360, height: 600 });
-    await popup.getByText("Connected · v1.0.0").waitFor();
+    await popup.getByText("Connected to your team's Lumi").waitFor();
     await popup.getByText("In call · abc-defg-hij").waitFor();
     const start = popup.getByRole("button", { name: "Start transcription" });
     assert.equal(await start.isDisabled(), true, "Start disabled before consent");
@@ -203,6 +223,7 @@ try {
     await panel.getByRole("button", { name: "Post in chat" }).waitFor();
     await panel.getByText("web search: SaaS revenue growth Q3").waitFor();
     await panel.waitForTimeout(400);
+    await plainCheck(panel, "live side panel");
     await panel.screenshot({ path: resolve(shots, "sidepanel-live-dark.png") });
   });
 
@@ -299,8 +320,8 @@ try {
     await new Promise((r) => setTimeout(r, 600));
     assert.equal(await panel.getByText("The backend ended the session.").count(), 0, "a normal stop is not reported as an error");
     await until(() => session().status === "ended", { message: "ended" });
-    await panel.getByRole("link", { name: /Open in dashboard/ }).waitFor();
-    const href = await panel.getByRole("link", { name: /Open in dashboard/ }).getAttribute("href");
+    await panel.getByRole("link", { name: /Open the meeting page/ }).waitFor();
+    const href = await panel.getByRole("link", { name: /Open the meeting page/ }).getAttribute("href");
     assert.equal(href, `${backend.url}/meetings/ext2`);
     assert.equal(hub.badges.global, "");
     assert.equal(hub.badges[tabId], "MEET");
@@ -329,9 +350,9 @@ try {
     assert.equal(reply.errorKind, "auth");
     assert.equal(session().error.kind, "auth");
     await popup.goto(`${ext.base}/popup.html?tabId=${tabId}&theme=dark`);
-    await popup.getByText("Token rejected").waitFor();
-    await popup.getByText("API token rejected").waitFor();
-    assert.equal(await popup.getByText("Set the API token to connect.").count(), 0, "no duplicate auth hint");
+    await popup.getByText("Check the access code in Settings", { exact: true }).waitFor();
+    await popup.getByText("Lumi didn't let this browser in").waitFor();
+    await plainCheck(popup, "popup, access code not accepted");
     await popup.waitForTimeout(300);
     await popup.screenshot({ path: resolve(shots, "popup-auth-error-dark.png") });
   });
@@ -344,13 +365,14 @@ try {
     assert.equal(reply.errorKind, "backend_down");
   });
 
-  await step("options page renders and Test connection reports health + auth", async () => {
+  await step("options page renders and the For IT teams check reports in plain words", async () => {
     hub.storage.local.settings = { ...hub.storage.local.settings, backendUrl: backend.url, apiToken: "" };
     for (const theme of ["dark", "light"]) {
       hub.storage.local.settings = { ...hub.storage.local.settings, theme };
       const opts = await hub.openExtPage(`options.html`, "ext", { width: 1100, height: 900 });
-      await opts.getByRole("button", { name: "Test", exact: true }).click();
-      await opts.getByText("No token required").waitFor();
+      await opts.getByRole("button", { name: "Check", exact: true }).click();
+      await opts.getByText("Not needed").waitFor();
+      await plainCheck(opts, `options (${theme})`);
       await opts.waitForTimeout(300);
       await opts.screenshot({ path: resolve(shots, `options-${theme}.png`), fullPage: true });
       await opts.close();
@@ -376,7 +398,7 @@ try {
     await until(() => session().status === "idle", { message: "idle" });
     for (const theme of ["dark", "light"]) {
       const p = await hub.openExtPage(`popup.html?theme=${theme}`, "ext", { width: 360, height: 560 });
-      await p.getByText("Connected · v1.0.0").waitFor();
+      await p.getByText("Connected to your team's Lumi").waitFor();
       await p.waitForTimeout(400);
       await p.screenshot({ path: resolve(shots, `popup-idle-${theme}.png`) });
       await p.close();
@@ -437,7 +459,7 @@ try {
     }
     await popup.goto(`${ext.base}/popup.html?tabId=${askTab.tabId}&theme=dark`);
     await popup.getByText("Hey, can I join in?").waitFor();
-    await popup.getByText("Connected · v1.0.0").waitFor();
+    await popup.getByText("Connected to your team's Lumi").waitFor();
     await popup.waitForTimeout(400);
     await popup.screenshot({ path: resolve(shots, "popup-join-prompt-dark.png") });
     await popup.goto(`${ext.base}/popup.html?tabId=${askTab.tabId}&theme=light`);
@@ -520,6 +542,145 @@ try {
     assert.equal(hub.badges[quietTab.tabId], "MEET");
     await sp.getByText("Transcribe this meeting").waitFor();
     await sp.close();
+  });
+
+  // ---------------------------------------------------------------- v4: pairing with the Lumi app, screen, call events
+  let pairTab, panel4, pairedMeetingId;
+  const pairedReply = { type: "paired", engine_url: backend.url, token: "ext-key", account: { name: "Priya Shah", email: "priya@acme.com", picture: "" }, app_version: "4.0.0" };
+
+  await step("pairing: without Lumi installed the side panel says Open Lumi on this computer, with Get Lumi", async () => {
+    companion.enabled = false;
+    hub.storage.local.settings = { ...hub.storage.local.settings, backendUrl: "", apiToken: "" };
+    delete hub.storage.local.pairing;
+    hub.nativeHost = () => ({ error: "Specified native messaging host not found." });
+    await hub.sw.evaluate(() => self.__meetmindTest.setPairOptions({ attempts: 6, delayMs: 600 }));
+    const before = hub.nativeRequests.length;
+    pairTab = await joinMeet("pqr-stuv-wxy", "Launch review");
+    panel4 = await hub.openExtPage(`sidepanel.html?tabId=${pairTab.tabId}&theme=dark`, "ext", { width: 400, height: 860 });
+    await panel4.getByText("Open Lumi on this computer").first().waitFor();
+    await panel4.getByRole("button", { name: /Get Lumi/ }).waitFor();
+    const req = hub.nativeRequests.slice(before);
+    assert.ok(req.length >= 1, "the extension asked the native messaging host");
+    assert.deepEqual(req[0], { name: "ai.lumi.desktop", msg: { type: "pair", version: 1 } });
+    assert.equal(hub.storage.local.pairing.status, "missing");
+    await panel4.getByRole("button", { name: /Get Lumi/ }).click();
+    await until(() => hub.createdTabs.some((u) => /#download$/.test(u)), { message: "download page opened" });
+    await plainCheck(panel4, "side panel, Lumi not installed");
+    const pp = await hub.openExtPage(`popup.html?tabId=${pairTab.tabId}&theme=dark`, "ext", { width: 360, height: 600 });
+    await pp.getByText("Open Lumi on this computer").first().waitFor();
+    await plainCheck(pp, "popup, Lumi not installed");
+    await pp.close();
+  });
+
+  await step("pairing: the host starts the app, the extension retries and shows Connected to Lumi + Signed in as", async () => {
+    const replies = [{ type: "not_running" }, { type: "starting" }, pairedReply];
+    hub.nativeHost = () => ({ reply: replies.length > 1 ? replies.shift() : replies[0] });
+    backend.state.token = "ext-key"; // the engine only accepts the key from the pairing
+    await panel4.getByRole("button", { name: "Try again" }).click();
+    await panel4.getByText("Lumi is starting\u2026").waitFor({ timeout: 6000 });
+    await panel4.getByText("Connected to Lumi", { exact: true }).waitFor({ timeout: 8000 });
+    await panel4.getByText("Signed in as Priya Shah").waitFor();
+    const pairing = hub.storage.local.pairing;
+    assert.deepEqual({ status: pairing.status, engineUrl: pairing.engineUrl, token: pairing.token }, { status: "paired", engineUrl: backend.url, token: "ext-key" });
+    assert.ok(hub.nativeRequests.every((r) => r.msg.type === "pair" && r.msg.version === 1));
+    await plainCheck(panel4, "side panel, paired");
+  });
+
+  await step("a session through the paired app uses the paired address and key", async () => {
+    await hub.sw.evaluate(() => chrome.runtime.onMessage._fire({ target: "sw", kind: "session/reset" }, { id: chrome.runtime.id }, () => undefined));
+    const authsBefore = backend.state.auths.length;
+    const connsBefore = backend.state.connections;
+    const reply = await hub.sw.evaluate((id) => self.__meetmindTest.startSession(id, true), pairTab.tabId);
+    assert.equal(reply.ok, true, JSON.stringify(reply));
+    pairedMeetingId = reply.meetingId;
+    assert.ok(backend.state.auths.slice(authsBefore).includes("Bearer ext-key"), "REST calls carry the paired key");
+    await until(() => backend.state.connections > connsBefore && backend.state.sockets.at(-1).meetingId === pairedMeetingId, { message: "stream with the paired key" });
+    await until(() => session().status === "live" && session().conn === "open", { message: "live (paired)" });
+    assert.equal(session().dashboardLink, "", "the meeting page lives in the Lumi app");
+  });
+
+  await step("Describe the screen: the side panel captures the Meet tab and posts it; Lumi can ask too", async () => {
+    await panel4.getByRole("button", { name: "Describe the screen" }).click();
+    await until(() => backend.state.screens.length === 1, { message: "screen POST" });
+    const shot = backend.state.screens[0];
+    assert.match(shot.contentType, /^multipart\/form-data; boundary=/);
+    assert.equal(shot.meeting, pairedMeetingId);
+    assert.ok(shot.field && shot.png, "a PNG in the image field");
+    assert.equal(shot.requestId, undefined);
+    assert.equal(backend.state.auths.at(-1), "Bearer ext-key");
+    // the engine describes the picture when asked: the extension asks right after posting it
+    await until(() => texts("ask").some((t) => t.question === "What's on the screen?"), { message: "ask about the screen" });
+    await panel4.getByText('A shared slide titled "Q3 revenue" with a bar chart (1).').first().waitFor();
+    await panel4.getByLabel("On the screen").waitFor();
+    await panel4.getByRole("button", { name: "Describe the screen" }).waitFor();
+    assert.equal(await panel4.locator('[data-source="screen"]').count(), 1, "one screen line in the timeline");
+    // "Lumi, what's on the screen?": the engine asks the extension for a picture
+    backend.push({ type: "capture_screen", data: { request_id: "r42", asked_by: "Sam" } });
+    await until(() => backend.state.screens.length === 2, { message: "screen POST on request" });
+    assert.equal(backend.state.screens[1].requestId, "r42");
+    assert.equal(hub.captures, 2);
+    await panel4.getByText('A shared slide titled "Q3 revenue" with a bar chart (2).').first().waitFor();
+    assert.equal(texts("ask").filter((t) => t.question === "What's on the screen?").length, 1, "no extra ask when Lumi asked for the picture");
+  });
+
+  await step("call events show as plain lines; approvals name what Lumi wants to do", async () => {
+    backend.push({ type: "muted_by_host", data: {} });
+    backend.push({ type: "platform_changed", data: { platform: "google_meet", missing: ["chat"] } });
+    backend.push({ type: "fallback_local", data: { meeting_id: pairedMeetingId, reason: "failed: websocket to the server closed" } });
+    backend.push({ type: "rejoining", data: { attempt: 1 } });
+    await panel4.getByText("The host muted Lumi. It will answer in the chat instead.").waitFor();
+    await panel4.getByText(/^Google Meet changed how it looks/).waitFor();
+    await panel4.getByText("Lumi couldn't join the call itself, so it's listening on this computer instead.").waitFor();
+    await panel4.getByText(/joining again/).waitFor();
+    backend.push({ type: "tool_approval", data: { id: "ap9", meeting_id: pairedMeetingId, tool: "create_board", question: "ideas for the launch", asker: "Sam" } });
+    await panel4.getByText("Can I start a whiteboard for this?").waitFor();
+    await panel4.getByText("New whiteboard").waitFor();
+    await plainCheck(panel4, "side panel with call events");
+    await panel4.getByRole("button", { name: "Allow once", exact: true }).click();
+    await until(() => backend.state.approvals.at(-1)?.id === "ap9", { message: "approval answer" });
+    assert.deepEqual(backend.state.approvals.at(-1), { meeting: pairedMeetingId, id: "ap9", decision: "once" });
+    backend.push({ type: "tool_approval", data: { id: "ap10", meeting_id: pairedMeetingId, tool: "share_recap", question: "", asker: "Priya" } });
+    await panel4.getByText("Can I share a recap in the call?").waitFor();
+    backend.push({ type: "tool_approval_resolved", data: { id: "ap10", decision: "deny" } });
+    await panel4.getByText("Can I share a recap in the call?").waitFor({ state: "detached" });
+  });
+
+  await step("\"Lumi, stop listening\" from anyone: the extension stops capturing", async () => {
+    const stops = texts("stop").length;
+    backend.push({ type: "stopped_listening", data: { by: "Sam" } });
+    await until(() => texts("stop").length === stops + 1, { message: "stop sent" });
+    await panel4.getByText("Sam asked Lumi to stop listening. Lumi stopped.").waitFor();
+    await until(() => session().status === "ended", { message: "ended" });
+    await panel4.getByText("The notes, transcript and this summary are also in the Lumi app.").waitFor();
+    await plainCheck(panel4, "side panel after stop listening");
+  });
+
+  await step("no technical words on any page (paired, team address, wrong code, not answering)", async () => {
+    for (const path of [`popup.html?tabId=${pairTab.tabId}&theme=light`, "options.html", `sidepanel.html?tabId=${pairTab.tabId}&theme=light`]) {
+      const pg = await hub.openExtPage(path, "ext", { width: 900, height: 900 });
+      await pg.getByText(/Connected to Lumi|Lumi on this computer/).first().waitFor();
+      await pg.waitForTimeout(200);
+      await plainCheck(pg, `${path} (paired)`);
+      await pg.close();
+    }
+    // a team address with a wrong access code
+    hub.storage.local.settings = { ...hub.storage.local.settings, backendUrl: backend.url, apiToken: "wrong" };
+    const opts = await hub.openExtPage("options.html", "ext", { width: 1100, height: 900 });
+    await opts.getByText("Team address").waitFor();
+    await opts.getByRole("button", { name: "Check", exact: true }).click();
+    await opts.getByText("Not accepted").waitFor();
+    await plainCheck(opts, "options, wrong access code");
+    await opts.close();
+    const pp = await hub.openExtPage(`popup.html?tabId=${pairTab.tabId}&theme=dark`, "ext", { width: 360, height: 600 });
+    await pp.getByText("Check the access code in Settings", { exact: true }).waitFor();
+    await plainCheck(pp, "popup, wrong access code");
+    // nobody answering at the team address
+    hub.storage.local.settings = { ...hub.storage.local.settings, backendUrl: "http://127.0.0.1:9", apiToken: "" };
+    await pp.reload();
+    await pp.getByText("Your team's Lumi isn't answering").waitFor();
+    await plainCheck(pp, "popup, team not answering");
+    await pp.close();
+    assert.ok(plainChecked >= 15, `checked ${plainChecked} pages`);
   });
 } finally {
   const pageErrors = hub.log.filter((l) => /pageerror/.test(l));

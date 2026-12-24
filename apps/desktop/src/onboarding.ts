@@ -10,10 +10,11 @@ import { mascotSvg, setMascot } from "./lib/mascot";
 import { POLICY_CARDS } from "./lib/policy";
 import { componentLabel, eta, friendlyError, initialSetup, PROFILE_INFO, rate, reduce, statusLabel, totals, visibleComponents, type SetupEvent, type SetupState } from "./lib/setup";
 import { api, call, esc, inTauri, on, setDemo } from "./lib/tauri";
+import { calendarView, canLeaveWelcome, loadAuth, onAccountClick, watchAuth, welcomeView } from "./account/onboarding";
 import type { CompanionSettings, JoinPolicy, SetupComponent, SetupStatus, SystemInfo } from "./lib/types";
 
-type Step = "welcome" | "privacy" | "setup" | "download" | "permissions" | "joining" | "finish";
-const STEPS: Step[] = ["welcome", "privacy", "setup", "download", "permissions", "joining", "finish"];
+type Step = "welcome" | "calendar" | "privacy" | "setup" | "download" | "permissions" | "joining" | "finish";
+const STEPS: Step[] = ["welcome", "calendar", "privacy", "setup", "download", "permissions", "joining", "finish"];
 const RAIL: { step: Step; label: string }[] = [
   { step: "welcome", label: "Welcome" },
   { step: "privacy", label: "Your privacy" },
@@ -46,7 +47,7 @@ function dispatch(ev: SetupEvent) {
 
 // ------------------------------------------------------------------------------- views
 function rail() {
-  const current = ui.step === "download" ? "setup" : ui.step;
+  const current = ui.step === "download" ? "setup" : ui.step === "calendar" ? "welcome" : ui.step;
   const idx = RAIL.findIndex((r) => r.step === current);
   return `<aside class="rail">
     <div class="rail-brand"><span class="rail-orb">${mascotSvg("rail-lumi")}</span><span class="word">Lumi</span></div>
@@ -218,7 +219,8 @@ let renderedStep: Step | null = null;
 function render() {
   const fresh = renderedStep !== ui.step;
   renderedStep = ui.step;
-  const view = { welcome, privacy, setup: setupView, download: downloadView, permissions, joining, finish }[ui.step]();
+  // v4: the welcome is the sign-in screen ("Continue with ..."), then the calendar step
+  const view = { welcome: () => welcomeView(mascotSvg("big"), welcome), calendar: calendarView, privacy, setup: setupView, download: downloadView, permissions, joining, finish }[ui.step]();
   const scroll = app.querySelector(".content")?.scrollTop ?? 0;
   app.innerHTML = `<div class="shell ${ui.step} ${fresh ? "" : "settled"}">${rail()}<main class="content" data-step="${ui.step}">${view}</main></div>`;
   if (!fresh) app.querySelector(".content")!.scrollTop = scroll;
@@ -242,6 +244,8 @@ function renderMiniProgress() {
 
 // ------------------------------------------------------------------------------- actions
 async function go(step: Step) {
+  // nobody gets past the welcome without signing in (unless this copy of Lumi allows skipping)
+  if (step !== "welcome" && step !== "calendar" && !canLeaveWelcome()) step = "welcome";
   ui.step = step;
   ui.error = "";
   render();
@@ -279,6 +283,7 @@ async function install(profile?: "standard" | "light") {
 
 app.addEventListener("click", async (ev) => {
   const t = ev.target as HTMLElement;
+  if (await onAccountClick(t, { render, go: (s) => go(s as Step) })) return;
   const goEl = t.closest<HTMLElement>("[data-go]");
   if (goEl) return go(goEl.dataset.go as Step);
   const act = t.closest<HTMLElement>("[data-act]")?.dataset.act;
@@ -355,6 +360,11 @@ async function start() {
     ui.profile = s.setup_profile;
     ui.policy = s.companion?.join_policy ?? "ask";
     if (s.onboarding_step && STEPS.includes(s.onboarding_step as Step)) ui.step = s.onboarding_step as Step;
+  }
+  if (inTauri) {
+    await loadAuth();
+    await watchAuth(render);
+    if (!canLeaveWelcome()) ui.step = "welcome";
   }
   await on<{ type: string; data: SetupComponent & { ready?: boolean } }>("lumi://setup", (e) => {
     if (e.type === "setup_progress") dispatch({ type: "progress", component: e.data, at: Date.now() });

@@ -14,6 +14,10 @@ class LLMError(RuntimeError):
     pass
 
 
+class VisionUnavailable(LLMError):
+    """The language model in use can't look at pictures (no vision model / no ``--mmproj`` projector)."""
+
+
 def clean_output(text: str) -> str:
     """Remove reasoning blocks that some open models emit."""
     text = _THINK_RE.sub("", text)
@@ -54,6 +58,16 @@ class LLM(ABC):
 
     async def stream(self, messages: list[Message], **kw: Any) -> AsyncIterator[str]:
         yield await self.chat(messages, **kw)
+
+    #: False when the backend certainly can't take images; True when it may (the server decides).
+    def supports_vision(self) -> bool:
+        return False
+
+    async def describe_image(self, image: bytes, mime: str, *, system: str, prompt: str,
+                             max_tokens: int = 300) -> str:
+        """One vision request: ``system`` + ``prompt`` + the picture. Raises :class:`VisionUnavailable`
+        when the model can't see images (backends override this)."""
+        raise VisionUnavailable("this language model can't look at pictures")
 
     async def health(self) -> dict[str, Any]:
         return {"ok": True}

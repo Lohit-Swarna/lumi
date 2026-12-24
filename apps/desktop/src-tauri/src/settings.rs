@@ -152,6 +152,40 @@ impl CompanionSettings {
     }
 }
 
+/// "Use a team server" (Settings > Advanced): Lumi's engine runs on a server the user's company
+/// runs; this app then starts no engine of its own and the participant runs on that server.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct TeamServer {
+    /// the server's address, e.g. `https://lumi.example.com`
+    pub url: String,
+    /// the access code IT gave out (the server's `MA_API_TOKEN` or a session token)
+    #[serde(default)]
+    pub token: String,
+}
+
+impl TeamServer {
+    /// Normalise the address the user typed: trim, add `https://` when no scheme was given, drop a
+    /// trailing slash. Errors are worded for people, not engineers.
+    pub fn normalized(&self) -> Result<TeamServer, String> {
+        let mut url = self.url.trim().trim_end_matches('/').to_string();
+        if url.is_empty() {
+            return Err("Enter the address your IT team gave you.".into());
+        }
+        if !url.contains("://") {
+            url = format!("https://{url}");
+        }
+        match url::Url::parse(&url) {
+            Ok(u) if (u.scheme() == "http" || u.scheme() == "https") && u.host_str().is_some() && u.query().is_none() => {}
+            _ => return Err("That address doesn't look right. It usually looks like lumi.yourcompany.com.".into()),
+        }
+        let token = self.token.trim().to_string();
+        if token.len() > 4096 || token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err("That access code doesn't look right. Copy it again without spaces.".into());
+        }
+        Ok(TeamServer { url, token })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -200,6 +234,10 @@ pub struct Settings {
     pub companion_monitor: Option<String>,
     /// Last known `settings.companion` from the backend.
     pub companion: CompanionSettings,
+    /// v4: talk to a team server instead of the engine on this computer (`None` = this computer).
+    pub team_server: Option<TeamServer>,
+    /// v4: look for updates on start and once a day (release builds with an update key only).
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -231,6 +269,8 @@ impl Default for Settings {
             companion_positions: BTreeMap::new(),
             companion_monitor: None,
             companion: CompanionSettings::default(),
+            team_server: None,
+            auto_update: true,
         }
     }
 }
@@ -238,6 +278,9 @@ impl Default for Settings {
 impl Settings {
     /// Base URL of the backend (no trailing slash).
     pub fn backend_url(&self) -> String {
+        if let Some(t) = self.team() {
+            return t.url.trim().trim_end_matches('/').to_string();
+        }
         match self.backend_mode {
             BackendMode::External if !self.external_backend_url.trim().is_empty() => {
                 self.external_backend_url.trim().trim_end_matches('/').to_string()
@@ -250,14 +293,37 @@ impl Settings {
         self.ollama_url.trim().trim_end_matches('/').to_string()
     }
 
-    /// Token for API calls: the configured one (external mode) or `MA_API_TOKEN` from the env.
+    /// The team server, when one is set (with an address).
+    pub fn team(&self) -> Option<&TeamServer> {
+        self.team_server.as_ref().filter(|t| !t.url.trim().is_empty())
+    }
+
+    /// This app runs the engine itself (the default): no team server and the bundled sidecar.
+    pub fn runs_local_engine(&self) -> bool {
+        self.team().is_none() && self.backend_mode == BackendMode::Sidecar
+    }
+
+    /// Token for API calls: the team server's access code; the configured one (external mode);
+    /// `MA_API_TOKEN` (extra variables or the app's environment); or, for the engine this app
+    /// runs, the local token it was started with (`engine_link`).
     pub fn token(&self) -> Option<String> {
-        self.api_token
+        if let Some(t) = self.team() {
+            return Some(t.token.trim().to_string()).filter(|t| !t.is_empty());
+        }
+        self.token_with_local(crate::engine_link::tokens().map(|t| t.api_token.as_str()))
+    }
+
+    pub fn token_with_local(&self, local: Option<&str>) -> Option<String> {
+        let explicit = self
+            .api_token
             .clone()
             .filter(|t| !t.trim().is_empty())
             .or_else(|| self.extra_env.get("MA_API_TOKEN").cloned())
             .or_else(|| std::env::var("MA_API_TOKEN").ok())
-            .filter(|t| !t.trim().is_empty())
+            .filter(|t| !t.trim().is_empty());
+        explicit.or_else(|| {
+            (self.backend_mode == BackendMode::Sidecar).then(|| local.map(String::from)).flatten().filter(|t| !t.is_empty())
+        })
     }
 
     /// Normalise and check user input. Returns a human readable error.
@@ -296,6 +362,9 @@ impl Settings {
             if !key.starts_with("MA_") || !key.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') {
                 return Err(format!("Extra variable '{key}' must look like MA_SOMETHING"));
             }
+        }
+        if let Some(t) = &self.team_server {
+            self.team_server = if t.url.trim().is_empty() { None } else { Some(t.normalized()?) };
         }
         for p in self.companion_positions.values_mut() {
             p.y = if p.y.is_finite() { p.y.clamp(0.0, 1.0) } else { 0.62 };
@@ -337,7 +406,14 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
     }
     let tmp = path.with_extension("json.tmp");
     {
-        let mut f = fs::File::create(&tmp)?;
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600); // it can hold the team server's access code
+        }
+        let mut f = opts.open(&tmp)?;
         f.write_all(serde_json::to_string_pretty(settings)?.as_bytes())?;
         f.sync_all()?;
     }
@@ -525,6 +601,62 @@ mod tests {
         let store = SettingsStore::open(path.clone());
         store.update(|s| s.companion.join_mode = "participant_bot".into()).unwrap();
         assert_eq!(load(&path).companion.join_mode, "participant_bot");
+    }
+
+    #[test]
+    fn team_server_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let store = SettingsStore::open(path.clone());
+        assert!(store.get().runs_local_engine());
+        let saved = store
+            .update(|s| s.team_server = Some(TeamServer { url: " lumi.acme.com/ ".into(), token: " code123 ".into() }))
+            .unwrap();
+        let t = saved.team_server.clone().unwrap();
+        assert_eq!(t.url, "https://lumi.acme.com");
+        assert_eq!(t.token, "code123");
+        assert_eq!(saved.backend_url(), "https://lumi.acme.com");
+        assert_eq!(saved.token().as_deref(), Some("code123"));
+        assert!(!saved.runs_local_engine(), "no engine on this computer with a team server");
+        // persisted
+        let reopened = SettingsStore::open(path.clone());
+        assert_eq!(reopened.get().team_server, saved.team_server);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        // bad input gets a friendly message; an empty address turns the team server off
+        assert!(store.update(|s| s.team_server = Some(TeamServer { url: "ftp://x".into(), token: String::new() })).is_err());
+        assert!(store.update(|s| s.team_server = Some(TeamServer { url: "lumi.acme.com".into(), token: "a b".into() })).is_err());
+        let off = store.update(|s| s.team_server = Some(TeamServer { url: "  ".into(), token: "x".into() })).unwrap();
+        assert_eq!(off.team_server, None);
+        assert!(off.runs_local_engine());
+        // an http address on the local network stays http
+        let lan = store.update(|s| s.team_server = Some(TeamServer { url: "http://10.0.0.5:8000".into(), token: String::new() })).unwrap();
+        assert_eq!(lan.backend_url(), "http://10.0.0.5:8000");
+        assert_eq!(lan.token(), None);
+        // files without the field load with no team server and updates on
+        fs::write(&path, r#"{"backend_port": 8000}"#).unwrap();
+        let s = load(&path);
+        assert_eq!(s.team_server, None);
+        assert!(s.auto_update);
+    }
+
+    #[test]
+    fn local_engine_token() {
+        let s = Settings::default();
+        if std::env::var_os("MA_API_TOKEN").is_none() {
+            assert_eq!(s.token_with_local(Some("local-tok")).as_deref(), Some("local-tok"));
+            assert_eq!(s.token_with_local(None), None);
+            // an external engine never gets the local token
+            let ext = Settings { backend_mode: BackendMode::External, external_backend_url: "http://x:1".into(), ..Settings::default() };
+            assert_eq!(ext.token_with_local(Some("local-tok")), None);
+        }
+        // an explicit MA_API_TOKEN (extra variables) wins: the sidecar is started with it too
+        let mut s = Settings::default();
+        s.extra_env.insert("MA_API_TOKEN".into(), "mine".into());
+        assert_eq!(s.token_with_local(Some("local-tok")).as_deref(), Some("mine"));
     }
 
     #[test]

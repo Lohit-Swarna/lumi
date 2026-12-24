@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,7 @@ class Services:
     setup: SetupManager | None = None
     local_runtime: LlamaCppRuntime | None = None  # the bundled llama-server (llm_backend=llamacpp)
     artifacts: Any = None  # ArtifactService: meeting docs and whiteboards
+    account: Any = None  # AccountService (app.account): the signed-in owner, owner() -> (name, email) | None
     _background: set = field(default_factory=set)
 
     def __post_init__(self) -> None:
@@ -89,6 +91,9 @@ class Services:
         if self.artifacts is None:
             from .artifacts import ArtifactService
             self.artifacts = ArtifactService(self)
+        if self.account is None:
+            from ..account import AccountService
+            self.account = AccountService(self.db, self.bus)
         self.runtime.on_change(self.apply_runtime)
         self.apply_runtime(None, self.runtime.current())
 
@@ -113,6 +118,17 @@ class Services:
         if self.settings.llama_model_path:
             return Path(self.settings.llama_model_path).expanduser()
         return self.setup.llm_path() if self.setup else None
+
+    def chat_mmproj_path(self) -> Path | None:
+        """The vision projector for the chat model (``MA_LLAMA_MMPROJ_PATH``, else the downloaded one that
+        belongs to the same model variant). With an explicit ``MA_LLAMA_MODEL_PATH`` only the explicit
+        projector is used, so a projector never gets paired with a model it wasn't made for."""
+        explicit = getattr(self.settings, "llama_mmproj_path", "") or os.environ.get("MA_LLAMA_MMPROJ_PATH", "")
+        if explicit:
+            return Path(explicit).expanduser()
+        if self.settings.llama_model_path:
+            return None
+        return self.setup.mmproj_path() if self.setup else None
 
     def embedding_model_path(self) -> Path | None:
         if self.settings.llama_embedding_model_path:
@@ -212,7 +228,8 @@ def build_services(settings: Settings) -> Services:
     local_runtime = None
     if settings.llm_backend == "llamacpp" or settings.embedding_backend == "llamacpp":
         local_runtime = LlamaCppRuntime(settings, chat_model=lambda: holder["svc"].chat_model_path(),
-                                        embedding_model=lambda: holder["svc"].embedding_model_path())
+                                        embedding_model=lambda: holder["svc"].embedding_model_path(),
+                                        chat_mmproj=lambda: holder["svc"].chat_mmproj_path())
     stt = build_stt(settings)
     if isinstance(stt, FasterWhisperSTT):  # use the downloaded model folder when there is one
         local = setup.whisper_dir(settings.whisper_model)

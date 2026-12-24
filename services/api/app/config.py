@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
     database_url: str = ""  # defaults to sqlite in data_dir
     api_token: str = ""  # when set, every API call needs "Authorization: Bearer <token>"
+    # MA_EXTENSION_TOKEN: a second token accepted only on the endpoints the browser extension uses
+    # (see security.EXTENSION_SCOPE); the desktop app hands it to the extension through native messaging.
+    extension_token: str = ""
     admin_password: str = ""  # enables POST /api/auth/login (signed 7-day session tokens)
     secret_key: str = ""  # HMAC key for session tokens; generated and kept in data_dir when empty
     session_ttl_s: int = 7 * 24 * 3600
@@ -47,7 +50,9 @@ class Settings(BaseSettings):
     # OpenAI-compatible server at openai_base_url) or "fake" (tests / demos without a model)
     llm_backend: str = ""
     ollama_url: str = "http://localhost:11434"
-    ollama_model: str = "qwen3:4b"
+    # v4: a vision-language model (describes a shared screen); "light" machines get qwen3-vl:2b-instruct
+    # (runtime_settings picks it from the RAM size while this is left at the default)
+    ollama_model: str = "qwen3-vl:4b-instruct"
     ollama_timeout: float = 120.0
     llm_temperature: float = 0.3
     llm_context_chars: int = 12000

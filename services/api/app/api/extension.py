@@ -5,6 +5,8 @@ The desktop companion's ``listen_local`` sessions (``mode: "local"``) use the sa
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import logging
 from typing import Any, Literal
@@ -87,9 +89,25 @@ class SimpleMsg(BaseModel):
     type: Literal["stop", "ping"]
 
 
+class AudioFormatMsg(BaseModel):
+    """v4: ``tagged: true`` -> every following binary frame starts with one source byte (m / s / 0x00)."""
+    type: Literal["audio_format"]
+    tagged: bool = False
+
+
+class AudioMsg(BaseModel):
+    """v4: one chunk of PCM16 as base64 with its source, for clients that can't send binary frames."""
+    type: Literal["audio"]
+    source: Literal["mic", "system", ""] = ""
+    pcm_b64: str = Field(..., min_length=2, max_length=60_000)
+
+
+SOURCE_TAGS = {0x6D: "mic", 0x73: "system", 0x00: ""}
+
 MESSAGES: dict[str, type[BaseModel]] = {"chat": ChatMsg, "participants": ParticipantsMsg, "ask": AskMsg,
                                         "chat_sent": ChatSentMsg, "approve": ApproveMsg, "dismiss": DismissMsg,
-                                        "stop": SimpleMsg, "ping": SimpleMsg}
+                                        "stop": SimpleMsg, "ping": SimpleMsg, "audio_format": AudioFormatMsg,
+                                        "audio": AudioMsg}
 
 
 def _event(meeting_id: str, kind: str, data: Any) -> dict[str, Any]:
@@ -129,6 +147,7 @@ async def extension_stream(ws: WebSocket, meeting_id: str) -> None:
     out = bridge.attach()
     busq = bus.subscribe(meeting_id)
     _put(out, _event(meeting_id, "status", session.meeting.to_dict()))
+    tagged = False  # per socket: binary frames carry a source byte (v4 "audio_format")
 
     def spawn(coro) -> None:  # noqa: ANN001
         session._spawn(coro)  # owned by the session: a reconnect doesn't cancel a question being answered
@@ -158,6 +177,7 @@ async def extension_stream(ws: WebSocket, meeting_id: str) -> None:
             await ws.send_json(event)
 
     async def handle_text(raw: str) -> None:
+        nonlocal tagged
         if len(raw) > MAX_TEXT_FRAME:
             error("Message too large")
             return
@@ -181,6 +201,18 @@ async def extension_stream(ws: WebSocket, meeting_id: str) -> None:
             spawn(guarded(session.ask_from_extension(msg.question, msg.broadcast), "ask"))
         elif isinstance(msg, ChatSentMsg):
             bridge.chat_sent(msg.text)
+        elif isinstance(msg, AudioFormatMsg):
+            tagged = msg.tagged
+        elif isinstance(msg, AudioMsg):
+            try:
+                pcm = base64.b64decode(msg.pcm_b64, validate=True)
+            except (ValueError, binascii.Error):
+                error("Invalid audio: pcm_b64 is not base64")
+                return
+            if len(pcm) > max_frame:
+                error(f"Audio frame too large ({len(pcm)} bytes, max {max_frame})")
+                return
+            bridge.feed_pcm(pcm, msg.source)
         elif isinstance(msg, ApproveMsg):
             spawn(guarded(session.approve(msg.interaction_id, chat=msg.chat, voice=msg.voice), "approve"))
         elif isinstance(msg, DismissMsg):
@@ -202,7 +234,16 @@ async def extension_stream(ws: WebSocket, meeting_id: str) -> None:
                     error(f"Audio frame too large ({len(data)} bytes, max {max_frame})")
                     await asyncio.sleep(0.05)
                     return "frame-too-large"
-                bridge.feed_pcm(data)
+                if tagged:
+                    if not data:
+                        continue
+                    source = SOURCE_TAGS.get(data[0])
+                    if source is None:
+                        error("Unknown audio source tag (expected 'm', 's' or 0)")
+                        continue
+                    bridge.feed_pcm(data[1:], source)
+                else:
+                    bridge.feed_pcm(data)
                 continue
             text = msg.get("text")
             if text is not None:

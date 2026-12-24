@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ..config import Settings
-from .base import LLM, LLMError, parse_json
+from .base import LLM, LLMError, VisionUnavailable, parse_json
 from .fake import FakeLLM
 from .ollama import OllamaLLM
 from .openai_compat import OpenAICompatLLM
@@ -18,7 +18,8 @@ def build_llm(settings: Settings, runtime=None) -> LLM:  # noqa: ANN001
         if runtime is None:
             raise ValueError("llm_backend=llamacpp needs the local runtime")
         return OpenAICompatLLM(runtime.chat_url, "local", timeout=settings.ollama_timeout,
-                               temperature=settings.llm_temperature, name="llamacpp", health_fn=runtime.llm_health)
+                               temperature=settings.llm_temperature, name="llamacpp", health_fn=runtime.llm_health,
+                               vision=getattr(runtime, "vision", None) or False)
     if settings.llm_backend == "openai":
         if not settings.openai_base_url:
             raise ValueError("llm_backend=openai needs MA_OPENAI_BASE_URL")
@@ -28,4 +29,4 @@ def build_llm(settings: Settings, runtime=None) -> LLM:  # noqa: ANN001
     raise ValueError(f"unknown llm backend {settings.llm_backend!r}")
 
 
-__all__ = ["LLM", "LLMError", "FakeLLM", "OllamaLLM", "OpenAICompatLLM", "build_llm", "parse_json"]
+__all__ = ["LLM", "LLMError", "VisionUnavailable", "FakeLLM", "OllamaLLM", "OpenAICompatLLM", "build_llm", "parse_json"]

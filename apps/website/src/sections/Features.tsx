@@ -4,9 +4,13 @@ import {
   CalendarPlus,
   FileText,
   Globe,
+  History,
   Languages,
   ListChecks,
+  Mail,
   MessagesSquare,
+  MicOff,
+  Monitor,
   Send,
   UserRound,
   type LucideIcon,
@@ -150,8 +154,8 @@ export const FEATURES: Feature[] = [
   },
   {
     icon: UserRound,
-    title: "Joins as a visible participant",
-    body: "On Google Meet and Microsoft Teams, Lumi joins under its own name and says hello in the chat. With other apps it listens on your computer.",
+    title: "Joins as its own participant",
+    body: "On Google Meet, Microsoft Teams and Zoom, Lumi joins under its own name, Lumi, and says hello in the chat. With other apps it listens on your computer.",
   },
   {
     icon: MessagesSquare,
@@ -159,9 +163,24 @@ export const FEATURES: Feature[] = [
     body: "Answers land in the meeting chat, with sources, so nobody has to stop talking. Want to hear them too? Turn on spoken answers.",
   },
   {
+    icon: Monitor,
+    title: "Describes the shared screen",
+    body: "\u201cLumi, what's on the screen?\u201d Lumi looks at what's being shared and says what's there: the slide, the chart, the numbers. It keeps the words, not the picture.",
+  },
+  {
+    icon: History,
+    title: "Remembers the people you meet",
+    body: "Meeting the same people again? Lumi brings back what you decided and what's still open from your last meetings with them. You can turn this off.",
+  },
+  {
+    icon: MicOff,
+    title: "\u201cLumi, stop listening\u201d",
+    body: "Anyone in the call can say it. Lumi stops right away, says so in the chat and leaves. You can bring it back with one click.",
+  },
+  {
     icon: ListChecks,
     title: "Notes and action items, live",
-    body: "Notes and action items with owners build up as you talk. Change anything and Lumi keeps your edits.",
+    body: "Notes, decisions and action items with owners build up as you talk. Change anything and Lumi keeps your edits.",
   },
   {
     icon: Send,
@@ -169,9 +188,14 @@ export const FEATURES: Feature[] = [
     body: "\u201cLumi, share a recap.\u201d The notes so far and the action items land in the chat while everyone is still there.",
   },
   {
+    icon: Mail,
+    title: "Recap by your own email",
+    body: "One click opens an email to everyone who was there, ready in your own Gmail or Outlook. You check it and send it. Lumi never sends mail for you.",
+  },
+  {
     icon: BookOpenText,
     title: "A page for every meeting",
-    body: "Notes, transcript, action items, docs and whiteboards in one place. Edit it, and export the whole page when you need it.",
+    body: "Notes, transcript with who said what, action items, docs and whiteboards in one place. Search across all of them, edit, and export.",
   },
   {
     icon: Brain,
@@ -181,7 +205,7 @@ export const FEATURES: Feature[] = [
   {
     icon: CalendarPlus,
     title: "Add it from your calendar",
-    body: "See your upcoming meetings and pick, one by one: Lumi asks you, joins by itself, or skips it.",
+    body: "Sign in with Google or Microsoft and Lumi sees your upcoming meetings. Pick, one by one: Lumi asks you, joins by itself, or skips it.",
   },
   {
     icon: Languages,
@@ -210,8 +234,8 @@ export function Features() {
   return (
     <Section id="features" className="border-t border-line">
       <SectionHeader id="features" eyebrow="What Lumi does" title="A colleague who never misses a word.">
-        Lumi joins your call, answers in writing, builds docs while you talk and keeps the notes, so you can stay in the
-        conversation.
+        Lumi joins your call as its own participant, answers in writing, builds docs while you talk, describes the shared
+        screen when asked and keeps the notes, so you can stay in the conversation.
       </SectionHeader>
       <Reveal className="mt-14 overflow-hidden rounded-lg border border-line">
         <div className="grid gap-px bg-line md:grid-cols-2">

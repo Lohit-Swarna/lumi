@@ -9,7 +9,10 @@ import json
 import re
 from typing import Any, Callable
 
-from .base import LLM, Message
+from .base import LLM, Message, VisionUnavailable
+
+SCREEN_DESCRIPTION = ("The shared screen shows a slide titled \"Q3 roadmap\" with three bullet points: "
+                      "launch in Lisbon, hire two engineers and cut costs by 10%.")
 
 Handler = Callable[[list[Message]], str]
 
@@ -17,17 +20,33 @@ Handler = Callable[[list[Message]], str]
 class FakeLLM(LLM):
     name = "fake"
 
-    def __init__(self, handler: Handler | None = None):
+    def __init__(self, handler: Handler | None = None, *, vision: bool = True,
+                 screen_description: str = SCREEN_DESCRIPTION):
         self.handler = handler
         self.calls: list[list[Message]] = []
+        self.vision = vision
+        self.screen_description = screen_description
+        self.images: list[tuple[int, str]] = []  # (bytes, mime) of pictures it was shown
+
+    def supports_vision(self) -> bool:
+        return self.vision
+
+    async def describe_image(self, image: bytes, mime: str, *, system: str, prompt: str,
+                             max_tokens: int = 300) -> str:
+        if not self.vision:
+            raise VisionUnavailable("the fake model has no vision")
+        self.images.append((len(image), mime))
+        self.calls.append([{"role": "system", "content": system}, {"role": "user", "content": prompt}])
+        return self.screen_description
 
     async def chat(self, messages: list[Message], *, temperature: float | None = None,
                    max_tokens: int | None = None, json_mode: bool = False) -> str:
         self.calls.append(messages)
         if self.handler:
             return self.handler(messages)
+        from ..agent.untrusted import unwrap
         system = messages[0]["content"] if messages else ""
-        user = messages[-1]["content"] if messages else ""
+        user = unwrap(messages[-1]["content"]) if messages else ""  # the stand-in reads the data inside blocks
         task = _task(system)
         if task == "route":
             q = _field(user, "Question")

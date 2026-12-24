@@ -61,10 +61,18 @@ export interface Prompt {
 }
 
 export interface Toast {
-  kind: "joined" | "quiet" | "left" | "ended" | "error" | "info" | string;
+  kind: "joined" | "quiet" | "left" | "ended" | "error" | "info" | "warning" | "stopped" | "update" | string;
   text: string;
   until_ms: number;
+  /** v4: a button on the toast */
+  action?: ToastAction | null;
 }
+
+/** v4: "Rejoin" after Lumi stopped listening or left, the macOS permission, "Restart" for an update. */
+export type ToastAction = "rejoin" | "screen_permission" | "restart_update";
+
+/** v4: what Lumi asks the owner before doing (contract v4, tool approvals have kinds). */
+export type ToolKind = "web_search" | "create_doc" | "create_board" | "share_recap";
 
 export interface ActiveMeeting {
   meeting_id: string;
@@ -78,6 +86,10 @@ export interface ActiveMeeting {
   recording: boolean;
   connected: boolean;
   warning: string | null;
+  /** v4: the meeting link (for "Rejoin") */
+  url?: string | null;
+  /** v4: one line about the call right now ("Getting back into the call…", "The host muted Lumi") */
+  note?: string | null;
 }
 
 export interface SetupSummary {
@@ -125,6 +137,12 @@ export interface Snapshot {
   backend_up: boolean;
   onboarding_done: boolean;
   now_ms: number;
+  /** v4: offer "Rejoin" for this meeting */
+  rejoin?: ActiveMeeting | null;
+  /** v4 (macOS): system audio needs the "Screen & System Audio Recording" permission */
+  needs_screen_permission?: boolean;
+  /** v4: a downloaded update waits for a restart (its version) */
+  update_ready?: string | null;
 }
 
 export interface SetupComponent {
@@ -150,4 +168,19 @@ export interface SystemInfo {
   total_memory_bytes: number;
   recommended_profile: "standard" | "light";
   version: string;
+}
+
+/** v4: "Use a team server" (Settings > Advanced). */
+export interface TeamServer {
+  url: string;
+  token: string;
+}
+
+/** v4: Settings > About > updates. */
+export interface UpdateInfo {
+  current_version: string;
+  enabled: boolean;
+  reason: string | null;
+  ready_version: string | null;
+  auto_update: boolean;
 }

@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import { ArrowUpRight, Check, Languages, MessageSquare, MessageSquareText, ShieldCheck, Volume2, X } from "lucide-react";
+import { ArrowUpRight, Check, Languages, MessageSquare, MessageSquareText, Monitor, ShieldCheck, Volume2, X } from "lucide-react";
 import { Button, ICON_SM, Spinner, cx } from "../ui/components";
 import { splitCitations } from "../shared/protocol";
 import type { Feed, Pending } from "../shared/feed";
@@ -40,9 +40,23 @@ function domainOf(s: Source): string {
 }
 
 export function SegmentRow({ seg, showHeader }: { seg: Segment; showHeader: boolean }) {
+  if (seg.source === "screen") {
+    // a description of the shared screen, styled apart from what people said
+    return (
+      <div className="mm-fade-in my-2 rounded-md border border-blue/25 bg-blue/[0.06] px-3 py-2" data-source="screen" data-meeting-content>
+        <div className="mb-0.5 flex items-baseline gap-2">
+          <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-blue">
+            <Monitor size={11} strokeWidth={2} /> On the screen
+          </span>
+          <span className="font-mono text-[10.5px] tabular-nums text-faint">{formatOffset(seg.offset_s)}</span>
+        </div>
+        <p className="text-[12.5px] leading-[1.5] text-fg/90">{seg.text}</p>
+      </div>
+    );
+  }
   const speaker = seg.speaker || (seg.source === "chat" ? "Chat" : "Speaker");
   return (
-    <div className={cx("mm-fade-in", showHeader ? "pt-3" : "pt-1")}>
+    <div className={cx("mm-fade-in", showHeader ? "pt-3" : "pt-1")} data-meeting-content>
       {showHeader && (
         <div className="mb-0.5 flex items-baseline gap-2">
           <span className={cx("text-[12px] font-medium", speakerTone(speaker))}>{speaker}</span>
@@ -121,6 +135,7 @@ export function InteractionCard({ it, botName }: { it: Interaction; botName: str
 
   return (
     <article
+      data-meeting-content
       className={cx(
         "mm-fade-in my-3 rounded-md border bg-surface-1",
         it.status === "suggested" ? "border-violet/30 shadow-[0_0_0_3px_var(--mm-violet-soft)]" : "border-line",
@@ -200,7 +215,7 @@ export function InteractionCard({ it, botName }: { it: Interaction; botName: str
 
 export function PendingCard({ p, botName }: { p: Pending; botName: string }) {
   return (
-    <div className="mm-fade-in my-3 rounded-md border border-dashed border-line-strong bg-surface-1/60 px-3 py-2.5">
+    <div className="mm-fade-in my-3 rounded-md border border-dashed border-line-strong bg-surface-1/60 px-3 py-2.5" data-meeting-content>
       <div className="flex items-center gap-2">
         <Spinner size={13} />
         <span className="mm-shimmer text-[12.5px] font-medium">{botName} is researching...</span>

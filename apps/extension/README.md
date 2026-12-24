@@ -31,13 +31,19 @@ Requires Chrome (or Chromium) 116 or newer.
 
 ## Configure
 
-Open the extension's **Settings** (gear icon in the popup):
+There is nothing to set up for normal use. The extension pairs with the Lumi app on this computer by itself
+through Chrome native messaging (host `ai.lumi.desktop`, contract v4 "Extension pairing"): on install, on browser
+start and whenever the side panel opens it asks the host for the app's local address and an extension-only key,
+and keeps them in `chrome.storage.local`. People only ever see "Connected to Lumi", "Lumi is starting…" or "Open
+Lumi on this computer" (with **Get Lumi** when the app is not installed). The stable extension ID comes from the
+`key` in `manifest.json` and is written in [`EXTENSION_ID`](EXTENSION_ID); the store upload zip leaves the key out
+(the Chrome Web Store assigns its own ID). The UI never shows technical words (unit and end-to-end tests check it).
+
+Options:
 
 | Setting | Default | Notes |
 |---|---|---|
-| Backend URL | `http://localhost:8000` | Your Lumi backend. A non-local address makes Chrome ask for permission to reach that origin (optional host permission, requested only then). |
-| API token | empty | Needed when the backend sets `MA_API_TOKEN` (a session token from the dashboard login also works). Stored in `chrome.storage.local` only, never synced. |
-| Dashboard URL | empty | Empty means the backend origin, which serves the dashboard by default. |
+| For IT teams: team address and access code | empty | Only for a shared Lumi run by an IT team. Empty means Lumi on this computer. A non-local address makes Chrome ask for permission to reach it. The code stays in `chrome.storage.local`. |
 | Assistant name | `Lumi` | Existing installs that still had the old default `Nova` are moved to `Lumi` on update. |
 | Response policy | Suggest | **Auto**: answers are posted automatically. **Suggest**: answers wait in the side panel for your approval. **Never interrupt** (`silent`): transcription and answers to what you ask in the side panel only. |
 | Chat replies | on | Allow answers to be typed into the Meet chat (by policy or approval). |
@@ -46,7 +52,11 @@ Open the extension's **Settings** (gear icon in the popup):
 | Speak into the call (experimental) | off | Everyone in the call hears the assistant. Enable before joining, then reload Meet. |
 | Theme | System | Dark, light or follow the system. |
 
-Use **Test connection** to check `GET /api/health`, `GET /api/auth/status` and the token.
+For a team address, **Check** reports whether it answers and whether the access code is accepted.
+
+**Describe the screen** (side panel, while live) takes a picture of the meeting tab with
+`chrome.tabs.captureVisibleTab`, sends it to `POST /api/meetings/{id}/screen` and asks Lumi what is on it; Lumi
+also asks for a picture by itself (`capture_screen`) when someone says "Lumi, what's on the screen?".
 
 ## Use
 
@@ -78,6 +88,7 @@ Start from the toolbar popup: Chrome only allows tab capture after you invoke th
 | `sidePanel` | The live side panel. |
 | `activeTab` | Tab capture requires that you invoked the extension on the tab. |
 | `scripting` | Inject the content script into Meet tabs that were open before install, and register the optional "Speak into the call" script only while it is enabled. |
+| `nativeMessaging` | Pair with the Lumi app on this computer (host `ai.lumi.desktop`): it hands over the local address and an extension-only key, so there is nothing to type. |
 | `https://meet.google.com/*` | Detect the call, read the chat panel, type approved replies, show the indicator. |
 | `http://localhost/*`, `http://127.0.0.1/*` | Reach a local backend. |
 | optional `<all_urls>` | Requested at runtime only for the single origin of a non-local backend URL you save. |

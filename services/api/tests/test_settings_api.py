@@ -24,10 +24,14 @@ def client(services):
 
 def test_get_settings_shape_and_env_defaults(client):
     s = client.get("/api/settings").json()
-    assert set(s) == {"assistant", "models", "audio", "language", "privacy", "search", "companion", "tools", "guests"}
+    assert {"assistant", "models", "audio", "language", "privacy", "search", "companion", "tools", "guests",
+            "memory"} <= set(s)
+    assert s["memory"] == {"cross_meeting": True}  # v4
     # v3: answers in writing by default (spoken answers are opt-in)
     assert s["assistant"] == {"bot_name": "Lumi", "response_policy": "auto", "voice_replies": False, "chat_replies": True}
-    assert s["models"]["llm_model"] == "qwen3:4b" and s["models"]["embedding_model"] == "nomic-embed-text"
+    # v4: a vision-language model, the 2B one on machines with less than 12 GB of memory
+    assert s["models"]["llm_model"] in ("qwen3-vl:4b-instruct", "qwen3-vl:2b-instruct")
+    assert s["models"]["embedding_model"] == "nomic-embed-text"
     assert s["models"]["piper_voice"] == "en_US-ljspeech-medium"
     assert s["audio"]["vad_engine"] == "energy"  # from the test settings
     assert s["privacy"] == {"retention_days": 0, "require_consent": True}
@@ -40,7 +44,8 @@ def test_get_settings_shape_and_env_defaults(client):
         "show_companion": True, "launch_at_login": True, "event_choices": {}}
     assert s["guests"] == {"mode": "notes_only", "team_domains": [], "team_names": []}
     # the test fixture allows web search (see conftest); the product default is "ask"
-    assert s["tools"] == {"web_search": "allow", "approval_timeout_s": 90}
+    assert s["tools"] == {"web_search": "allow", "approval_timeout_s": 90, "create_doc": "ask", "create_board": "ask",
+                          "share_recap": "ask"}
 
 
 def test_put_deep_merges_and_persists(client, services, settings):
@@ -109,7 +114,8 @@ def test_llm_model_switches_at_runtime(settings, tmp_path):
         assert c.put("/api/settings", json={"models": {"llm_model": "llama3.2:3b"}}).status_code == 200
         c.post("/api/assistant/translate", json={"text": "hello", "target": "fr"})
         assert c.get("/api/config").json()["model"] == "llama3.2:3b"
-    assert used == ["qwen3:4b", "llama3.2:3b"]
+    # the runtime default (v4: the vision-language model) replaces the constructor's model at start
+    assert used[0] in ("qwen3-vl:4b-instruct", "qwen3-vl:2b-instruct") and used[1:] == ["llama3.2:3b"]
     # and the stored choice is applied when the server starts again
     svc2 = Services(settings=settings, db=Database(settings.resolved_database_url), bus=EventBus(),
                     llm=OllamaLLM("http://ollama", "qwen3:4b"), search=None, reader=None, stt=FakeSTT(), tts=FakeTTS())

@@ -68,3 +68,4 @@ export function primaryDownload(os: OS, urls: Record<DownloadKey, string>): { la
   const url = key ? urls[key] : "";
   return { label, href: url || "#download", ready: Boolean(url) };
 }
+

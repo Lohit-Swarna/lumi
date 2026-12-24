@@ -1,48 +1,95 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Mock Teams</title>
+<!-- Imitates the Teams web client (selectors/teams.json) for the end-to-end tests. -->
 <style>
  body{font-family:"Segoe UI",system-ui,sans-serif;background:#f5f5f5;margin:0}
  .center{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:14px}
  button{padding:8px 16px;border-radius:4px;border:0;background:#5b5fc7;color:#fff;cursor:pointer}
  #call{display:none} #chatpane{position:fixed;right:0;top:0;bottom:0;width:320px;background:#fff;display:none;flex-direction:column}
  #list{flex:1;overflow:auto;padding:8px} [data-tid="ckeditor"]{border:1px solid #999;min-height:40px;padding:6px}
+ #stage{display:flex;flex-wrap:wrap;gap:8px;padding:8px;margin-right:330px}
+ [data-cid="calling-participant-stream"],[data-cid="calling-screen-share"]{width:300px;height:170px;background:#292929;color:#fff;position:relative;border-radius:6px}
+ [data-tid="voice-level-stream-outline"]{position:absolute;inset:0;border-radius:6px}
+ .vdi-frame-occlusion{box-shadow:inset 0 0 0 3px #7f85f5}
+ [data-tid="participant-name"]{position:absolute;left:8px;bottom:6px}
+ #banner{display:none;background:#fde300;padding:8px;text-align:center}
+ #self-view{width:240px;height:135px;background:#000}
 </style></head>
 <body>
 <div id="launcher" class="center"><p>How do you want to join your Teams meeting?</p>
   <button data-tid="joinOnWeb">Continue on this browser</button></div>
 <div id="prejoin" class="center" style="display:none">
+  <div><button data-tid="toggle-video" role="switch" aria-checked="false" title="Turn camera on">Camera</button>
+       <button data-tid="toggle-mute" role="switch" aria-checked="true" title="Mute mic">Mic</button></div>
   <input data-tid="prejoin-display-name-input" placeholder="Type your name">
   <button data-tid="prejoin-join-button">Join now</button></div>
-<div id="lobby" class="center" style="display:none"><p>Someone in the meeting should let you in soon</p></div>
+<div id="waiting" class="center" style="display:none"><p>Someone in the meeting should let you in soon</p></div>
+<div id="denied" class="center" style="display:none"><p>Sorry, but you were denied access to the meeting.</p></div>
+<div id="auth" class="center" style="display:none"><p>Your organization doesn't allow anonymous users to join this meeting. Sign in to join this meeting.</p></div>
+<div id="invalid" class="center" style="display:none"><p>We couldn't find this meeting</p></div>
 <div id="ended" class="center" style="display:none"><p>The meeting has ended</p><button>Rejoin</button></div>
+<div id="removed" class="center" style="display:none"><p>You've been removed from this meeting</p><button>Rejoin</button></div>
+<div id="disconnected" class="center" style="display:none"><p>We couldn't reconnect you to the meeting.</p><button data-tid="rejoin-button">Rejoin</button></div>
 <div id="call">
-  <div style="padding:20px">Mock Teams call</div>
-  <button id="roster-button" data-participant-count="4">People 4</button>
-  <button id="chat-button">Chat</button>
-  <button id="hangup-button" aria-label="Leave">Leave</button>
-  <div id="chatpane"><div id="list"></div><div data-tid="ckeditor" contenteditable="true" role="textbox" aria-label="Type a message"></div></div>
+  <div id="banner" role="status"></div>
+  <div style="padding:20px">Mock Teams call <video id="self-view" autoplay muted playsinline></video></div>
+  <div id="stage" data-mock-group="participants"></div>
+  <button id="microphone-button" aria-label="Mute">Mic</button>
+  <button id="video-button" aria-label="Turn camera off">Cam</button>
+  <button id="roster-button" aria-label="People" data-mock-group="participants">People <span data-tid="roster-button-tile" id="count">1</span></button>
+  <button id="chat-button" aria-label="Chat" data-mock-group="chat">Chat</button>
+  <button id="hangup-button" aria-label="Leave" data-mock-group="leave">Leave</button>
+  <div id="chatpane" data-mock-group="chat"><div id="list" data-tid="message-pane-list-viewport"></div><div data-tid="ckeditor" contenteditable="true" role="textbox" aria-label="Type a message"></div></div>
 </div>
 <script src="/mock/assets/mockcore.js"></script>
 <script>
-const P = MockCore.params, S = MockCore.stats; const $ = (id) => document.getElementById(id);
-function show(id){ for (const s of ["launcher","prejoin","lobby","ended"]) $(s).style.display = s===id ? "flex" : "none";
+const M = MockCore, S = M.stats; const $ = (id) => document.getElementById(id);
+const SCREENS = ["launcher", "prejoin", "waiting", "denied", "auth", "invalid", "ended", "removed", "disconnected"];
+let sharing = null;
+function show(id){ for (const s of SCREENS) $(s).style.display = s === id ? "flex" : "none";
   $("call").style.display = id === "call" ? "block" : "none"; }
-function addMsg(sender, text){
+function addChat(sender, text){
   const m = document.createElement("div"); m.setAttribute("data-tid", "chat-pane-message");
   const a = document.createElement("span"); a.setAttribute("data-tid", "message-author-name"); a.textContent = sender;
   const b = document.createElement("div"); b.setAttribute("data-tid", "chat-pane-message-body"); b.textContent = text;
   m.appendChild(a); m.appendChild(b); $("list").appendChild(m); S.chats.push({sender, text});
 }
+function tile(name, speaking){
+  const d = document.createElement("div"); d.setAttribute("data-cid", "calling-participant-stream");
+  d.innerHTML = `<div data-tid="voice-level-stream-outline" class="${speaking ? "vdi-frame-occlusion" : ""}"></div><span data-tid="participant-name"></span>`;
+  d.querySelector('[data-tid="participant-name"]').textContent = name; return d;
+}
+function renderPeople(people, speaking){
+  const st = $("stage"); if (!st) return; st.innerHTML = "";
+  if (sharing) {
+    const d = document.createElement("div"); d.setAttribute("data-cid", "calling-screen-share");
+    d.style.width = "640px"; d.style.height = "360px";
+    d.innerHTML = '<canvas id="share-canvas" width="640" height="360"></canvas>'; st.appendChild(d);
+  }
+  people.forEach((p) => st.appendChild(tile(p, speaking.has(p))));
+  st.appendChild(tile((S.joinedName || "You") + " (Guest)", false));
+  if ($("count")) $("count").textContent = String(people.length + 1);
+}
+const pv = document.querySelector('[data-tid="toggle-video"]'), pm = document.querySelector('[data-tid="toggle-mute"]');
+pv.onclick = () => { const on = pv.getAttribute("aria-checked") !== "true"; pv.setAttribute("aria-checked", String(on)); pv.title = on ? "Turn camera off" : "Turn camera on"; };
+pm.onclick = () => { const on = pm.getAttribute("aria-checked") !== "true"; pm.setAttribute("aria-checked", String(on)); };
 document.querySelector('[data-tid="joinOnWeb"]').onclick = () => show("prejoin");
 document.querySelector('[data-tid="prejoin-join-button"]').onclick = async () => {
-  S.joinedName = document.querySelector('[data-tid="prejoin-display-name-input"]').value;
-  show("lobby"); await new Promise(r => setTimeout(r, parseInt(P.get("admit_ms") || "1200")));
-  show("call"); await MockCore.connect();
+  S.cameraOnAtJoin = pv.getAttribute("aria-checked") === "true"; S.micOnAtJoin = pm.getAttribute("aria-checked") === "true";
+  await M.requestToJoin(document.querySelector('[data-tid="prejoin-display-name-input"]').value);
 };
+$("microphone-button").onclick = () => M.botToggleMic();
 $("chat-button").onclick = () => { $("chatpane").style.display = "flex"; };
 const ed = document.querySelector('[data-tid="ckeditor"]');
 ed.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault();
-  const v = ed.innerText.trim(); if (v) addMsg("You", v); ed.innerText = ""; } });
-$("hangup-button").onclick = () => show("ended");
-window.mock = { say: MockCore.say, stats: () => S, endCall: () => show("ended"), postChat: (s, t) => addMsg(s, t) };
+  const v = ed.innerText.trim(); if (v) addChat("You", v); ed.innerText = ""; } });
+$("hangup-button").onclick = () => { S.left = true; M.inCall = false; show("ended"); };
+M.install({
+  show, addChat, renderPeople,
+  setMicButton: (muted) => $("microphone-button").setAttribute("aria-label", muted ? "Unmute" : "Mute"),
+  banner: (text) => { $("banner").textContent = text || ""; $("banner").style.display = text ? "block" : "none"; },
+  share: (who) => { sharing = who; window.mock.setParticipants(window.mock.stats().people); },
+  texts: { networkLost: "Reconnecting… We're having trouble connecting.", mutedBy: (by) => `${by} muted you`,
+           cantUnmute: "You can't unmute right now" },
+});
 </script></body></html>

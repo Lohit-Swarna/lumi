@@ -1,0 +1,26 @@
+/* v4 accounts: the welcome screen's sign-in buttons, the calendar step and Settings > Account. */
+.signin { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 340px; margin: 10px auto 0; }
+.signin .btn { justify-content: flex-start; gap: 12px; width: 100%; }
+.signin .btn .pglyph { flex: none; opacity: 0.9; }
+.signin .btn span.grow { flex: 1; text-align: center; margin-right: 32px; }
+.signin-note { max-width: 420px; margin: 4px auto 0; font-size: 12.5px; }
+.signin-wait { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 8px; }
+.signin-wait .waiting { justify-content: center; }
+.who { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--mm-surface-1); border: 1px solid var(--mm-border); text-align: left; }
+.who .avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 650; font-size: 14px; color: #fff; background: linear-gradient(160deg, #9b7cfb, #5a3fd6); }
+.who .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.who .grow b, .who .grow small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.reads { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.reads li { display: flex; gap: 10px; align-items: flex-start; }
+.reads li::before { content: "\2713"; color: var(--mm-violet); font-weight: 700; }
+.promise { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--mm-violet-soft); border: 1px solid rgba(167, 139, 250, 0.25); font-size: 13px; }
+.acct-list { display: flex; flex-direction: column; gap: 10px; }
+.acct-warn { color: #fcd34d; }
+.danger-zone { margin-top: 18px; padding: 16px; border-radius: 12px; border: 1px solid rgba(248, 113, 113, 0.3); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(5, 5, 8, 0.66); display: grid; place-items: center; z-index: 50; }
+.modal { width: min(460px, calc(100vw - 40px)); padding: 22px 22px 18px; border-radius: 16px; background: var(--mm-surface-2, #18181f); border: 1px solid var(--mm-border-strong); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8); }
+.modal h2 { font-size: 18px; }
+.modal .check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+.modal .check input { margin-top: 3px; }
+.modal .row-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }

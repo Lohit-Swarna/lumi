@@ -4,6 +4,7 @@
 
 import type { ServerEvent } from "./protocol";
 import type { Activity, Interaction, Meeting, Segment, Summary, ToolApproval } from "./types";
+import { noticeFor, type Notice } from "./notices";
 
 export interface Pending {
   question: string;
@@ -32,6 +33,10 @@ export interface Feed {
   errors: { message: string; at: number }[];
   /** v3: web searches waiting for an OK, oldest first (absent in feeds saved by older versions) */
   approvals?: PendingApproval[];
+  /** v4: plain notices about the call (stopped listening, host muted Lumi, ...), newest last */
+  notices?: Notice[];
+  /** v4: the latest description of the shared screen */
+  screen?: { text: string; at: number; askedBy?: string } | null;
 }
 
 export const MAX_SEGMENTS = 500;
@@ -51,6 +56,8 @@ export function emptyFeed(meetingId = ""): Feed {
     speaking: null,
     errors: [],
     approvals: [],
+    notices: [],
+    screen: null,
   };
 }
 
@@ -131,9 +138,34 @@ export function applyEvent(feed: Feed, ev: ServerEvent, now: number = Date.now()
     }
     case "tool_approval_resolved":
       return resolveApproval(feed, ev.data.id);
+    case "screen_description": {
+      const screen = { text: ev.data.text, at: now, ...(ev.data.asked_by ? { askedBy: ev.data.asked_by } : {}) };
+      const id = ev.data.segment_id;
+      // The description is also a transcript line (source "screen"); add it once.
+      if (id !== undefined && feed.segments.some((s) => s.id === id)) return { ...feed, screen };
+      const seg: Segment = { id: id ?? -now, speaker: "Screen", source: "screen", text: ev.data.text };
+      return { ...applyEvent(feed, { type: "segment", meeting_id: ev.meeting_id, data: seg }, now), screen };
+    }
+    case "stopped_listening":
+    case "fallback_local":
+    case "platform_changed":
+    case "muted_by_host":
+    case "rejoining":
+      return addNotice(feed, noticeFor(ev, feed.meeting?.bot_name, now));
     default:
       return feed;
   }
+}
+
+export function addNotice(feed: Feed, n: Notice | null): Feed {
+  if (!n) return feed;
+  const list = (feed.notices ?? []).filter((x) => !(x.kind === n.kind && x.text === n.text));
+  return { ...feed, notices: [...list, n].slice(-5) };
+}
+
+/** Notices from the last `maxAgeMs` (they fade out of the side panel). */
+export function liveNotices(feed: Feed, now: number = Date.now(), maxAgeMs = 10 * 60_000): Notice[] {
+  return (feed.notices ?? []).filter((n) => now - n.at < maxAgeMs);
 }
 
 export function setInteractionStatus(feed: Feed, id: number, status: Interaction["status"]): Feed {

@@ -34,7 +34,7 @@ from .policy import APP_LABELS, evaluate, normalize_app
 log = logging.getLogger(__name__)
 
 MAX_DETECTIONS = 500
-BOT_PLATFORMS = {"google_meet", "teams"}
+BOT_PLATFORMS = {"google_meet", "teams", "zoom"}
 
 
 class CompanionError(ValueError):
@@ -247,7 +247,7 @@ class CompanionService:
                     raise CompanionError("Lumi needs the meeting link to join as a participant. "
                                          "Join with listen_local, or open the meeting from its link.")
                 if self._bot_platform(d["url"]) is None:
-                    raise CompanionError("Lumi can join as a participant only in Google Meet and Microsoft Teams; "
+                    raise CompanionError("Lumi can join as a participant only in Google Meet, Microsoft Teams and Zoom; "
                                          "use listen_local for this meeting.")
                 meeting = await self.mgr.start(url=d["url"], title=d.get("title") or "", mode="bot",
                                                response_policy="silent" if quiet else None, guests=d.get("_guests"))

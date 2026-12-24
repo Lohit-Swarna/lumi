@@ -61,6 +61,39 @@
   }
 
   const noopEvent = event();
+  let lastError;
+
+  // chrome.runtime.connectNative: the hub plays the Lumi app's native messaging host (one reply, then exit)
+  function connectNative(name) {
+    const onMsg = event();
+    const onDisc = event();
+    let connected = true;
+    const disconnect = (error) => {
+      if (!connected) return;
+      connected = false;
+      lastError = error ? { message: error } : undefined;
+      try {
+        onDisc._fire({ name });
+      } finally {
+        lastError = undefined;
+      }
+    };
+    return {
+      name,
+      onMessage: onMsg,
+      onDisconnect: onDisc,
+      disconnect: () => (connected = false),
+      postMessage: (msg) => {
+        void hub("native.send", { name, msg }).then((r) => {
+          if (!connected) return;
+          if (r && r.error) return disconnect(r.error);
+          if (r && "reply" in r) onMsg._fire(r.reply, { name });
+          disconnect("Native host has exited.");
+        });
+      },
+    };
+  }
+
   const chrome = {
     __harness: true,
     runtime: {
@@ -73,8 +106,9 @@
       getContexts: (filter) => hub("runtime.getContexts", filter),
       openOptionsPage: () => hub("runtime.openOptionsPage"),
       ContextType: { OFFSCREEN_DOCUMENT: "OFFSCREEN_DOCUMENT" },
+      connectNative,
       get lastError() {
-        return undefined;
+        return lastError;
       },
     },
     storage: { local: area("local"), session: area("session"), sync: area("sync"), onChanged },
@@ -82,6 +116,8 @@
       query: (q) => hub("tabs.query", q ?? {}),
       get: (id) => hub("tabs.get", id),
       create: (props) => hub("tabs.create", props),
+      update: (id, props) => hub("tabs.update", { id, props }),
+      captureVisibleTab: (windowId, opts) => hub("tabs.captureVisibleTab", { windowId, opts: opts ?? {} }),
       sendMessage: (tabId, msg) => hub("tabs.sendMessage", { tabId, msg }),
       onRemoved: tabsOnRemoved,
       onUpdated: tabsOnUpdated,

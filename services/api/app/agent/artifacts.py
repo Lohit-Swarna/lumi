@@ -16,6 +16,7 @@ from typing import Any
 from ..llm.base import LLMError, parse_json
 from . import prompts as P
 from .activity import ActivityLog
+from .untrusted import wrap
 
 BOARD_W, BOARD_H = 1200, 800
 NOTE_W, NOTE_H = 160, 100
@@ -217,11 +218,13 @@ class ArtifactAgent:
         lang = P.language_name(language) if language else "the language of the meeting"
         if kind == "whiteboard":
             system = P.ARTIFACT_BOARD_SYSTEM.format(name=self.bot_name, language=lang)
-            cur = (f"Current notes (JSON):\n{json.dumps({'notes': (current or {}).get('notes', [])}, ensure_ascii=False)}\n\n"
+            notes_json = json.dumps({'notes': (current or {}).get('notes', [])}, ensure_ascii=False)
+            cur = (f"Current notes (JSON):\n{wrap(notes_json, 'whiteboard')}\n\n"
                    if current and current.get("notes") else "")
         else:
             system = P.ARTIFACT_DOC_SYSTEM.format(name=self.bot_name, language=lang)
-            cur = f"Current content:\n{current['markdown']}\n\n" if current and current.get("markdown") else ""
+            cur = (f"Current content:\n{wrap(current['markdown'], 'document')}\n\n"
+                   if current and current.get("markdown") else "")
         user = P.ARTIFACT_USER.format(context=context or "(nothing said yet)", current=cur, asker=asker or "a participant",
                                       request=request)
         async with self.activity.step("answer", "artifact", f"{'revising' if cur else 'drafting'} a {kind}") as step:

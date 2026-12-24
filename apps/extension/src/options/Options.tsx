@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Check, Eye, EyeOff, FlaskConical, Mic, Plug, Shield, SlidersHorizontal, Sun, TriangleAlert } from "lucide-react";
+import { Building2, Check, ChevronRight, Eye, EyeOff, FlaskConical, Mic, Plug, Shield, SlidersHorizontal, Sun, TriangleAlert } from "lucide-react";
 import { Banner, Button, Dot, ICON, Logo, Segmented, Spinner, Toggle, cx } from "../ui/components";
-import { useSettings, useTheme } from "../ui/hooks";
+import { useLumi, useSettings, useTheme } from "../ui/hooks";
+import { LumiStatusLine } from "../ui/LumiStatus";
 import { POLICY_OPTIONS } from "../ui/policy";
 import { micPermission, requestMicAccess, type MicPermission } from "../ui/mic";
 import { testConnection, type ConnectionReport } from "../shared/backend";
@@ -59,10 +60,15 @@ export function Options() {
   const [testing, setTesting] = useState(false);
   const [mic, setMic] = useState<MicPermission>("unknown");
   const [micError, setMicError] = useState("");
+  const [itOpen, setItOpen] = useState(false);
   useTheme(draft.theme);
+  const lumi = useLumi(stored, loaded);
 
   useEffect(() => {
-    if (loaded) setDraft(stored);
+    if (loaded) {
+      setDraft(stored);
+      if (stored.backendUrl) setItOpen(true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
   useEffect(() => {
@@ -82,24 +88,21 @@ export function Options() {
 
   async function save() {
     setSaveError("");
-    const backendUrl = normalizeBaseUrl(draft.backendUrl);
-    if (!backendUrl) {
-      setSaveError("Enter a valid backend URL, for example http://localhost:8000.");
+    // empty team address: use Lumi on this computer
+    const backendUrl = draft.backendUrl.trim() ? normalizeBaseUrl(draft.backendUrl) : "";
+    if (draft.backendUrl.trim() && !backendUrl) {
+      setSaveError("That team address doesn't look right. Copy it again from your IT team.");
       return;
     }
     const dashboardUrl = draft.dashboardUrl.trim() ? normalizeBaseUrl(draft.dashboardUrl) : "";
-    if (draft.dashboardUrl.trim() && !dashboardUrl) {
-      setSaveError("Enter a valid dashboard URL or leave it empty.");
-      return;
-    }
     setSaving(true);
     try {
-      if (!isLocalUrl(backendUrl)) {
+      if (backendUrl && !isLocalUrl(backendUrl)) {
         // must run inside the click's user gesture: request before any other await
         const pattern = originPattern(backendUrl)!;
         const granted = await chrome.permissions.request({ origins: [pattern] });
         if (!granted) {
-          setSaveError(`Lumi needs permission to reach ${new URL(backendUrl).host}. Nothing was saved.`);
+          setSaveError("Chrome needs your OK to reach your team's Lumi. Nothing was saved.");
           return;
         }
       }
@@ -138,71 +141,96 @@ export function Options() {
             <Logo size={30} />
             <div>
               <h1 className="text-[17px] font-semibold tracking-[-0.015em]">Lumi settings</h1>
-              <p className="text-[12.5px] text-muted">Chrome extension for Google Meet. Everything runs against your own backend.</p>
+              <p className="text-[12.5px] text-muted">Lumi in Google Meet. It works with the Lumi app on this computer.</p>
             </div>
           </div>
         </header>
 
-        <Section icon={<Plug {...ICON} />} title="Connection" description="Your Lumi backend (the desktop app or your own server). The token stays in this browser profile and is never synced.">
-          <Field label="Backend URL" hint="Default http://localhost:8000. A non-local address asks Chrome for permission to reach it.">
-            <input className={inputCls} value={draft.backendUrl} onChange={(e) => set("backendUrl", e.target.value)} spellCheck={false} placeholder="http://localhost:8000" />
-          </Field>
-          <Field label="API token" hint="Needed when the backend sets MA_API_TOKEN (or use a session token from the dashboard login).">
-            <div className="relative">
-              <input
-                className={cx(inputCls, "pr-9 font-mono text-[12.5px]")}
-                type={showToken ? "text" : "password"}
-                value={draft.apiToken}
-                onChange={(e) => set("apiToken", e.target.value)}
-                spellCheck={false}
-                autoComplete="off"
-                placeholder="Not set"
-              />
-              <button
-                type="button"
-                onClick={() => setShowToken((v) => !v)}
-                className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted hover:text-fg"
-                aria-label={showToken ? "Hide token" : "Show token"}
-              >
-                {showToken ? <EyeOff size={14} strokeWidth={1.75} /> : <Eye size={14} strokeWidth={1.75} />}
-              </button>
-            </div>
-          </Field>
-          <Field label="Dashboard URL" hint="Leave empty when the backend serves the dashboard (the default).">
-            <input className={inputCls} value={draft.dashboardUrl} onChange={(e) => set("dashboardUrl", e.target.value)} spellCheck={false} placeholder="Same as backend" />
-          </Field>
-          <div className="mt-2 rounded-md border border-line bg-surface-1 px-3 py-2">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[12.5px] font-medium">Test connection</span>
-              <Button size="sm" onClick={runTest} disabled={testing}>
-                {testing && <Spinner size={11} />}
-                {testing ? "Testing" : "Test"}
-              </Button>
-            </div>
-            {report && (
-              <div className="mt-1 divide-y divide-line">
-                <ReportLine tone={report.reachable ? "ok" : "bad"} label="GET /api/health" value={report.reachable ? `Reachable${report.version ? ` · v${report.version}` : ""}` : "Unreachable"} />
-                {report.reachable && (
-                  <ReportLine
-                    tone={report.authRequired === undefined ? "idle" : "ok"}
-                    label="GET /api/auth/status"
-                    value={report.authRequired === undefined ? "Unknown" : report.authRequired ? "Token required" : "No token required"}
-                  />
+        <Section icon={<Plug {...ICON} />} title="Lumi on this computer" description="The extension finds the Lumi app by itself. There is nothing to set up.">
+          <div className="rounded-md border border-line bg-surface-1 px-3 py-3">
+            <LumiStatusLine lumi={lumi} />
+            {lumi.pairing.status === "paired" && !lumi.team && (
+              <div className="mt-2.5">
+                <Button size="sm" onClick={() => lumi.refresh(true)} disabled={lumi.busy}>
+                  {lumi.busy && <Spinner size={11} />}
+                  Check again
+                </Button>
+              </div>
+            )}
+          </div>
+          <p className="mt-2 text-[11.5px] leading-[1.45] text-muted">Who is signed in is managed in the Lumi app.</p>
+
+          <div className="mt-5 rounded-md border border-line">
+            <button
+              type="button"
+              aria-expanded={itOpen}
+              onClick={() => setItOpen((v) => !v)}
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[12.5px] font-medium text-fg"
+            >
+              <ChevronRight size={14} strokeWidth={1.75} className={cx("text-muted transition-transform mm-ease", itOpen && "rotate-90")} />
+              <Building2 size={14} strokeWidth={1.75} className="text-muted" />
+              For IT teams
+              {stored.backendUrl && <span className="ml-auto text-[11.5px] font-normal text-muted">In use</span>}
+            </button>
+            {itOpen && (
+              <div className="border-t border-line px-3 pb-3 pt-1">
+                <p className="pt-2 text-[11.5px] leading-[1.45] text-muted">
+                  Only if your IT team runs a shared Lumi and gave you its address. Leave this empty to use Lumi on this computer.
+                </p>
+                <Field label="Team address">
+                  <input className={inputCls} value={draft.backendUrl} onChange={(e) => set("backendUrl", e.target.value)} spellCheck={false} placeholder="From your IT team" aria-label="Team address" />
+                </Field>
+                <Field label="Access code" hint="Stays in this browser and is never synced.">
+                  <div className="relative">
+                    <input
+                      className={cx(inputCls, "pr-9 font-mono text-[12.5px]")}
+                      type={showToken ? "text" : "password"}
+                      value={draft.apiToken}
+                      onChange={(e) => set("apiToken", e.target.value)}
+                      spellCheck={false}
+                      autoComplete="off"
+                      placeholder="Not set"
+                      aria-label="Access code"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowToken((v) => !v)}
+                      className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted hover:text-fg"
+                      aria-label={showToken ? "Hide access code" : "Show access code"}
+                    >
+                      {showToken ? <EyeOff size={14} strokeWidth={1.75} /> : <Eye size={14} strokeWidth={1.75} />}
+                    </button>
+                  </div>
+                </Field>
+                {draft.backendUrl.trim() && (
+                  <div className="mt-2 rounded-md border border-line bg-surface-1 px-3 py-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[12.5px] font-medium">Check the connection</span>
+                      <Button size="sm" onClick={runTest} disabled={testing}>
+                        {testing && <Spinner size={11} />}
+                        {testing ? "Checking" : "Check"}
+                      </Button>
+                    </div>
+                    {report && (
+                      <div className="mt-1 divide-y divide-line">
+                        <ReportLine tone={report.reachable ? "ok" : "bad"} label="Your team's Lumi" value={report.reachable ? "Answering" : "Not answering"} />
+                        {report.reachable && (
+                          <ReportLine
+                            tone={report.authOk === true ? "ok" : report.authOk === false ? "bad" : "idle"}
+                            label="Access code"
+                            value={report.authOk === true ? (report.authRequired ? "Accepted" : "Not needed") : report.authOk === false ? (draft.apiToken ? "Not accepted" : "Needed") : "Not checked"}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
-                {report.reachable && (
-                  <ReportLine
-                    tone={report.authOk === true ? "ok" : report.authOk === false ? "bad" : "idle"}
-                    label="Token"
-                    value={report.authOk === true ? "Accepted" : report.authOk === false ? (draft.apiToken ? "Rejected" : "Missing") : "Not checked"}
-                  />
-                )}
-                {report.error && <div className="py-1.5 text-[11.5px] text-muted">{report.error}</div>}
               </div>
             )}
           </div>
         </Section>
 
-        <Section icon={<SlidersHorizontal {...ICON} />} title="Assistant" description="Sent to the backend when a session starts.">
+        <Section icon={<SlidersHorizontal {...ICON} />} title="Assistant" description="Used when Lumi starts in a meeting.">
           <Field label="Assistant name">
             <input className={cx(inputCls, "max-w-[260px]")} value={draft.botName} onChange={(e) => set("botName", e.target.value)} maxLength={60} />
           </Field>
@@ -224,7 +252,7 @@ export function Options() {
               checked={draft.voiceReplies}
               onChange={(v) => set("voiceReplies", v)}
               label="Voice replies"
-              description="Let the backend speak answers. They play on your speakers; others hear them only with the experimental option below."
+              description="Lumi speaks its answers. They play on your speakers; others hear them only with the experimental option below."
             />
           </div>
           <div className="grid max-w-[420px] grid-cols-2 gap-3">
@@ -293,9 +321,9 @@ export function Options() {
 
         <Section icon={<Shield {...ICON} />} title="Privacy">
           <ul className="space-y-1.5 text-[12.5px] leading-[1.55] text-muted">
-            <li>Audio and chat go only to the backend URL above. No analytics, no third-party requests.</li>
+            <li>Audio and chat go only to Lumi on this computer (or your team's Lumi). No analytics, nothing sent anywhere else.</li>
             <li>Capture starts only after you confirm that participants were told (Start, or Join when Lumi asks). With “join” settings it starts by itself only in a meeting you already confirmed in this browser session.</li>
-            <li>Lumi runs inside your own Meet tab. It is not a meeting participant.</li>
+            <li>In this browser, Lumi listens inside your own meeting tab. Pictures of the screen are taken only when you or Lumi ask, and are not kept.</li>
             <li>Follow your organisation's rules and local law on recording and transcription.</li>
           </ul>
         </Section>

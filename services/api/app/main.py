@@ -13,7 +13,9 @@ from fastapi.responses import FileResponse, HTMLResponse
 from .api import admin, auth, companion, extension, workspace
 from .api import setup as setup_api
 from .api.routes import VERSION, router, ws_router
+from .account.api import router as account_router
 from .companion.calendar import CalendarWatcher
+from .companion.calendar_providers import ProviderCalendar
 from .companion.service import CompanionService
 from .config import Settings, get_settings
 from .logging_setup import configure_logging
@@ -27,7 +29,8 @@ MOCK_DIR = Path(__file__).parent / "meetings" / "mock"
 def create_app(settings: Settings | None = None, services: Services | None = None, bot_factory=None) -> FastAPI:
     settings = settings or (services.settings if services else get_settings())
     configure_logging(os.environ.get("MA_LOG_LEVEL", settings.log_level), settings.log_format,
-                      [settings.api_token, settings.admin_password, settings.secret_key])
+                      [settings.api_token, settings.admin_password, settings.secret_key,
+                       settings.extension_token])
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -40,6 +43,9 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         calendar = CalendarWatcher(lambda: svc.runtime.current().companion.calendar_ics_urls,
                                    user_agent=cfg.user_agent, refresh_s=cfg.calendar_refresh_s,
                                    check_s=cfg.calendar_check_s, lead_s=cfg.calendar_lead_s)
+        # v4: the signed-in account's Google / Microsoft calendar joins the ICS calendars
+        calendar.add_source(ProviderCalendar(svc.account, user_agent=cfg.user_agent))
+        svc.account.on_calendar_change(calendar.request_refresh)
         app.state.companion = CompanionService(svc, app.state.manager, calendar)
         loops = [
             asyncio.create_task(retention_loop(svc, lambda: list(app.state.manager.sessions), settings.retention_check_s),
@@ -68,10 +74,11 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app.include_router(companion.router)
     app.include_router(workspace.router)
     app.include_router(setup_api.router)
+    app.include_router(account_router)
     app.include_router(ws_router)
     app.include_router(extension.ws_router)
 
-    # Bundled mock meetings: a local stand-in for Meet/Teams used by the end-to-end tests and the
+    # Bundled mock meetings: a local stand-in for Meet/Teams/Zoom used by the end-to-end tests and the
     # "Test meeting" button, so the whole pipeline can be tried without a real call.
     @app.get("/mock/meet/{room}", response_class=HTMLResponse, include_in_schema=False)
     async def mock_meet(room: str) -> FileResponse:
@@ -80,6 +87,10 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     @app.get("/mock/teams/{room}", response_class=HTMLResponse, include_in_schema=False)
     async def mock_teams(room: str) -> FileResponse:
         return FileResponse(MOCK_DIR / "teams.html")
+
+    @app.get("/mock/zoom/{room}", response_class=HTMLResponse, include_in_schema=False)
+    async def mock_zoom(room: str) -> FileResponse:
+        return FileResponse(MOCK_DIR / "zoom.html")
 
     @app.get("/mock/assets/{name}", include_in_schema=False)
     async def mock_asset(name: str) -> FileResponse:

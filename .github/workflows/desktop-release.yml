@@ -1,12 +1,23 @@
-# Lumi desktop: build the one-download installers for macOS (arm64 + x86_64), Windows and Linux.
+# Lumi desktop: signed installers for macOS (Apple silicon + Intel), Windows and Linux, the
+# auto-update artefacts (latest.json + signatures) and a draft GitHub Release.
 #
 # Each job builds the dashboard, freezes the engine (services/api) into the PyInstaller sidecar
-# `lumi-api` for its own OS/arch (PyInstaller cannot cross-compile), fetches the pinned llama.cpp
-# `llama-server` sidecar and Piper (where a working build exists), runs the tests (on Linux also
-# the real meeting-detection and audio-capture tests) and then `tauri build`.
-# Models are NOT bundled: the app downloads them on first launch (POST /api/setup/install).
-# Code signing and notarization are OPTIONAL and run only when the secrets below are set;
-# without them the artefacts are unsigned (fine for testing, Gatekeeper/SmartScreen will warn).
+# `lumi-api` for its own OS/arch (PyInstaller cannot cross-compile, so macOS is two jobs, not one
+# universal build), fetches the pinned llama.cpp `llama-server` and Piper, runs the tests, builds
+# with tauri-action, smoke-tests the built app (headless) and, for a tag, uploads everything to a
+# draft release. Models are NOT bundled: the app downloads them on first launch.
+#
+# Secrets (all optional; without them the build is unsigned and does not update itself):
+#   macOS:    APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY
+#             ("Developer ID Application: …"), APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID
+#   Windows:  WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD
+#             or Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET with the
+#             variables AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE
+#   Updates:  TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (`npx tauri signer generate`)
+#             + variable LUMI_UPDATER_PUBKEY (the matching public key) and optionally LUMI_UPDATE_OWNER
+#             (`owner` or `owner/repo`; default: this repository)
+#   Sign-in:  LUMI_GOOGLE_CLIENT_ID, LUMI_GOOGLE_CLIENT_SECRET, LUMI_MICROSOFT_CLIENT_ID, LUMI_CLAUDE_CLIENT_ID
+#   Browser:  variable LUMI_EXTENSION_IDS (Chrome Web Store / Edge Add-ons IDs, comma separated)
 name: desktop-release
 
 on:
@@ -17,8 +28,10 @@ on:
     paths:
       - "apps/desktop/**"
       - "apps/dashboard/**"
+      - "apps/extension/EXTENSION_ID"
       - "services/api/**"
       - "packages/ui/**"
+      - ".github/workflows/desktop-release.yml"
 
 permissions:
   contents: read
@@ -31,24 +44,25 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 120
+    permissions:
+      contents: write # tauri-action uploads to the draft release (tags only)
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: macOS arm64
+          - name: macOS (Apple silicon)
             runner: macos-14
             target: aarch64-apple-darwin
             bundles: app,dmg
-          - name: macOS x86_64
-            # GitHub has been retiring the macos-13 image; if jobs stay queued, use macos-15-intel.
-            runner: macos-13
+          - name: macOS (Intel)
+            runner: macos-15-intel
             target: x86_64-apple-darwin
             bundles: app,dmg
           - name: Windows x86_64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
-            bundles: msi,nsis
+            bundles: nsis,msi
           - name: Linux x86_64
             runner: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
@@ -57,10 +71,20 @@ jobs:
       run:
         shell: bash
     env:
-      # linuxdeploy strips binaries inside the AppImage; stripping the PyInstaller sidecar would
-      # cut off its embedded archive.
+      # linuxdeploy strips binaries inside the AppImage; stripping the PyInstaller sidecar would cut
+      # off its embedded archive.
       NO_STRIP: "true"
       HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' && 'true' || 'false' }}
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' && 'true' || 'false' }}
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && 'true' || 'false' }}
+      # read at compile time by the app (option_env!)
+      LUMI_GOOGLE_CLIENT_ID: ${{ secrets.LUMI_GOOGLE_CLIENT_ID }}
+      LUMI_GOOGLE_CLIENT_SECRET: ${{ secrets.LUMI_GOOGLE_CLIENT_SECRET }}
+      LUMI_MICROSOFT_CLIENT_ID: ${{ secrets.LUMI_MICROSOFT_CLIENT_ID }}
+      LUMI_CLAUDE_CLIENT_ID: ${{ secrets.LUMI_CLAUDE_CLIENT_ID }}
+      LUMI_EXTENSION_IDS: ${{ vars.LUMI_EXTENSION_IDS }}
+      LUMI_UPDATER_PUBKEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && vars.LUMI_UPDATER_PUBKEY || '' }}
+      LUMI_UPDATE_OWNER: ${{ vars.LUMI_UPDATE_OWNER || github.repository }}
     steps:
       - uses: actions/checkout@v4
 
@@ -91,7 +115,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
             libssl-dev libayatana-appindicator3-dev librsvg2-dev libgtk-3-dev patchelf libasound2-dev \
-            xvfb pulseaudio pulseaudio-utils espeak-ng
+            libdbus-1-dev xvfb pulseaudio pulseaudio-utils espeak-ng rpm
+
+      # A tag v1.2.3 builds version 1.2.3 (the app, its installers and latest.json all agree).
+      - name: Version from the tag
+        id: version
+        run: |
+          v="$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")"
+          case "${GITHUB_REF_NAME}" in
+            v[0-9]*) v="${GITHUB_REF_NAME#v}" ;;
+            desktop-v[0-9]*) v="${GITHUB_REF_NAME#desktop-v}" ;;
+          esac
+          node apps/desktop/scripts/set-version.mjs "$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Lumi $v"
 
       - name: Build dashboard
         working-directory: apps/dashboard
@@ -114,7 +151,7 @@ jobs:
         shell: pwsh
         run: ./scripts/build-sidecar.ps1 -Target ${{ matrix.target }} -Python python
 
-      # llama.cpp's llama-server (MIT), pinned and checksum-verified; written by the backend team.
+      # llama.cpp's llama-server (MIT), pinned and checksum-verified.
       - name: Fetch llama-server sidecar (macOS / Linux)
         if: runner.os != 'Windows'
         working-directory: apps/desktop
@@ -126,8 +163,9 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch-llama-server.ps1 -Target ${{ matrix.target }}
 
-      # Piper text to speech (MIT; ships espeak-ng, GPL-3.0, as a separate library). Skipped on macOS,
-      # where the pinned release has no usable build (Lumi's voice is then unavailable there).
+      # Piper text to speech (MIT; ships espeak-ng, GPL-3.0, as a separate library). On macOS the
+      # pinned release has no usable build; the script then writes a placeholder and Lumi answers in
+      # writing only there.
       - name: Fetch Piper (macOS / Linux)
         if: runner.os != 'Windows'
         working-directory: apps/desktop
@@ -146,16 +184,27 @@ jobs:
           npm run typecheck
           cd src-tauri && cargo test --target ${{ matrix.target }}
 
-      # Real meeting detection (a process named "zoom" recording, an X window titled like a Meet
-      # tab) and real capture (espeak-ng into a PulseAudio null sink -> 16 kHz PCM over WebSocket).
+      # Real meeting detection and real capture (two tagged sources over WebSocket), Linux only.
       - name: Real detection and capture tests (Linux)
         if: runner.os == 'Linux'
         working-directory: apps/desktop
         run: bash scripts/linux-real-tests.sh
 
-      # ---------------------------------------------------------------- optional: Windows signing
-      # Secrets: WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD.
-      - name: Import Windows code-signing certificate (optional)
+      # --------------------------------------------------------------------------- build config
+      # Extra `tauri build --config` documents, merged in order: updater artefacts (only with a
+      # signing key, otherwise the build would fail), Windows signing.
+      - name: Build configuration
+        run: |
+          mkdir -p "$RUNNER_TEMP/tauri"
+          args="--target ${{ matrix.target }} --bundles ${{ matrix.bundles }}"
+          if [ "$HAS_UPDATER_KEY" = "true" ]; then
+            echo '{"bundle": {"createUpdaterArtifacts": true}}' > "$RUNNER_TEMP/tauri/updater.json"
+            args="$args --config $RUNNER_TEMP/tauri/updater.json"
+          fi
+          echo "TAURI_ARGS=$args" >> "$GITHUB_ENV"
+
+      # Authenticode with a .pfx: import it and point the bundler at its thumbprint.
+      - name: Windows code signing (certificate)
         if: runner.os == 'Windows' && env.HAS_WINDOWS_CERT == 'true'
         shell: pwsh
         env:
@@ -168,34 +217,100 @@ jobs:
           $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pw
           Remove-Item $pfx
           $cfg = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = "sha256"; timestampUrl = "http://timestamp.digicert.com" } } } | ConvertTo-Json -Depth 5 -Compress
-          Set-Content -Path (Join-Path $env:RUNNER_TEMP "tauri.sign.json") -Value $cfg
-          "TAURI_SIGN_CONFIG=--config $(Join-Path $env:RUNNER_TEMP 'tauri.sign.json')" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $file = Join-Path $env:RUNNER_TEMP "tauri/sign.json"
+          Set-Content -Path $file -Value $cfg
+          "TAURI_ARGS=$env:TAURI_ARGS --config $file" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      # Azure Trusted Signing (placeholder values come from repository variables): the bundler calls
+      # trusted-signing-cli for every file it signs.
+      - name: Windows code signing (Azure Trusted Signing)
+        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERT != 'true' && env.HAS_AZURE_SIGNING == 'true'
+        shell: pwsh
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          cargo install trusted-signing-cli --locked
+          $cmd = "trusted-signing-cli -e $env:AZURE_SIGNING_ENDPOINT -a $env:AZURE_SIGNING_ACCOUNT -c $env:AZURE_SIGNING_PROFILE -d Lumi %1"
+          $cfg = @{ bundle = @{ windows = @{ signCommand = $cmd } } } | ConvertTo-Json -Depth 5 -Compress
+          $file = Join-Path $env:RUNNER_TEMP "tauri/sign.json"
+          Set-Content -Path $file -Value $cfg
+          "TAURI_ARGS=$env:TAURI_ARGS --config $file" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: macOS signing secrets present?
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "::warning::No Apple Developer ID certificate: the macOS build is unsigned and not notarized."
+          fi
 
       # ------------------------------------------------------------------------------- build
-      # macOS signing + notarization (optional): when APPLE_CERTIFICATE is set, `tauri build`
-      # imports it, signs the app and the sidecars (lumi-api, llama-server) with the hardened runtime
-      # and src-tauri/entitlements.plist (microphone, JIT for the model runtime); with
-      # APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID it also notarizes. The usage strings shown in the
-      # permission prompts (microphone, system audio, screen recording) are in src-tauri/Info.plist.
-      - name: Build app
-        working-directory: apps/desktop
+      # macOS: with APPLE_CERTIFICATE the bundler imports it, signs the app and the sidecars
+      # (lumi-api, llama-server) with the hardened runtime and src-tauri/entitlements.plist, and with
+      # APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID notarizes and staples. Usage strings for the permission
+      # prompts (microphone, screen & system audio recording) are in src-tauri/Info.plist.
+      # For a tag the build goes to a draft release, together with latest.json (auto-updates).
+      - name: Build (tauri-action)
+        uses: tauri-apps/tauri-action@v0
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          # linuxdeploy (AppImage) must find llama-server's and Piper's shared libraries
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          LD_LIBRARY_PATH: ${{ runner.os == 'Linux' && format('{0}/apps/desktop/src-tauri/binaries/llama-libs-{1}:{0}/apps/desktop/src-tauri/binaries/piper-{1}', github.workspace, matrix.target) || '' }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: npx tauri
+          args: ${{ env.TAURI_ARGS }}
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Lumi {0}', steps.version.outputs.version) || '' }}
+          releaseBody: |
+            Lumi for macOS, Windows and Linux: one download; the models are fetched on first launch.
+            Installed copies update themselves.
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}
+          updaterJsonPreferNsis: true
+
+      # ------------------------------------------------------------------------------- smoke test
+      # The native messaging host answers without a window on every OS; the app itself is started
+      # headless (Xvfb) on Linux and in the runner's session on macOS and Windows, with a throw-away
+      # home folder, and must publish engine.json and the browser host manifests.
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
         run: |
-          if [ -z "$APPLE_CERTIFICATE" ]; then
-            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
-          fi
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            # linuxdeploy (AppImage) must find llama-server's and Piper's shared libraries
-            export APPIMAGE_EXTRACT_AND_RUN=1
-            export LD_LIBRARY_PATH="$PWD/src-tauri/binaries/llama-libs-${{ matrix.target }}:$PWD/src-tauri/binaries/piper-${{ matrix.target }}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          fi
-          npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${TAURI_SIGN_CONFIG:-}
+          exe="apps/desktop/src-tauri/target/${{ matrix.target }}/release/lumi"
+          xvfb-run -a python3 apps/desktop/scripts/smoke-test.py "$exe" --launch --version "${{ steps.version.outputs.version }}"
+          # the packaged AppImage too (its own copy of everything)
+          appimage="$(ls apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage | head -1)"
+          chmod +x "$appimage"
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a python3 apps/desktop/scripts/smoke-test.py "$appimage" --launch --version "${{ steps.version.outputs.version }}"
+
+      - name: Smoke test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          app="$(ls -d apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)"
+          python3 apps/desktop/scripts/smoke-test.py "$app/Contents/MacOS/lumi" --launch --version "${{ steps.version.outputs.version }}"
+          codesign --verify --deep --strict --verbose=2 "$app" || echo "::warning::the app is not signed"
+          spctl --assess --type execute --verbose "$app" || echo "::warning::Gatekeeper would not accept this app (unsigned or not notarized)"
+
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          python apps/desktop/scripts/smoke-test.py "apps/desktop/src-tauri/target/${{ matrix.target }}/release/lumi.exe" --launch --version "${{ steps.version.outputs.version }}"
 
       - name: Collect artefacts
         run: |
@@ -203,13 +318,7 @@ jobs:
           mkdir -p "$out"
           b="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
           find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.deb' \
-            -o -name '*.AppImage' -o -name '*.rpm' \) -exec cp {} "$out"/ \;
-          if [ -d "$b/macos" ]; then
-            for app in "$b"/macos/*.app; do
-              name="$(basename "$app" .app)"
-              tar -C "$b/macos" -czf "$GITHUB_WORKSPACE/$out/${name}-${{ matrix.target }}.app.tar.gz" "$(basename "$app")"
-            done
-          fi
+            -o -name '*.AppImage' -o -name '*.rpm' -o -name '*.sig' -o -name '*.tar.gz' -o -name '*.zip' \) -exec cp {} "$out"/ \;
           ls -la "$out"
 
       - uses: actions/upload-artifact@v4
@@ -218,8 +327,8 @@ jobs:
           path: dist-${{ matrix.target }}/*
           if-no-files-found: error
 
-  release:
-    name: Draft GitHub release
+  checksums:
+    name: Checksums on the draft release
     needs: build
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-22.04
@@ -230,12 +339,20 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Checksums
-        run: cd artifacts && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Create draft release
+      - name: SHA256SUMS.txt
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" artifacts/* --repo "${GITHUB_REPOSITORY}" --draft \
-            --title "Lumi ${GITHUB_REF_NAME}" \
-            --notes "Lumi for macOS, Windows and Linux: one download, models are fetched on first launch. Unsigned unless signing secrets are configured."
+          cd artifacts
+          # Stable names the website's "latest/download" buttons point at (apps/website/src/config.ts).
+          mkdir -p stable
+          pick() { f="$(ls $1 2>/dev/null | head -1)"; if [ -n "$f" ]; then cp "$f" "stable/$2"; else echo "::warning::no file for $2"; fi; }
+          pick '*_aarch64.dmg' Lumi-mac-arm64.dmg
+          pick '*_x64.dmg' Lumi-mac-x64.dmg
+          pick '*_x64-setup.exe' Lumi-windows-x64-setup.exe
+          pick '*_amd64.deb' Lumi-linux-x64.deb
+          pick '*_amd64.AppImage' Lumi-linux-x64.AppImage
+          sha256sum -- * > SHA256SUMS.txt 2>/dev/null || true
+          (cd stable && sha256sum -- * >> ../SHA256SUMS.txt)
+          cat SHA256SUMS.txt
+          gh release upload "${GITHUB_REF_NAME}" SHA256SUMS.txt stable/* --clobber --repo "${GITHUB_REPOSITORY}"

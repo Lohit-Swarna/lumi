@@ -55,7 +55,7 @@ export function Hero() {
             className="group inline-flex items-center gap-2 rounded-sm border border-line bg-surface-1 py-1 pl-1 pr-2.5 text-[12.5px] text-muted transition-colors duration-150 hover:border-line-strong hover:text-fg"
           >
             <span className="rounded-[4px] bg-violet-soft px-1.5 py-0.5 text-[11.5px] font-medium text-violet">Free</span>
-            <span className="whitespace-nowrap">Open source, no account needed</span>
+            <span className="whitespace-nowrap">Sign in with Google, Microsoft or Claude</span>
             <ArrowRight size={13} strokeWidth={1.75} className="transition-transform duration-150 group-hover:translate-x-0.5" />
           </m.a>
 
@@ -64,8 +64,9 @@ export function Hero() {
           </m.h1>
 
           <m.p {...fade(0.12)} className="mt-6 max-w-[560px] text-[18px] leading-relaxed text-muted text-pretty">
-            Lumi waits quietly at the edge of your screen. When a call starts, it asks to join, then takes notes,
-            answers in writing with sources and drafts docs as people talk. It all happens on your computer.
+            Lumi waits quietly at the edge of your screen. When a call starts, it asks to join, then comes into Google Meet,
+            Microsoft Teams or Zoom as its own participant named Lumi. It takes notes, answers in writing with sources and
+            drafts docs as people talk. It all happens on your computer.
           </m.p>
 
           <m.div {...fade(0.18)} className="mt-9">

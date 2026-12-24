@@ -136,7 +136,16 @@ pub fn client() -> reqwest::Client {
 }
 
 pub async fn check_backend(client: &reqwest::Client, base: &str) -> BackendHealth {
-    match client.get(format!("{base}/api/health")).send().await {
+    check_backend_with(client, base, None).await
+}
+
+/// With the engine's token (v4: the engine this app runs, and team servers, require one).
+pub async fn check_backend_with(client: &reqwest::Client, base: &str, token: Option<&str>) -> BackendHealth {
+    let mut rb = client.get(format!("{base}/api/health"));
+    if let Some(t) = token {
+        rb = rb.bearer_auth(t);
+    }
+    match rb.send().await {
         Ok(resp) => {
             let status = resp.status().as_u16();
             let body = resp.text().await.unwrap_or_default();

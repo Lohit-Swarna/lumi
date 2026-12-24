@@ -84,8 +84,8 @@ function ResultVisual() {
 
 const STEPS: { title: string; body: ReactNode; visual: ReactNode }[] = [
   {
-    title: "Download and open Lumi",
-    body: "Install it like any other app. On first launch Lumi sets itself up, once. There is nothing else to install and no account to create.",
+    title: "Download, open, sign in",
+    body: "Install it like any other app and sign in with Google, Microsoft or Claude. On first launch Lumi sets itself up, once. There is nothing else to install.",
     visual: <SetupVisual />,
   },
   {
@@ -93,7 +93,7 @@ const STEPS: { title: string; body: ReactNode; visual: ReactNode }[] = [
     body: (
       <>
         Lumi notices the call and asks, <span className="text-fg">&ldquo;Hey, can I join in?&rdquo;</span> One click
-        and it joins as a participant and says hello in the chat. Say no and it stays out.
+        and it joins as a participant named Lumi and says hello in the chat. Say no and it stays out.
       </>
     ),
     visual: <AskVisual />,

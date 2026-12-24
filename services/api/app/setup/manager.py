@@ -89,6 +89,7 @@ class FileSpec:
     size: int | None
     size_exact: bool
     sha256: str | None
+    role: str = ""  # "mmproj": the vision projector of a vision-language model (llama-server --mmproj)
 
 
 class SetupManager:
@@ -169,7 +170,8 @@ class SetupManager:
             url = f.get("url") or f"{self.base_url}/{f['repo']}/resolve/{f.get('revision', 'main')}/{f['path']}"
             rel = f"{v['dir']}/{f['name']}"
             out.append(FileSpec(cid, variant, f["name"], url, self.dir / v["dir"] / f["name"], rel,
-                                f.get("size"), bool(f.get("size_exact")), (f.get("sha256") or None)))
+                                f.get("size"), bool(f.get("size_exact")), (f.get("sha256") or None),
+                                str(f.get("role") or "")))
         return out
 
     def _variant_ready(self, cid: str, variant: str) -> bool:
@@ -182,12 +184,28 @@ class SetupManager:
                                                                           if v != self.variant_for(cid)]
         for v in candidates:
             if v and v in comp.get("variants", {}) and self._variant_ready(cid, v):
-                files = self.files(cid, v)
+                files = [f for f in self.files(cid, v) if f.role != "mmproj"]
                 return files[0].dest.parent if cid == "whisper" else files[0].dest
+        return None
+
+    def ready_variant(self, cid: str) -> str | None:
+        """The variant :meth:`path_for` uses: the profile's when downloaded, else any downloaded one."""
+        comp = self.manifest["components"].get(cid, {})
+        chosen = self.variant_for(cid)
+        for v in [chosen] + [v for v in comp.get("variants", {}) if v != chosen]:
+            if v and v in comp.get("variants", {}) and self._variant_ready(cid, v):
+                return v
         return None
 
     def llm_path(self) -> Path | None:
         return self.path_for("llm")
+
+    def mmproj_path(self) -> Path | None:
+        """The vision projector that belongs to the language model in use (None for text-only models)."""
+        v = self.ready_variant("llm")
+        if v is None:
+            return None
+        return next((f.dest for f in self.files("llm", v) if f.role == "mmproj"), None)
 
     def embedding_path(self) -> Path | None:
         return self.path_for("embedding")
@@ -259,6 +277,17 @@ class SetupManager:
         done = sum(self._expected_size(f) if self._file_ready(f) else _size_of(_part(f.dest)) for f in files)
         ready = all(self._file_ready(f) for f in files)
         out.update(size_bytes=size, downloaded_bytes=size if ready else done, status="ready" if ready else "missing")
+        if not ready:
+            # an earlier (text-only) model is still on disk: it keeps working; the profile's model is offered
+            # as an upgrade ("upgrade"), downloaded by POST /api/setup/install
+            installed = self.ready_variant(cid)
+            if installed and installed != variant and comp["variants"][installed].get("legacy"):
+                iv = comp["variants"][installed]
+                isize = sum(_size_of(f.dest) for f in self.files(cid, installed))
+                out.update(variant=installed, technical_name=iv.get("technical_name", ""), license=iv.get("license", ""),
+                           size_bytes=isize, downloaded_bytes=isize, status="ready",
+                           upgrade={"variant": variant, "technical_name": v.get("technical_name", ""),
+                                    "size_bytes": size, "downloaded_bytes": done})
         return out
 
     def _expected_size(self, spec: FileSpec) -> int:

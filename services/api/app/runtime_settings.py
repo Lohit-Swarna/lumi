@@ -40,7 +40,7 @@ class AssistantSettings(_Section):
 
 
 class ModelSettings(_Section):
-    llm_model: str = Field("qwen3:4b", min_length=1, max_length=200, pattern=r"^[\w.:/@+-]+$")
+    llm_model: str = Field("qwen3-vl:4b-instruct", min_length=1, max_length=200, pattern=r"^[\w.:/@+-]+$")
     embedding_model: str = Field("nomic-embed-text", min_length=1, max_length=200, pattern=r"^[\w.:/@+-]+$")
     whisper_model: str = Field("small", min_length=1, max_length=300, pattern=r"^[\w./:-]+$")
     whisper_device: Literal["auto", "cpu", "cuda"] = "auto"
@@ -74,10 +74,32 @@ class SearchSettings(_Section):
 
 
 class ToolSettings(_Section):
-    """Tools Lumi asks permission for (interfaces.md v3, "Tool approvals"). Web search is Lumi's tool."""
+    """Tools Lumi asks permission for (interfaces.md v3, "Tool approvals"). Web search is Lumi's tool.
+
+    v4: with a signed-in owner, actions a guest asks for (web search, a doc, a whiteboard, posting a recap)
+    ask the owner first; ``allow`` (set by an "always" answer) lets guests do that action without asking."""
 
     web_search: Literal["ask", "allow", "never"] = "ask"
     approval_timeout_s: int = Field(90, ge=10, le=600)
+    create_doc: Literal["ask", "allow"] = "ask"
+    create_board: Literal["ask", "allow"] = "ask"
+    share_recap: Literal["ask", "allow"] = "ask"
+
+
+class MemorySettings(_Section):
+    """v4 cross-meeting memory: notes, decisions and open action items of earlier meetings with the same
+    people are added to Lumi's context ("Earlier meetings with these people")."""
+
+    cross_meeting: bool = True
+
+
+class BotSettings(_Section):
+    """v4 meeting bot (Lumi as its own participant): lobby wait, longest stay, leave when alone, browser window."""
+
+    admission_timeout_s: int = Field(600, ge=10, le=7200)
+    max_duration_h: float = Field(8, gt=0, le=24)
+    alone_timeout_s: int = Field(120, ge=5, le=3600)
+    headless: bool = True
 
 
 _DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
@@ -209,6 +231,8 @@ class RuntimeSettings(_Section):
     companion: CompanionSettings = Field(default_factory=CompanionSettings)
     tools: ToolSettings = Field(default_factory=ToolSettings)
     guests: GuestSettings = Field(default_factory=GuestSettings)
+    memory: MemorySettings = Field(default_factory=MemorySettings)
+    bot: BotSettings = Field(default_factory=BotSettings)
 
 
 SECTIONS = tuple(RuntimeSettings.model_fields)
@@ -219,12 +243,27 @@ def _voice_name(path: str) -> str:
     return name[:-5] if name.endswith(".onnx") else name
 
 
+DEFAULT_OLLAMA_MODEL = "qwen3-vl:4b-instruct"
+LIGHT_OLLAMA_MODEL = "qwen3-vl:2b-instruct"
+
+
+def default_ollama_model(configured: str) -> str:
+    """The configured Ollama model; the default one is swapped for the 2B model on machines with less than
+    12 GB of memory (the same rule as the desktop's "light" profile). The bare ``qwen3-vl:4b`` tag is the
+    thinking variant in the Ollama library, so the defaults name the instruct tags."""
+    if configured != DEFAULT_OLLAMA_MODEL:
+        return configured
+    from .setup.manager import GiB, total_ram_bytes
+    ram = total_ram_bytes()
+    return LIGHT_OLLAMA_MODEL if ram is not None and ram < 12 * GiB else configured
+
+
 def defaults_from_env(cfg: Settings) -> dict[str, Any]:
     vad = cfg.vad_engine or default_vad_engine()
     return {
         "assistant": {"bot_name": cfg.default_bot_name, "response_policy": cfg.response_policy,
                       "voice_replies": False, "chat_replies": True},
-        "models": {"llm_model": cfg.ollama_model, "embedding_model": cfg.embedding_model,
+        "models": {"llm_model": default_ollama_model(cfg.ollama_model), "embedding_model": cfg.embedding_model,
                    "whisper_model": cfg.whisper_model, "whisper_device": cfg.whisper_device,
                    "tts_backend": cfg.tts_backend, "piper_voice": _voice_name(cfg.piper_voice)},
         "audio": {"vad_engine": vad if vad in ("silero", "energy") else "energy", "vad_threshold_db": cfg.vad_threshold_db,
@@ -237,6 +276,9 @@ def defaults_from_env(cfg: Settings) -> dict[str, Any]:
         "companion": CompanionSettings().model_dump(),
         "tools": ToolSettings().model_dump(),
         "guests": GuestSettings().model_dump(),
+        "memory": MemorySettings().model_dump(),
+        "bot": {**BotSettings().model_dump(), "alone_timeout_s": max(5, min(3600, int(cfg.leave_when_alone_s))),
+                "headless": cfg.browser_headless},
     }
 
 

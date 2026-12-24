@@ -11,7 +11,8 @@ It is a summary to help you, not legal advice; check each upstream license for y
 
 | Model | Used for | License | Notes |
 |---|---|---|---|
-| **Qwen3 4B** (`qwen3:4b` via Ollama) | answers, routing, translation, summaries | **Apache-2.0** | Default. All Qwen3 sizes (0.6B to 235B) are Apache-2.0. |
+| **Qwen3-VL 4B Instruct** (standard) / **Qwen3-VL 2B Instruct** (light), GGUF + vision projector | answers, routing, translation, summaries, docs, screen descriptions | **Apache-2.0** | Default since v4 (see MODELS.md). Ollama tags `qwen3-vl:4b-instruct` / `qwen3-vl:2b-instruct`. |
+| Qwen3 4B / 1.7B (text only) | legacy profiles from v2/v3 | **Apache-2.0** | Kept so existing installs keep working; the app offers the upgrade. |
 | **Whisper** weights (`small` by default), CTranslate2 conversions by Systran | speech recognition | **MIT** | Downloaded by faster-whisper from Hugging Face on first use. |
 | **Piper voice `en_US-ljspeech-medium`** | the assistant's voice | Dataset: LJ Speech, **public domain**; voice released in `rhasspy/piper-voices` | Many Piper voices are fine-tuned from a base checkpoint trained on other datasets. Read the `MODEL_CARD` file downloaded next to the voice, and check it before commercial use. |
 
@@ -132,6 +133,20 @@ MIT / Apache-2.0. Across the 348-crate tree: MIT, Apache-2.0, BSD, ISC, Zlib, Un
 - **PyAV** wheels bundle FFmpeg with libx264 (GPL). The sidecar build replaces PyAV with a stub by default
   (faster-whisper only uses it to decode files); `--with-pyav` bundles the real one and makes the sidecar GPL.
 - **AppImage** bundles LGPL WebKitGTK/GTK/libayatana-appindicator; the .deb/.rpm use system libraries.
+
+### Added in v4
+- Sign-in and keychain: `ring` (Apache-2.0 AND ISC), `keyring` 3 (MIT OR Apache-2.0) with secret-service/zbus
+  (MIT), rustls + rustls-native-certs (Apache-2.0/ISC/MIT).
+- Updates: `tauri-plugin-updater`, `tauri-plugin-process` (MIT/Apache-2.0), minisign-verify (MIT), zip (MIT).
+- macOS system audio: objc2, objc2-screen-capture-kit, objc2-core-media and related (Zlib OR Apache-2.0 OR MIT).
+- Windows native-messaging registration: `winreg` (MIT).
+- `webpki-root-certs` (**CDLA-Permissive-2.0**) appears in `Cargo.lock` through the updater's dependency tree
+  but is compiled only for wasm32; `cargo tree` shows it is not built for macOS, Windows or Linux.
+- Full list: `sbom/desktop-rust-crates.csv` (624 crates; only MPL-2.0 via Tauri's CSS parser and the wasm-only
+  CDLA crate fall outside MIT/Apache/BSD/ISC/Zlib/Unicode/CC0).
+- No third-party SDKs for sign-in: Google, Microsoft and Claude are reached with standard OAuth/OpenID Connect
+  over HTTPS. Using them is subject to each provider's developer terms (the Claude Console's Linked Identity
+  Terms for "Sign in with Claude").
 
 ## Original dashboard list (kept for reference)
 

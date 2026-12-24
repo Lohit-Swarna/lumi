@@ -1,22 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpRight, CircleCheck, FileText, Mic, RotateCcw, Settings as SettingsIcon, Sparkles, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, CircleCheck, FileText, Info, Mic, Monitor, RotateCcw, Settings as SettingsIcon, Sparkles, Square, TriangleAlert } from "lucide-react";
 import { Banner, Button, Dot, ICON, ICON_SM, IconButton, LevelMeter, Logo, Segmented, Spinner, cx } from "../ui/components";
-import { formatElapsed, useFeed, useMeetTabs, usePrompts, useSession, useSettings, useTargetTab, useTheme, useTick } from "../ui/hooks";
+import { formatElapsed, useFeed, useLumi, useMeetTabs, usePrompts, useSession, useSettings, useTargetTab, useTheme, useTick, type LumiStatus } from "../ui/hooks";
+import { LumiStatusLine } from "../ui/LumiStatus";
 import { JoinPrompt } from "../ui/JoinPrompt";
 import { isPromptLive } from "../shared/companion";
 import { SessionControls, connLabel, openSettings } from "../ui/SessionControls";
 import { PendingCard, TimelineItems, type Filter } from "./Timeline";
-import { liveApprovals, livePending, type Feed } from "../shared/feed";
+import { liveApprovals, liveNotices, livePending, type Feed } from "../shared/feed";
+import { techWordsIn } from "../shared/words";
 import { CHAT_COMMANDS } from "../shared/approvals";
 import { ApprovalCard } from "./ApprovalCard";
-import { sendToWorker } from "../shared/messages";
+import { sendToWorker, type Reply } from "../shared/messages";
 import { isActive, type SessionState } from "../shared/state";
 import type { Activity, Summary } from "../shared/types";
-import { meetingDashboardUrl, type Settings } from "../shared/settings";
+import type { Settings } from "../shared/settings";
 
 function ActivityStrip({ activity }: { activity: Activity[] }) {
-  if (!activity.length) return null;
-  const items = activity.slice(0, 6);
+  // what Lumi is doing, in its own words; anything technical is left out
+  const items = activity.filter((a) => !techWordsIn(`${a.action} ${a.detail ?? ""}`).length).slice(0, 6);
+  if (!items.length) return null;
   return (
     <div className="flex items-center gap-3 overflow-x-auto border-b border-line px-4 py-1.5 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_85%,transparent)]" aria-label="Agent activity">
       {items.map((a, i) => (
@@ -56,7 +59,7 @@ function List({ title, items }: { title: string; items?: string[] }) {
 
 function SummaryCard({ summary, link }: { summary: Summary; link: string }) {
   return (
-    <section className="mm-fade-in my-4 rounded-lg border border-line bg-surface-1 mm-shadow" aria-label="Meeting summary">
+    <section className="mm-fade-in my-4 rounded-lg border border-line bg-surface-1 mm-shadow" aria-label="Meeting summary" data-meeting-content>
       <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
         <div className="flex items-center gap-2 text-[13px] font-semibold">
           <FileText {...ICON} className="text-violet" />
@@ -64,7 +67,7 @@ function SummaryCard({ summary, link }: { summary: Summary; link: string }) {
         </div>
         {link && (
           <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-fg">
-            Dashboard <ArrowUpRight size={12} strokeWidth={1.75} />
+            Meeting page <ArrowUpRight size={12} strokeWidth={1.75} />
           </a>
         )}
       </div>
@@ -103,9 +106,10 @@ function SummaryCard({ summary, link }: { summary: Summary; link: string }) {
             rel="noreferrer"
             className="mt-3.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-sm border border-line bg-surface-2 text-[12.5px] font-medium text-fg transition-colors mm-ease hover:border-line-strong hover:bg-surface-3"
           >
-            Open in dashboard <ArrowUpRight {...ICON_SM} />
+            Open the meeting page <ArrowUpRight {...ICON_SM} />
           </a>
         )}
+        {!link && <p className="mt-3.5 text-[11.5px] text-faint">The notes, transcript and this summary are also in the Lumi app.</p>}
       </div>
     </section>
   );
@@ -211,7 +215,8 @@ function Timeline({ feed, filter, botName, session, settings }: { feed: Feed; fi
   }, [feed, stick, filter]);
 
   const empty = feed.order.length === 0 && pending.length === 0 && !feed.summary;
-  const link = session.dashboardLink || (session.meetingId ? meetingDashboardUrl(settings, session.meetingId) : "");
+  const link = session.dashboardLink;
+  void settings;
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -245,6 +250,62 @@ function Timeline({ feed, filter, botName, session, settings }: { feed: Feed; fi
   );
 }
 
+/** "Describe the screen": a picture of the meeting tab goes to Lumi, which says what is shown. */
+function ScreenButton({ live, lastScreenAt }: { live: boolean; lastScreenAt: number }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [askedAt, setAskedAt] = useState(0);
+  const now = useTick(1000, askedAt > 0);
+  // the description arrives a moment later; stop waiting when it is in, or after a while
+  const waiting = askedAt > 0 && lastScreenAt < askedAt && now - askedAt < 45_000;
+  async function describe() {
+    setBusy(true);
+    setErr("");
+    const started = Date.now();
+    const r: Reply = await sendToWorker({ target: "sw", kind: "session/screen" }).catch(() => ({ ok: false, error: "Lumi couldn't describe the screen just now." }));
+    setBusy(false);
+    if (!r?.ok) setErr(r?.error ?? "Lumi couldn't describe the screen just now.");
+    else setAskedAt(r.waiting ? started : 0);
+  }
+  const looking = busy || waiting;
+  return (
+    <div>
+      <Button size="sm" onClick={() => void describe()} disabled={!live || looking} aria-label="Describe the screen">
+        {looking ? <Spinner size={11} /> : <Monitor {...ICON_SM} size={13} />}
+        {looking ? "Looking at the screen\u2026" : "Describe the screen"}
+      </Button>
+      {err && <div className="mt-1.5 text-[11.5px] leading-[1.45] text-warn">{err}</div>}
+    </div>
+  );
+}
+
+function ScreenCard({ screen, now }: { screen: NonNullable<Feed["screen"]>; now: number }) {
+  if (now - screen.at > 10 * 60_000) return null;
+  return (
+    <section aria-label="On the screen" className="mm-fade-in rounded-md border border-blue/30 bg-surface-1 px-3 py-2.5">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-blue">
+        <Monitor size={12} strokeWidth={1.75} /> On the screen
+      </div>
+      <p className="mt-1 text-[12.5px] leading-[1.5] text-fg/90" data-meeting-content>{screen.text}</p>
+    </section>
+  );
+}
+
+function Notices({ feed, now }: { feed: Feed; now: number }) {
+  const list = liveNotices(feed, now);
+  if (!list.length) return null;
+  return (
+    <ul aria-label="Call updates" className="space-y-1">
+      {list.map((n) => (
+        <li key={`${n.kind}-${n.at}`} className={cx("flex items-start gap-1.5 text-[11.5px] leading-[1.45]", n.tone === "warn" ? "text-warn" : "text-muted")}>
+          {n.tone === "warn" ? <TriangleAlert size={12} strokeWidth={1.75} className="mt-[2px] shrink-0" /> : <Info size={12} strokeWidth={1.75} className="mt-[2px] shrink-0" />}
+          <span>{n.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function LiveBar({ session, settings }: { session: SessionState; settings: Settings }) {
   const [busy, setBusy] = useState(false);
   const stopping = session.status === "stopping";
@@ -256,12 +317,7 @@ function LiveBar({ session, settings }: { session: SessionState; settings: Setti
       setBusy(false);
     }
   }
-  let host = settings.backendUrl;
-  try {
-    host = new URL(settings.backendUrl).host;
-  } catch {
-    /* keep as is */
-  }
+  const team = !!settings.backendUrl;
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-1 py-1.5 pl-3 pr-1.5">
@@ -286,8 +342,8 @@ function LiveBar({ session, settings }: { session: SessionState; settings: Setti
         </Banner>
       )}
       {session.backendDown && (
-        <Banner tone="bad" title="Backend unreachable">
-          Cannot reach {host}. The last few seconds of audio are buffered while Lumi keeps retrying.
+        <Banner tone="bad" title={team ? "Your team's Lumi isn't answering" : "Open Lumi on this computer"}>
+          Lumi keeps the last few seconds of audio and keeps trying.
         </Banner>
       )}
     </div>
@@ -297,6 +353,7 @@ function LiveBar({ session, settings }: { session: SessionState; settings: Setti
 export function SidePanel() {
   const [settings, , loaded] = useSettings();
   useTheme(settings.theme);
+  const lumi: LumiStatus = useLumi(settings, loaded);
   const session = useSession();
   const feed = useFeed();
   const tab = useTargetTab();
@@ -314,7 +371,7 @@ export function SidePanel() {
   const recentError = feed.errors.length ? feed.errors[feed.errors.length - 1] : null;
   const c = connLabel(session);
   const approvals = liveApprovals(feed, now);
-  const pageLink = session.dashboardLink || (session.meetingId ? meetingDashboardUrl(settings, session.meetingId) : "");
+  const pageLink = session.dashboardLink;
 
   useEffect(() => {
     document.title = active ? `Lumi · ${title}` : "Lumi";
@@ -329,7 +386,7 @@ export function SidePanel() {
           <div className="flex min-w-0 items-center gap-2.5">
             <Logo size={22} />
             <div className="min-w-0">
-              <div className="truncate text-[13.5px] font-semibold tracking-[-0.01em]">{title}</div>
+              <div className="truncate text-[13.5px] font-semibold tracking-[-0.01em]" data-meeting-content>{title}</div>
               <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
                 {active ? (
                   <>
@@ -366,20 +423,28 @@ export function SidePanel() {
       {showTimeline && <ActivityStrip activity={feed.activity} />}
 
       <div className={cx("space-y-2.5 px-4", showTimeline ? "pt-3" : "pt-4")}>
+        {!active && (
+          <div className="rounded-md border border-line bg-surface-1 px-3 py-2.5">
+            <LumiStatusLine lumi={lumi} />
+          </div>
+        )}
         {active ? (
           <LiveBar session={session} settings={settings} />
         ) : isPromptLive(prompt) ? (
           <JoinPrompt prompt={prompt} />
         ) : (
-          !showTimeline && <SessionControls tab={tab} meet={meet} session={session} settings={settings} />
+          !showTimeline && <SessionControls tab={tab} meet={meet} session={session} settings={settings} lumi={lumi} />
         )}
         {session.status === "error" && showTimeline && session.error && (
-          <Banner tone="bad" title={session.error.kind === "auth" ? "API token rejected" : "Session stopped"}
-            action={session.error.kind === "auth" ? <Button size="sm" onClick={openSettings}>Settings</Button> : undefined}>
+          <Banner tone="bad" title={session.error.kind === "auth" ? "Lumi didn't let this browser in" : "Session stopped"}
+            action={session.error.kind === "auth" && settings.backendUrl ? <Button size="sm" onClick={openSettings}>Settings</Button> : undefined}>
             {session.error.message}
           </Banner>
         )}
         {active && approvals.length > 0 && <ApprovalCard approval={approvals[0]} now={now} more={approvals.length - 1} />}
+        {showTimeline && <Notices feed={feed} now={now} />}
+        {active && <ScreenButton live={session.status === "live"} lastScreenAt={feed.screen?.at ?? 0} />}
+        {showTimeline && feed.screen && <ScreenCard screen={feed.screen} now={now} />}
         {recentError && Date.now() - recentError.at < 120_000 && (
           <div className="text-[11.5px] leading-[1.45] text-warn">{recentError.message}</div>
         )}

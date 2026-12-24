@@ -7,6 +7,6 @@
   <key>NSAudioCaptureUsageDescription</key>
   <string>Lumi can listen to what you hear in a meeting (system audio), on this computer, after you say it can join.</string>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>Lumi reads the titles of meeting windows to notice when a call starts. Nothing is recorded or uploaded.</string>
+  <string>Lumi listens to the sound of your meetings (what you hear) and reads meeting window titles to notice when a call starts. It never records your screen, and nothing is uploaded.</string>
 </dict>
 </plist>

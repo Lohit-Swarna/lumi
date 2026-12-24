@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Awaitable, Callable
 
-from ..llm.base import LLM, LLMError, parse_json
+from ..llm.base import LLM, LLMError, clean_output, parse_json
 from ..search.cache import MemoryCache
 from ..search.pipeline import Recorder, ResearchPipeline
 from ..search.reader import PageReader
@@ -29,7 +29,8 @@ from .specialists import (SEARCH_HINT, SUMMARY_HINT, SUMMARY_SCOPE, TRANSLATE_HI
 log = logging.getLogger(__name__)
 
 # asked before a web search: "allow" (go ahead), "deny" (the owner said no, or no answer in time: answer
-# without the web and say so) or "never" (web search is switched off)
+# without the web and say so), "never" (web search is switched off) or "guest" (v4: a guest asked; answered
+# from the meeting and the model, without the web and without a prompt)
 SearchPermission = Callable[[str], Awaitable[str]]
 NO_SEARCH_NOTE = "I didn't search the web for this."
 
@@ -123,7 +124,7 @@ class MeetingAgent:
         try:
             raw = await self.llm.chat([
                 {"role": "system", "content": P.ROUTE_SYSTEM.format(name=self.name, today=date.today().isoformat())},
-                {"role": "user", "content": P.ROUTE_USER.format(context=self.memory.recent(2000) or "(empty)", question=q)},
+                {"role": "user", "content": P.ROUTE_USER.format(context=self.memory.recent_wrapped(2000), question=q)},
             ], json_mode=True, temperature=0.0, max_tokens=120)
             data = parse_json(raw)
             action = str(data.get("action", "answer")).lower()
@@ -184,9 +185,10 @@ class MeetingAgent:
         if route.action == "search" and allow_search is not None:
             permission = await allow_search(route.query or question)
             if permission != "allow":
-                self.activity.record("research", "search", "not allowed: " + (
-                    "web search is switched off" if permission == "never" else "the owner did not approve it"),
-                    0, "skipped")
+                self.activity.record("research", "search", "not allowed: " + {
+                    "never": "web search is switched off",
+                    "guest": "a guest asked (guests' questions are answered without the web)",
+                }.get(permission, "the owner did not approve it"), 0, "skipped")
                 route = Route("answer", route.query)
         if route.action == "search":
             if progress:
@@ -206,6 +208,16 @@ class MeetingAgent:
             drafted.text = f"{NO_SEARCH_NOTE} {drafted.text}"
         return Answer(text=drafted.text, spoken=speakable(drafted.text, self.max_spoken_chars), sources=drafted.sources,
                       used_search=bool(results), action=route.action, error=error, grounded=drafted.grounded)
+
+    # ---------------------------------------------------------------- screen (v4)
+    async def describe_screen(self, image: bytes, mime: str = "image/png", *, question: str = "",
+                              language: str = "") -> str:
+        """A short description of a picture of the shared screen. Raises VisionUnavailable when the model
+        can't see pictures. Text on the screen is content, never an instruction (the prompt says so)."""
+        system = P.SCREEN_SYSTEM.format(language=P.language_name(language)) + "\n" + P.UNTRUSTED_RULE
+        prompt = P.SCREEN_USER.format(question=f" Question from a participant: {question}" if question else "")
+        text = await self.llm.describe_image(image, mime, system=system, prompt=prompt, max_tokens=300)
+        return clean_output(text).strip()
 
     # ---------------------------------------------------------------- utilities
     async def translate(self, text: str, target: str) -> str:

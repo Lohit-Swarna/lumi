@@ -72,6 +72,7 @@ describe("approval card text and answers", () => {
       lead: "Priya asked:",
       quote: "What's the capacity?",
       ask: "Can I search the web for this?",
+      label: "Web search",
     });
     expect(approvalText({ question: "", query: "" }).lead).toBe("Someone asked a question.");
     expect(approvalText({ question: "", query: "venue size" }).quote).toBe("venue size");
@@ -92,9 +93,9 @@ describe("approval card text and answers", () => {
 });
 
 describe("meeting page and chat commands", () => {
-  it("links to the dashboard's meeting page", () => {
-    expect(meetingDashboardUrl(DEFAULT_SETTINGS, "m1")).toBe("http://localhost:8000/meetings/m1");
-    expect(meetingDashboardUrl({ ...DEFAULT_SETTINGS, dashboardUrl: "https://lumi.example" }, "a b")).toBe("https://lumi.example/meetings/a%20b");
+  it("links to the meeting page", () => {
+    expect(meetingDashboardUrl(DEFAULT_SETTINGS, "http://localhost:8000", "m1")).toBe("http://localhost:8000/meetings/m1");
+    expect(meetingDashboardUrl({ ...DEFAULT_SETTINGS, dashboardUrl: "https://lumi.example" }, "", "a b")).toBe("https://lumi.example/meetings/a%20b");
   });
   it("lists the chat commands", () => {
     expect(CHAT_COMMANDS.map((c) => c.command)).toEqual(["/recap", "/doc", "/board"]);

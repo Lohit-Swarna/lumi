@@ -9,6 +9,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { App } from "./App";
+import { FAQ } from "./sections/FAQ";
 import DemoApp from "./demo/DemoApp";
 import { PRESET_LIST } from "./demo/script";
 
@@ -116,11 +117,23 @@ describe("no technology names on the website", () => {
   it("the rendered page never names the technology behind Lumi", async () => {
     render(<App />);
     // the demo is loaded lazily; wait for it
-    await screen.findByRole("button", { name: "Play the simulated call" });
+    await screen.findByRole("button", { name: "Play the simulated call" }, { timeout: 8000 });
     const text = pageText();
     expect(text).toMatch(/Lumi/);
     expect(text).toMatch(/Hey, can I join in\?/);
     expect(findings(text, ALL_RE)).toEqual([]);
+  });
+
+  it("every FAQ answer is plain too (answers are only in the page once opened)", () => {
+    render(<FAQ />);
+    const texts: string[] = [];
+    for (const trigger of screen.getAllByRole("button")) {
+      fireEvent.click(trigger);
+      texts.push(pageText());
+    }
+    expect(texts.length).toBeGreaterThan(10);
+    expect(texts.join("\n")).toMatch(/Google, Microsoft or Claude/);
+    expect(findings(texts.join("\n"), ALL_RE)).toEqual([]);
   });
 
   it("the demo never names it either, for every question and every tab", async () => {

@@ -20,6 +20,20 @@ html.companion body { color: var(--mm-text); }
 .orb-wrap .lumi { --size: 84px; filter: drop-shadow(0 6px 14px rgba(20, 12, 50, 0.45)); transition: transform 200ms var(--mm-ease); }
 .orb-wrap:hover .lumi { transform: scale(1.04); }
 .stage[data-mode="panel"] .orb-wrap { display: none; }
+/* v4: leave the meeting straight from the orb */
+.orb-leave {
+  position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25); background: #b4232f; cursor: pointer; padding: 0;
+  opacity: 0; transform: scale(0.85); transition: opacity 150ms var(--mm-ease), transform 150ms var(--mm-ease);
+}
+.orb-leave::before, .orb-leave::after {
+  content: ""; position: absolute; left: 6px; top: 10px; width: 10px; height: 2px; border-radius: 1px; background: #fff;
+}
+.orb-leave::before { transform: rotate(45deg); }
+.orb-leave::after { transform: rotate(-45deg); }
+.stage[data-side="left"] .orb-leave { right: auto; left: 6px; }
+.stage[data-mode="idle"]:hover .orb-leave, .orb-leave:focus-visible { opacity: 1; transform: scale(1); }
+.orb-leave[hidden] { display: none; }
 
 /* --- bubble ("Hey, can I join in?") ----------------------------------------- */
 .stage[data-mode="prompt"] .bubble { display: block; }
@@ -95,6 +109,8 @@ html.companion body { color: var(--mm-text); }
 .toast-text span { font-size: 12px; line-height: 1.4; color: var(--mm-text-muted); }
 .toast-text .hint { color: var(--mm-text-faint); margin-top: 2px; font-style: italic; }
 .toast-card.error b { color: #fca5a5; }
+.toast-card.warning b { color: #fcd34d; }
+.toast-card .btn-primary { min-height: 32px; padding: 6px 12px; }
 .toast-card .btn-danger { min-height: 32px; padding: 6px 12px; }
 
 /* --- panel ------------------------------------------------------------------- */

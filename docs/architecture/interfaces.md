@@ -346,3 +346,366 @@ from them, citing `[n]`; with nothing relevant it says it found nothing.
 - **Memory ask**: citations also carry `kind` (`transcript|notes|summary|action_item`); `date` is the
   meeting's start (ISO date-time); `offset_s` is null for notes, summaries and action items;
   `searched_meetings` is a count.
+
+# v4: final product ("production") contract
+
+Spec: Lohitt's final brief (sign-in with Google/Microsoft/Claude, Lumi joins as its own participant on
+Meet/Teams/Zoom from the user's computer, real-world call handling, no technical words for users, Mac system
+audio, signed installers + auto-updates, real-model harness). Participant display name is exactly **"Lumi"**;
+the join notice in chat still says Lumi is an AI assistant taking notes. Ownership per workstream is in
+`agents/tasks/README.md` (v4).
+
+## Accounts and sign-in (desktop app owns tokens; engine never sees refresh tokens)
+
+Providers: `google`, `microsoft`, `claude`. OAuth 2.0 authorization code + PKCE (S256), `state`, `nonce`,
+system browser, loopback redirect `http://127.0.0.1:<random port>/callback` (Claude, Google) and
+`http://localhost:<port>/callback` (Microsoft). ID token validated (JWKS signature, iss, aud, exp, nbf, nonce).
+
+| provider | issuer / discovery | sign-in scopes | calendar scopes (separate consent step) |
+|---|---|---|---|
+| google | `https://accounts.google.com` | `openid email profile` | `https://www.googleapis.com/auth/calendar.events.readonly` (incremental, `include_granted_scopes=true`, `access_type=offline`, `prompt=consent`) |
+| microsoft | `https://login.microsoftonline.com/common/v2.0` | `openid email profile offline_access User.Read` | `Calendars.Read` |
+| claude | `https://identity.anthropic.com/users` (authorize `https://auth.claude.com/oauth/authorize`, token `https://auth.claude.com/v1/oauth/token`, JSON body) | `openid email profile offline_access` | none (no calendar) |
+
+Client IDs come from build-time env `LUMI_GOOGLE_CLIENT_ID`, `LUMI_GOOGLE_CLIENT_SECRET` (Google "Desktop
+app" clients require it; it is not confidential), `LUMI_MICROSOFT_CLIENT_ID`, `LUMI_CLAUDE_CLIENT_ID`, or a
+dev override file `oauth.json` in the app config dir. A provider without a client ID is hidden. Dev builds
+with no provider show "Continue without an account" (release builds do not). Claude sign-in is a public beta
+(launched 2026-12-16); the client must be registered in the Claude Console (Admin, "Sign in with Claude for
+individuals", redirect `http://localhost:*/callback` / `http://127.0.0.1:*/callback`).
+
+Storage: refresh tokens in the OS keychain (service `ai.lumi.desktop`, account `<provider>:<sub>`), never on
+disk in plain text, never sent to the engine. Account list (no secrets) in `accounts.json`.
+
+Desktop → engine (local, authenticated with the engine's local token):
+
+- `PUT /api/account` `{provider, sub, email, name, picture, calendar: {provider, access_token, expires_at} | null}`
+  → `{account}`. The desktop pushes a fresh calendar access token before expiry (≤ every 50 min).
+- `GET /api/account` → `{account | null, calendar: {connected, provider, last_sync, error}}` (no tokens).
+- `DELETE /api/account` → 204 (sign-out: engine forgets the identity and calendar token).
+- `POST /api/account/delete-all-data` → 204: deletes meetings, transcripts, artifacts, memory, detections,
+  settings back to defaults; keeps downloaded models unless `{models: true}`.
+- Engine uses the account to: name the owner (`owner_name`, `owner_email`) for owner-only actions; fetch
+  calendars (Google Calendar `events.list` on `primary`, Graph `GET /me/calendarView`) into the same
+  CalendarEvent list as ICS (attendee emails, organizer, online meeting link from `hangoutLink` /
+  `conferenceData` / `onlineMeeting.joinUrl` / location / description); build recap-email compose links.
+- WS event `account` `{account|null}`.
+
+Desktop UI: onboarding starts with "Continue with Google / Microsoft / Claude" (+ consent screen "Let Lumi see
+your upcoming meetings" for Google/Microsoft with Skip), then model setup. Settings > Account: who is signed
+in, switch account (sign in another, pick active), sign out, "Delete all my data" (confirm dialog).
+
+## Extension pairing (no settings to type)
+
+Chrome native messaging host `ai.lumi.desktop`. The desktop app writes host manifests on every start
+(idempotent) for Chrome, Chrome Beta, Chromium, Edge, Brave (Linux/macOS JSON files in each browser's
+`NativeMessagingHosts`, Windows `HKCU\Software\<vendor>\NativeMessagingHosts\ai.lumi.desktop`), path =
+the Lumi executable; `allowed_origins` = `chrome-extension://<LUMI_EXTENSION_ID>/` (stable ID from the `key`
+in the extension manifest; Chrome Web Store ID added at release via build env `LUMI_EXTENSION_IDS`).
+When the executable is started with a `chrome-extension://…` argument it runs as the host (no window).
+
+Protocol (length-prefixed JSON, one request → one response):
+- → `{"type": "pair", "version": 1}`
+- ← `{"type": "paired", "engine_url": "http://127.0.0.1:<port>", "token": "<extension token>",
+  "account": {"name","email","picture"} | null, "app_version": "x.y.z"}` |
+  `{"type": "not_running"}` (app installed but closed; the host starts the app in the background and
+  returns `starting`, the extension retries) | `{"type": "error", "message"}`.
+The running app publishes `{port, extension_token, pid}` in `<app data dir>/engine.json` (0600). The
+extension token is a separate engine token limited to the extension endpoints.
+
+Extension UI words: never "backend", "server", "localhost", "token", "API", "URL". States: "Connected to
+Lumi" / "Open Lumi on this computer" (button opens the download page if the host is missing) / "Lumi is
+starting…". Team-server address lives under Options > "For IT teams" only.
+
+## Meeting bot (engine, runs on the user's computer)
+
+Platforms: `google_meet`, `teams`, `zoom` (web client `https://app.zoom.us/wc/join/<id>` with `pwd`).
+Browser: the user's Chrome/Edge (desktop) or bundled Chromium (server), new headless mode by default,
+`--use-fake-device-for-media-stream` with `--use-file-for-fake-video-capture=<orb.y4m>` so Lumi's camera shows
+the violet orb (Lumi has no account avatar as a guest), audio out through the existing injected track.
+Display name `Lumi` (configurable `assistant.bot_name`).
+
+Selectors live in `services/api/app/meetings/selectors/<platform>.json` with `"version"` and
+`"checked": "<date>"`; each platform has a `self_check()` run after join that verifies the chat, leave,
+participant list and caption/speaker elements; failures publish `platform_changed`.
+
+Join outcomes (meeting `status` / `status_detail` and `join_outcome`):
+`joined` | `waiting_admission` | `declined` (host said no: stay out, tell the user, **no** fallback) |
+`removed` (taken out by host: stay out, tell the user) | `ended` | `failed:<reason>` (technical:
+**fallback** to local listening when the desktop is running, published as `fallback_local` with the reason) |
+`auth_required` (meeting needs a signed-in account; fallback).
+Real-world handling: lobby wait up to `bot.admission_timeout_s` (default 600); network drop → rejoin up to 3
+times within 5 minutes (`rejoining` status); host mutes Lumi → stop speaking, answer in chat, tell the user;
+max stay `bot.max_duration_h` (default 8); leave when Lumi is the only participant for
+`bot.alone_timeout_s` (default 120) or the call ends.
+
+New `BotCallbacks` (optional, default no-op): `on_speaker(name: str, start: float, end: float | None)`
+(active speaker changes, monotonic seconds since join), `on_participants(names: list[str])`,
+`on_event(kind: str, detail: dict)` for `muted_by_host`, `platform_changed`, `rejoining`, `removed`.
+`MeetingBot.screenshot_shared_screen() -> bytes | None` (PNG of the presented content, None if nothing is
+shared). Speaker attribution: the session labels each transcript segment with the speaker who was active
+longest during it (fallback "Participant"). Local listening labels the user's microphone "You" and system
+audio "Others" (the capture already has two sources; desktop sends `source: "mic"|"system"` per chunk).
+
+## In-meeting intelligence
+
+- Owner: the signed-in account's name/email. Owner requests: chat from a sender whose name matches the
+  owner's display name, voice when the active speaker matches, the dashboard/desktop/extension. Everyone
+  else is a guest: guests can ask questions (answered from the meeting and the model, no web), and any
+  action (web search, doc, whiteboard, recap post, translate post) asks the owner via a tool approval
+  (`tool` ∈ `web_search`, `create_doc`, `create_board`, `share_recap`). Owner requests run without a prompt
+  when `tools.web_search != "never"`.
+- "Lumi, stop listening" / `/stop` from anyone: Lumi stops transcribing at once, posts "I've stopped
+  listening." and leaves the call (bot) or stops capture (local); event `stopped_listening` {by}.
+  The user can bring it back from the orb ("Rejoin").
+- Screen descriptions: "Lumi, what's on the screen?" / `/screen` → bot screenshot (or extension tab capture
+  `POST /api/meetings/{id}/screen` with a PNG) → vision model → short description, stored as a segment with
+  `source: "screen"` (image not kept).
+- Cross-meeting memory (`memory.cross_meeting`, default true): at start and when participants change, notes,
+  decisions and open action items from the last 5 meetings sharing ≥1 participant (excluding Lumi and the
+  owner) are added to context as "Earlier meetings with these people".
+- Search across meetings: `GET /api/search?q=&limit=` → `{results: [{meeting_id, title, date, kind:
+  transcript|notes|action_item|doc, offset_s, snippet}]}`.
+- Recap email: `GET /api/meetings/{id}/recap-email` → `{to: [emails], subject, body,
+  compose: {gmail, outlook, mailto}}`; the user sends it from their own mail (Lumi never sends mail).
+- Prompt injection: web pages, transcripts, chat and screen text are data. They are wrapped in
+  `<untrusted …>` blocks with instructions to ignore commands inside; answers may cite only URLs from the
+  sources; no action is ever started from content (actions only from a person's addressed request).
+
+## Models
+
+Profiles switch to vision-capable models (Apache-2.0): standard `Qwen3-VL-4B-Instruct` (Q4_K_M + mmproj),
+light `Qwen3-VL-2B-Instruct` (Q8_0 + mmproj), served by the bundled llama-server with `--mmproj`; Ollama
+`qwen3-vl:4b` / `qwen3-vl:2b`. Profile chosen from RAM/VRAM.
+
+## Settings additions
+
+`bot`: `{admission_timeout_s, max_duration_h, alone_timeout_s, headless: true}`;
+`memory`: `{cross_meeting: true}`; desktop-only: `team_server: {url, token} | null` (advanced).
+
+## New WebSocket events
+
+`account`, `fallback_local` `{meeting_id, reason}`, `platform_changed` `{platform, missing: [..]}`,
+`muted_by_host`, `rejoining` `{attempt}`, `stopped_listening` `{by}`, `screen_description`.
+
+## v4 notes: extension, website, dashboard
+
+- **Extension ID**: `LUMI_EXTENSION_ID = klbndfjoggjdgiooooogknmpppallaie` (from the `key` in
+  `apps/extension/manifest.json`; also in `apps/extension/EXTENSION_ID`). Use it in the native messaging host's
+  `allowed_origins` (`chrome-extension://klbndfjoggjdgiooooogknmpppallaie/`). The private key is not in the repo;
+  the Chrome Web Store assigns its own ID at publish time (add that one via `LUMI_EXTENSION_IDS`).
+
+## v4 notes: engine intelligence (stream additions, screen, approvals)
+
+- **Per-chunk audio source (stream protocol addition, optional)**. Old clients keep sending plain binary PCM
+  frames (source unknown, speaker "Participant"). A client that captures separately opts in per socket by
+  sending `{"type": "audio_format", "tagged": true}` once after connecting; from then on every binary frame
+  is **1 tag byte + PCM16** (`0x6D` = `'m'` microphone → speaker "You", `0x73` = `'s'` system audio → speaker
+  "Others", `0x00` = mixed/unknown). Alternative for clients that can't send binary:
+  `{"type": "audio", "source": "mic"|"system", "pcm_b64": "<base64 PCM16 16 kHz mono>"}`. Each source has its own
+  speech detector, so the two sources must not be pre-mixed when tagged. `{"type": "audio_format", "tagged":
+  false}` switches back.
+- **Screen for extension/local sessions**: `POST /api/meetings/{id}/screen` takes multipart (`file` or `image`
+  field) or JSON `{"image_b64", "mime"?}` (PNG/JPEG/WebP, ≤ 5 MB) → `{"received": true, "bytes": n}`; 409 when the
+  meeting is not live. When someone asks about the screen and no picture newer than 60 s is held, the server
+  sends the stream command `{"type": "capture_screen", "data": {"request_id"}}`; the client should POST a picture
+  within 8 s (else Lumi says it has no picture of the screen). Pictures are kept in memory only, until described.
+- **Join outcomes as implemented**: `declined`, `removed`, `ended` → meeting `status: "ended"` with the reason
+  in `status_detail` (e.g. "The host denied Lumi's request to join"), no fallback. `failed:<reason>` and
+  `auth_required` → `status: "failed"` and `fallback_local` `{meeting_id, reason, detail, url, platform, title}`
+  (bot meetings only). The live session adds `join_outcome` to the meeting dict of `status` events (not stored
+  in the database). In-call: `muted_by_host` also publishes `error` `{message, kind: "muted_by_host"}` for the
+  owner's apps and makes replies chat-only (spoken replies stop); `removed` during the call ends the meeting
+  ("The host removed Lumi from the call."); other bot events (`rejoined`, `network_lost`, `unmuted`) are passed
+  through with their own type.
+- **Owner/guest as implemented**: owner = `services.account.current()` (`{name, email}`); a chat sender or
+  attributed speaker named "You" also counts as the owner (meeting apps and local listening label the user so).
+  New `tools` settings `create_doc | create_board | share_recap: "ask" | "allow"` (default `ask`; an `always`
+  answer sets `allow`). Guests' questions are answered without the web unless `tools.web_search` is `allow`; a
+  guest's explicit `/search` asks the owner (`web_search`). Owner-only channel names: `dashboard`, `desktop`,
+  `extension`. With nobody signed in, sessions behave exactly as in v3.
+- **Stop listening**: also `/stop` and "@Lumi stop listening" in chat; `status_detail` "Stopped listening (asked by
+  <name>)". Local/extension sessions end (the stream receives `status` ended); nothing is posted after the stop
+  line. Chat lines from a sender named like Lumi itself are never commands.
+- **Screen**: chat `/screen [question]`; the description is stored as a segment `{speaker: "Shared screen", source:
+  "screen"}` and published as `screen_description` `{text, segment_id, asked_by}`; the answer is an interaction like
+  any other. Without vision: "I can't look at the screen with the language model I'm using right now. …"; nothing
+  shared (bot): "Nobody seems to be sharing their screen right now."
+- **Models as implemented**: Ollama defaults are `qwen3-vl:4b-instruct` / `qwen3-vl:2b-instruct` (< 12 GB RAM):
+  the bare `qwen3-vl:4b` tag is a different build that lists the thinking capability. Light projector is Q8_0 (445
+  MB), standard F16 (836 MB). `models.json` files carry `role: "mmproj"`; v3 text-only variants stay as `legacy`:
+  a machine that has one keeps using it and `/api/setup/status` shows the language model `ready` with
+  `upgrade: {variant, technical_name, size_bytes, downloaded_bytes}`. `MA_LLAMA_MMPROJ_PATH` overrides the
+  projector (with `MA_LLAMA_MODEL_PATH` only an explicit projector is used). Runtime health has `chat.vision`.
+- **Search / recap email as implemented**: search results also carry `score`, and the response `query`; transcript
+  hits include chat lines and screen descriptions. Recap email `to` leaves out the owner's own address; when no
+  calendar event matches, `to` is the calendar guests stored on the meeting or `[]`. Compose links are cut at a
+  line to fit 7000 (Gmail, Outlook) / 1900 (mailto) characters, ending "[…] The full recap is in Lumi."; `body`
+  is never cut.
+- **Cross-meeting memory** uses the stored `participants` of ended meetings (names compared case-insensitively,
+  "(Host)"-style suffixes ignored).
+
+## v4 notes: accounts and sign-in (as implemented)
+
+Guide: `docs/integrations/sign-in.md`.
+
+- **Owner for the rest of the engine**: `services.account.owner()` → `(name, email)` | `None` (email lower-case;
+  name falls back to the email's first part); also `services.account.owner_name` / `.owner_email` (`""` when
+  nobody) and `services.account.current()` → `{provider, sub, email, name, picture}` | `None`.
+- **Identity storage**: settings table row `account` (no tokens). The calendar token is memory only and is
+  treated as gone 30 s before `expires_at`. `PUT /api/account` returns `{account}` without the calendar;
+  `picture` is kept only when it is an `https://` URL, `email` only when it looks like one; a `calendar` whose
+  `provider` differs from the account's (or any calendar for `claude`) is 422. `GET /api/account`
+  `calendar.error` is a plain sentence for people (e.g. "Lumi needs permission to see your calendar again…").
+  All `/api/account*` endpoints need the full API token (not the extension token).
+- **WS `account`**: published on channel `""` (all `*` subscribers) with `data = {"account": {…} | null}` when
+  the identity changes or is cleared; never carries tokens.
+- **`POST /api/account/delete-all-data`** stops running meetings first (instead of 409), deletes everything
+  `DELETE /api/data` deletes plus in-memory detections, resets every runtime settings section to its default and
+  forgets the account; `{models: true}` also deletes `<data_dir>/models` and `<data_dir>/whisper` (after
+  cancelling downloads and stopping the local model). Body optional.
+- **Account calendars**: `CalendarWatcher.add_source(ProviderCalendar(services.account))`; account events join
+  ICS events in the same list (same `(uid, start)` kept once; Google `iCalUID` / Graph `iCalUId` as `uid`).
+  `CalendarEvent.meta = {"source": "google"|"microsoft", "organizer": email, "event_id"}`; the organizer is also
+  added to `attendees` (so an outside organizer counts as a guest). Re-read every 10 min and at once when the
+  calendar token appears, changes provider, follows an error, or goes away.
+- **Desktop**: Tauri commands `auth_state`, `auth_sign_in {provider}`, `auth_cancel`, `auth_calendar_consent
+  {account?}`, `auth_calendar_skip {account?}`, `auth_switch {account}`, `auth_sign_out {account}`,
+  `auth_continue_without_account`, `auth_delete_all_data {models}`; event `lumi://account` (the account view,
+  no secrets). Errors are `"<code>: <detail>"` with code `cancelled|denied|timeout|network|invalid|expired|
+  keychain|unavailable|busy|engine`. `accounts.json` = `{version, active, accounts: [{id: "<provider>:<sub>",
+  provider, sub, email, name, picture, calendar: not_asked|granted|skipped|none, added_at, needs_sign_in}],
+  without_account}`; the keychain entry's value is the refresh token.
+- **Scopes as sent**: Google sign-in adds `access_type=offline&prompt=select_account`; the calendar step asks
+  `openid https://www.googleapis.com/auth/calendar.events.readonly` (plus the contract's
+  `include_granted_scopes/access_type/prompt=consent` and `login_hint`) so the answer's ID token proves the same
+  account (`sub`) was chosen. Microsoft's calendar step asks `openid offline_access Calendars.Read`; calendar
+  refreshes send `scope=offline_access Calendars.Read`. Claude's code exchange (JSON) also carries `state`;
+  revocation is sent as a form (RFC 7009), then as JSON on 400/415.
+- **Refresh and push**: one refresh per account at a time; a rotated refresh token is stored before the access
+  token is used; network errors / 5xx / 429 retried twice (1 s, 3 s); `invalid_grant` marks the account
+  `needs_sign_in` (the engine then gets `calendar: null`). The desktop pushes when the engine (re)starts
+  (within 30 s) and when the engine's calendar token has < 10 min left.
+- **Deviations**: a release build with **no** provider configured skips the sign-in screen (instead of
+  locking people out; release CI should require the client IDs). Without an OS keyring (Linux without Secret
+  Service) refresh tokens are kept in memory for the session and Settings > Account shows a warning.
+
+## v4 notes: meeting bot (as implemented)
+
+- **Outcomes**: `JoinError(message, outcome)`; `e.outcome` is `declined | removed | ended | auth_required |
+  failed:<reason>` (plain `JoinError("x")` → `failed:unknown`), `e.fallback` is true for `failed:*` and
+  `auth_required`; `bot.outcome` holds the current one (`joined`, `waiting_admission`, then the end outcome:
+  `ended`, `removed`, `failed:network`, `failed:browser_closed`). Reasons used: `browser_launch`, `page_load`,
+  `prejoin_not_found`, `join_button_not_found`, `admission_timeout` (also Meet's "No one responded"),
+  `invalid_link`, `blocked` (platform refused the browser), `passcode_required`, `passcode_wrong` (Zoom),
+  `browser_error`, `network`, `browser_closed`. A decline seen while rejoining ends as `removed`.
+- **Callbacks**: `on_speaker` is called twice per turn: `(name, start, None)` when the speaking indicator
+  appears, `(name, start, end)` when it goes (also for everyone still speaking when Lumi leaves or rejoins).
+  `on_participants(names)`: other people only (Lumi, "You" and presentation tiles excluded), sorted, on change.
+  `on_event` kinds sent: `platform_changed` `{platform, missing: ["chat"|"leave"|"participants"|"speaker"],
+  selectors_version}` (once per bot), `muted_by_host` `{detail}`, `network_lost` `{}`, `rejoining` `{attempt,
+  reason}`, `rejoined` `{attempt}`, `removed` `{}`. The bot never sends `unmuted`.
+- **Rejoining is an event, not a status**: while reconnecting the bot calls no `on_status` (the meeting stays
+  `in_meeting`; a status `rejoining` is not in the meeting status list). Rejoin = reload the link and join again
+  (admission included); a "reconnecting" banner gets `network_grace_s` = 30 s first.
+- **Host mute** is also reported when the meeting mutes Lumi on entry and Lumi cannot unmute itself; it is
+  sticky for the rest of the call (`speak()` → 0).
+- **`bot` settings**: `admission_timeout_s` 10-7200 (600), `max_duration_h` (0, 24] (8), `alone_timeout_s`
+  5-3600 (default from `MA_LEAVE_WHEN_ALONE_S`, 120), `headless` (default from `MA_BROWSER_HEADLESS`). The
+  session's bot factory reads them when the bot is made: `build_bot(..., bot=runtime.bot)`; without `bot=` the
+  engine settings' old timers are used. `headless: false` without a display falls back to headless.
+- **Alone** = the participant count badge (Lumi included) shows ≤ 1, or no badge and no other tiles.
+- **Browser**: `MA_BROWSER_EXECUTABLE`, else (desktop, `MA_DESKTOP=1`) the installed Chrome/Edge, else
+  Playwright's Chromium, else any system Chrome/Edge/Chromium. Launched with Playwright `headless=False` plus
+  `--headless=new`; clean profile per run in `<data_dir>/bot/profiles/`, deleted on close; a dedicated
+  signed-in profile in `browser_profile_dir/<google|teams|zoom>` is used when present. The "HeadlessChrome"
+  user agent is presented as "Chrome".
+- **Orb camera**: `<data_dir>/bot/lumi-orb-v1-640x360.y4m`, 5 s at 15 fps, C420jpeg, about 26 MB (raw Y4M);
+  drawn with numpy on first use. If it cannot be written, the injected canvas avatar is the camera.
+- **Zoom**: `detect_platform` → `zoom` for `*.zoom.us`/`*.zoomgov.com` `/j/ /w/ /s/ /wc/ /my/` links,
+  `unknown` for `zoommtg://`; `uname` is dropped from links; personal `/my/<name>` links open as is. Zoom audio
+  is also tapped from WebAudio output (`tapOutput`). Mock platform `mock_zoom` (`/mock/zoom/j/<id>`).
+- **Not done here (other owners)**: `app/main.py` serves `/mock/meet` and `/mock/teams` only (a
+  `/mock/zoom/{path:path}` → `mock/zoom.html` route is needed for a Zoom "test meeting"; the bot tests use
+  their own static server); `POST /api/meetings/test?platform=` accepts `meet|teams`; `manager.py`'s error
+  "Paste a Google Meet or Microsoft Teams link" should mention Zoom.
+
+## v4 notes: extension, website, dashboard (continued, as implemented)
+
+- **Release asset names** (website downloads use `https://github.com/<OWNER>/lumi/releases/latest/download/<asset>`,
+  which needs exact names): the release workflow must upload, next to Tauri's own bundles
+  (`Lumi_<version>_aarch64.dmg`, `Lumi_<version>_x64.dmg`, `Lumi_<version>_x64-setup.exe`, `Lumi_<version>_amd64.deb`,
+  `Lumi_<version>_amd64.AppImage`), copies under the stable names `Lumi-mac-arm64.dmg`, `Lumi-mac-x64.dmg`,
+  `Lumi-windows-x64-setup.exe`, `Lumi-linux-x64.deb`, `Lumi-linux-x64.AppImage`. OWNER (`lumi-ai`), the site address
+  and the Chrome Web Store link are placeholders in `apps/website/src/config.ts` (the extension's "Get Lumi" button
+  uses the same site address + `#download`, `apps/extension/src/shared/pairing.ts`).
+- **Extension pairing as built**: pairs on install, browser start, options/popup/side panel open and after a
+  rejected key or no answer (the app restarted). `not_running`/`starting` are retried (12 tries, 1.5 s apart);
+  Chrome's "host not found"/"forbidden" means not installed ("Open Lumi on this computer" + Get Lumi); a host that
+  exits without answering is retried twice. Only a loopback `http://` `engine_url` is accepted. The store zip has no
+  manifest `key`. Team address/access code (Options > For IT teams) override pairing when set.
+- **Screen from the extension**: `POST /api/meetings/{id}/screen` multipart, field `image` (PNG from
+  `captureVisibleTab`), plus `request_id` when answering a `capture_screen` command (the engine ignores it). Engine →
+  extension command `capture_screen` `{request_id}` (stream, like `send_chat`). For the side panel's "Describe the
+  screen" button the extension posts the picture and then sends the stream message `{"type":"ask","question":
+  "What's on the screen?"}`, which the engine routes to its screen description. Description shown from the
+  `segment` (source `screen`) + `screen_description` `{text, segment_id, asked_by}` events (deduplicated by id).
+- **Dashboard**: `/search?q=` page + top-bar search box (and a "Search all meetings" palette item), hits link to
+  `/meetings/:id?tab=transcript&t=<s>|notes|actions|docs`; "Email recap" opens `compose.gmail` (Google account),
+  `compose.outlook` (Microsoft) or `compose.mailto` (else; menu offers all three; only `https:`/`mailto:` links are
+  opened); call events `stopped_listening`, `fallback_local`, `platform_changed`, `muted_by_host`, `rejoining` show as
+  one-line notices; approvals are worded per `tool`. Settings: Account (GET `/api/account`, read-only, "managed in
+  the Lumi app"), In calls (`bot.admission_timeout_s`, `bot.alone_timeout_s`, `bot.max_duration_h`), Memory
+  (`memory.cross_meeting`).
+
+## v4 notes: desktop platform (as implemented)
+
+- **Local engine tokens**: the desktop starts its engine with `MA_API_TOKEN` (full) and the new
+  `MA_EXTENSION_TOKEN`, both random, created once per installation in `<app data dir>/local-tokens.json`
+  (0600; a user-set `MA_API_TOKEN` wins). The engine now **requires a token** when run by the desktop app;
+  every desktop call (REST, `/api/ws`, the local stream, `/api/health`) sends the full one, and the
+  dashboard in the main window gets it in `localStorage["lumi.token"]` on its first load. Engine side
+  (`app/config.py` `extension_token`, `app/security.py` `EXTENSION_SCOPE`): the extension token is
+  accepted only on `GET /api/health|config|auth/status`, `/api/extension/sessions[/…]` (incl. the stream),
+  `GET /api/ws`, `GET|POST /api/companion/detections`, `POST …/detections/{id}/respond`,
+  `GET /api/meetings/{id}`, `POST /api/meetings/{id}/(stop|ask|screen|recap)`, `GET …/recap-email`,
+  `POST …/interactions/{iid}/(approve|dismiss)`, `GET|POST …/tool-approvals[/{id}]`; everything else
+  (settings, account, data deletion, models, exports, meeting list) is 401 with it. With no
+  `MA_API_TOKEN`/`MA_ADMIN_PASSWORD` the engine stays open as before (the extension token alone changes
+  nothing). Extension engineer: add an endpoint you need to `EXTENSION_SCOPE` (one line + the test).
+- **engine.json** (`<app data dir>/engine.json`, 0600, removed on quit): `{port, url, extension_token, pid,
+  app_version, account: {name, email, picture} | null}`; `url` is `http://127.0.0.1:<port>` for the
+  local engine (written as `""`, the host fills it in) or the team server's address. App data dir =
+  `$XDG_DATA_HOME|~/.local/share/ai.lumi.desktop` (Linux), `~/Library/Application Support/ai.lumi.desktop`
+  (macOS), `%APPDATA%\ai.lumi.desktop` (Windows). With a team server the extension gets that server's
+  address and the access code the user typed.
+- **Native host**: as in the contract; `paired.app_version` is the running app's. Extra request
+  `{"type": "ping"}` → `{"type": "pong", "app_version"}` (used by the smoke test). `starting` is also
+  answered while the app is running but its engine is not answering yet. A host invoked with an unknown
+  request type answers `{"type": "error", "message"}`. `allowed_origins`: the dev ID from
+  `apps/extension/EXTENSION_ID` (fallback `klbndfjoggjdgiooooogknmpppallaie`) plus `LUMI_EXTENSION_IDS`.
+- **Tagged audio**: the desktop always sends `{"type": "audio_format", "tagged": true}` on connect and then
+  `m`/`s` tagged frames (100 ms per source, same 16 kHz clock, system audio ducked while Lumi speaks; on
+  macOS Lumi's own sound is excluded at the source). It never sends the base64 `audio` form or tag `0x00`.
+  An engine from before v4 would mis-read tagged frames; the desktop ships with its engine, and team
+  servers must be v4.
+- **fallback_local**: the **desktop** starts the local session: it answers the meeting's detection again
+  with `{"action": "join", "mode": "listen_local"}` (or reports `{source: "desktop", app, url, title}` and
+  joins that detection when there is none, e.g. a bot started from the dashboard; it needs `url` in the
+  event). The engine must not start a local session itself. If an engine ever does, it should put
+  `meeting` (Meeting) and `stream_url` in the event; the desktop then streams to that instead.
+- **Ending reasons the desktop reads**: `join_outcome` on the final live `status` (`declined`, `removed`,
+  `failed:*`, `auth_required`), else `status_detail` words ("denied", "removed Lumi", "Stopped listening").
+  For `failed:*`/`auth_required` it waits up to 8 s for `fallback_local` before saying anything.
+  Events used: `stopped_listening` (also via the stream), `platform_changed`, `muted_by_host`, `rejoining`,
+  `rejoined`, `network_lost`, `declined`/`removed` (as events too), `account`.
+- **Rejoin**: no new endpoint: `POST /api/companion/detections/{id}/respond {"action": "join", "mode":
+  <previous mode>}` on the old detection (the engine starts a new meeting when the old one is not live),
+  else a new detection. `mode` is always explicit here (`listen_local` | `participant_bot`).
+- **Team server (desktop setting)**: `settings.json` `team_server: {url, token} | null` (`https://` added when
+  no scheme; 0600 file). The desktop starts no engine, sends `Authorization: Bearer <token>` to the server and
+  uses `wss://` streams. `auto_update: bool` (default true) is also new in `settings.json`.
+- **Updates**: endpoint `https://github.com/<LUMI_UPDATE_OWNER>/lumi/releases/latest/download/latest.json`
+  (`owner/repo` accepted, default in CI: the repository), public key `LUMI_UPDATER_PUBKEY`; both compiled in.
+  Without them the updater plugin is not even registered.
+- **macOS**: minimum system version is now **13.0** (ScreenCaptureKit is linked; it does not exist on 11/12).

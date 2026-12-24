@@ -16,7 +16,7 @@ from ..speech.audio import read_wav_bytes, resample
 from ..speech.vad import silero_available
 from ..services.container import Services
 from ..services.manager import CapacityError, SessionManager
-from ..services.session import PolicyError
+from ..services.session import SCREEN_MAX_BYTES, PolicyError
 from .deps import manager, require_token, services, ws_token_ok
 
 VERSION = "2.0.0"
@@ -148,7 +148,7 @@ async def detect(url: str) -> dict[str, str]:
 
 
 @router.post("/meetings/test", status_code=201)
-async def start_test_meeting(platform: str = Query("meet", pattern="^(meet|teams)$"), bot_name: str = "",
+async def start_test_meeting(platform: str = Query("meet", pattern="^(meet|teams|zoom)$"), bot_name: str = "",
                              svc: Services = Depends(services), mgr: SessionManager = Depends(manager)) -> dict[str, Any]:
     """Start the bot in the bundled mock meeting, to try the full pipeline without a real call."""
     import secrets
@@ -282,6 +282,99 @@ async def export(meeting_id: str, format: str = Query("md", pattern="^(md|txt|sr
     }[format]
     return Response(body(), media_type=f"{mime}; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="meeting-{meeting_id}.{format}"'})
+
+
+# ------------------------------------------------------------------ v4: screen, search, recap email
+SCREEN_TYPES = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIFF": "image/webp"}
+
+
+def _image_type(data: bytes) -> str | None:
+    for magic, mime in SCREEN_TYPES.items():
+        if data.startswith(magic) and (mime != "image/webp" or data[8:12] == b"WEBP"):
+            return mime
+    return None
+
+
+@router.post("/meetings/{meeting_id}/screen")
+async def post_screen(meeting_id: str, request: Request, svc: Services = Depends(services),
+                      mgr: SessionManager = Depends(manager)) -> dict[str, Any]:
+    """A picture of the shared screen from the extension's tab capture or the desktop app (PNG/JPEG/WebP,
+    at most 5 MB): multipart (``file`` or ``image``) or JSON ``{"image_b64", "mime"?}``. Kept in memory only
+    until Lumi describes it."""
+    import base64
+    import binascii
+    if svc.db.get_meeting(meeting_id) is None:
+        raise HTTPException(404, "Meeting not found")
+    session = mgr.sessions.get(meeting_id)
+    if session is None:
+        raise HTTPException(409, "Meeting is not running")
+    length = int(request.headers.get("content-length") or 0)
+    if length > SCREEN_MAX_BYTES * 4 // 3 + 4096:
+        raise HTTPException(413, "The picture is larger than 5 MB")
+    ctype = request.headers.get("content-type", "")
+    data: bytes = b""
+    if ctype.startswith("multipart/form-data"):
+        form = await request.form()
+        up = form.get("file") or form.get("image")
+        if up is None or isinstance(up, str):
+            raise HTTPException(422, "Send the picture as the 'file' field")
+        data = await up.read(SCREEN_MAX_BYTES + 1)
+    elif ctype.startswith("application/json"):
+        try:
+            body = await request.json()
+            raw = str(body.get("image_b64") or "")
+        except (ValueError, AttributeError) as e:
+            raise HTTPException(422, "Send {\"image_b64\": \"...\"}") from e
+        if raw.startswith("data:") and "," in raw:
+            raw = raw.split(",", 1)[1]
+        if len(raw) > SCREEN_MAX_BYTES * 4 // 3 + 8:
+            raise HTTPException(413, "The picture is larger than 5 MB")
+        try:
+            data = base64.b64decode(raw, validate=True)
+        except (ValueError, binascii.Error) as e:
+            raise HTTPException(422, "image_b64 is not base64") from e
+    else:
+        data = (await request.body())[: SCREEN_MAX_BYTES + 1]
+    if not data:
+        raise HTTPException(422, "No picture received")
+    if len(data) > SCREEN_MAX_BYTES:
+        raise HTTPException(413, "The picture is larger than 5 MB")
+    mime = _image_type(data)
+    if mime is None:
+        raise HTTPException(415, "Send a PNG, JPEG or WebP picture")
+    session.set_screen_image(data, mime)
+    return {"received": True, "bytes": len(data)}
+
+
+@router.get("/search")
+async def search_meetings(q: str = Query(..., min_length=1, max_length=300), limit: int = Query(20, ge=1, le=100),
+                          svc: Services = Depends(services)) -> dict[str, Any]:
+    from ..services.meeting_search import search
+    return await asyncio.to_thread(search, svc.db, q, limit)
+
+
+@router.get("/meetings/{meeting_id}/recap-email")
+async def recap_email(meeting_id: str, request: Request, svc: Services = Depends(services)) -> dict[str, Any]:
+    """Recipients, subject, body and compose links for the user's own mail. Lumi never sends mail."""
+    from ..services.owner import current_owner
+    from ..services.recap_email import recap_email as build
+    m = svc.db.get_meeting(meeting_id)
+    if m is None:
+        raise HTTPException(404, "Meeting not found")
+    attendees: list[str] = [g for g in (m.guests or []) if "@" in str(g)]  # outside attendees from the calendar
+    companion = getattr(request.app.state, "companion", None)
+    cal = getattr(companion, "calendar", None) if companion is not None else None
+    if cal is not None:
+        from ..db import as_utc
+        try:
+            ev = cal.match(app=m.platform, url=m.url or None, title=m.title or None,
+                           now=as_utc(m.started_at or m.created_at))
+        except Exception:  # noqa: BLE001 - no calendar match: no attendees, never invented ones
+            ev = None
+        if ev is not None:
+            attendees = list(getattr(ev, "attendees", []) or []) + attendees
+    owner = current_owner(svc)
+    return build(m, attendees, owner_email=owner.email if owner else "", owner_name=owner.name if owner else "")
 
 
 # ------------------------------------------------------------------ assistant playground (no meeting needed)

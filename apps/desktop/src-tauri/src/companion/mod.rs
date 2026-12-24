@@ -141,15 +141,18 @@ pub struct Prompt {
     pub shown_at_ms: i64,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct Toast {
-    /// joined | quiet | left | ended | error | info
+    /// joined | quiet | left | ended | error | info | warning | stopped
     pub kind: String,
     pub text: String,
     pub until_ms: i64,
+    /// a button on the toast: `rejoin` | `screen_permission`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct ActiveMeeting {
     pub meeting_id: String,
     pub detection_id: Option<String>,
@@ -163,6 +166,12 @@ pub struct ActiveMeeting {
     pub recording: bool,
     pub connected: bool,
     pub warning: Option<String>,
+    /// v4: the meeting link (for "Rejoin")
+    #[serde(default)]
+    pub url: Option<String>,
+    /// v4: one line about the call right now ("Getting back in…", "The host muted Lumi")
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -198,6 +207,14 @@ pub struct CState {
     pub backend_starting: bool,
     /// shown only for a prompt while the user hid the companion
     pub temporarily_shown: bool,
+    /// v4: the meeting Lumi was in last (Rejoin after "stop listening" or leaving)
+    pub last_meeting: Option<ActiveMeeting>,
+    /// v4 (macOS): system audio needs the "Screen & System Audio Recording" permission
+    pub needs_screen_permission: bool,
+    /// v4: the meeting app's page changed under the participant (meeting id, when)
+    pub platform_trouble: Option<(String, i64)>,
+    /// a capture warning raised while the meeting was starting
+    pub pending_warning: Option<String>,
 }
 
 /// What the companion window, the panel and the tray render.
@@ -225,6 +242,12 @@ pub struct Snapshot {
     pub backend_up: bool,
     pub onboarding_done: bool,
     pub now_ms: i64,
+    /// v4: offer "Rejoin" for this meeting (after Lumi stopped listening or left)
+    pub rejoin: Option<ActiveMeeting>,
+    /// v4 (macOS): explain the screen & system audio permission
+    pub needs_screen_permission: bool,
+    /// v4: a downloaded update waits for "Restart" (its version)
+    pub update_ready: Option<String>,
 }
 
 pub fn now_ms() -> i64 {
@@ -385,6 +408,9 @@ pub fn snapshot(app: &AppHandle) -> Snapshot {
         backend_up: st.backend_up,
         onboarding_done: s.onboarding_done,
         now_ms: now.timestamp_millis(),
+        rejoin: if st.meeting.is_none() { st.last_meeting.clone().filter(|m| now.timestamp_millis() - m.started_ms < REJOIN_WINDOW_MS || m.note.as_deref() == Some(STOPPED_NOTE)) } else { None },
+        needs_screen_permission: st.needs_screen_permission,
+        update_ready: crate::updater::ready_version(),
     }
 }
 
@@ -578,10 +604,15 @@ pub fn snap_after_drag(app: &AppHandle) {
 // ---------------------------------------------------------------------------- toasts & prompts
 
 pub fn toast(app: &AppHandle, kind: &str, text: impl Into<String>, secs: u64) {
+    toast_with(app, kind, text, secs, None)
+}
+
+/// A toast with a button (`rejoin`, `screen_permission`).
+pub fn toast_with(app: &AppHandle, kind: &str, text: impl Into<String>, secs: u64, action: Option<&str>) {
     let until = now_ms() + secs as i64 * 1000;
     {
         let mut st = comp(app).state.lock().unwrap();
-        st.toast = Some(Toast { kind: kind.into(), text: text.into(), until_ms: until });
+        st.toast = Some(Toast { kind: kind.into(), text: text.into(), until_ms: until, action: action.map(String::from) });
     }
     if is_visible(app) && comp(app).state.lock().unwrap().mode != Mode::Panel {
         set_mode(app, Mode::Toast);
@@ -740,10 +771,23 @@ pub fn explicit_join_mode(join_mode: &str) -> Option<&str> {
 
 /// Answer a detection: join | decline | always_app | never_app | snooze.
 pub async fn respond(app: &AppHandle, id: &str, action: &str, snooze_minutes: Option<u32>) -> Result<Value, String> {
+    respond_with(app, id, action, snooze_minutes, None, true).await
+}
+
+/// `respond` with an explicit join mode (rejoin, fallback to this computer) and without the
+/// "Lumi joined" toast when the caller says something itself (`announce: false`).
+pub async fn respond_with(
+    app: &AppHandle,
+    id: &str,
+    action: &str,
+    snooze_minutes: Option<u32>,
+    mode: Option<&str>,
+    announce: bool,
+) -> Result<Value, String> {
     let s = app.state::<AppState>().settings.get();
     let mut body = json!({ "action": action });
     // "auto" is left to the backend, which knows whether the meeting link allows a participant
-    if let Some(mode) = explicit_join_mode(&s.companion.join_mode) {
+    if let Some(mode) = mode.or_else(|| explicit_join_mode(&s.companion.join_mode)) {
         body["mode"] = json!(mode);
     }
     if let Some(m) = snooze_minutes {
@@ -783,7 +827,7 @@ pub async fn respond(app: &AppHandle, id: &str, action: &str, snooze_minutes: Op
             .or(prompt_det)
             .unwrap_or_else(|| Detection { id: id.into(), ..Default::default() });
         let stream_url = res.get("stream_url").and_then(|v| v.as_str()).map(String::from);
-        start_meeting(app, meeting.clone(), stream_url, det).await?;
+        start_meeting(app, meeting.clone(), stream_url, det, announce).await?;
     } else if action == "snooze" {
         toast(app, "info", "Okay, I'll stay quiet for a while.", 5);
     } else if action == "never_app" {
@@ -792,7 +836,7 @@ pub async fn respond(app: &AppHandle, id: &str, action: &str, snooze_minutes: Op
     Ok(res)
 }
 
-async fn start_meeting(app: &AppHandle, meeting: Value, stream_url: Option<String>, det: Detection) -> Result<(), String> {
+async fn start_meeting(app: &AppHandle, meeting: Value, stream_url: Option<String>, det: Detection, announce: bool) -> Result<(), String> {
     let s = app.state::<AppState>().settings.get();
     let meeting_id = meeting.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
     let quiet = det.decision == "quiet" || meeting.get("response_policy").and_then(|v| v.as_str()) == Some("silent");
@@ -812,6 +856,8 @@ async fn start_meeting(app: &AppHandle, meeting: Value, stream_url: Option<Strin
         recording: false,
         connected: false,
         warning: None,
+        url: det.url.clone().filter(|u| !u.is_empty()).or_else(|| meeting.get("url").and_then(|v| v.as_str()).filter(|u| !u.is_empty()).map(String::from)),
+        note: None,
     };
     if let Some(path) = stream_url {
         let ws = api(app).ws_url(&path);
@@ -820,7 +866,15 @@ async fn start_meeting(app: &AppHandle, meeting: Value, stream_url: Option<Strin
             mic_device: s.input_device.clone(),
             mic: true,
             system_audio: s.capture_system_audio,
+            // v4: the engine labels the microphone "You" and system audio "Others"
+            tagged: true,
         };
+        {
+            // set again by the capture when the permission is still missing
+            let mut st = comp(app).state.lock().unwrap();
+            st.needs_screen_permission = false;
+            st.pending_warning = None;
+        }
         let sink_app = app.clone();
         let sink: crate::capture::EventSink = Arc::new(move |e| on_capture_event(&sink_app, e));
         let started = tauri::async_runtime::spawn_blocking(move || Capture::start(cfg, sink)).await.map_err(|e| e.to_string())?;
@@ -839,14 +893,33 @@ async fn start_meeting(app: &AppHandle, meeting: Value, stream_url: Option<Strin
             }
         }
     }
-    {
+    let needs_permission = {
         let mut st = comp(app).state.lock().unwrap();
+        let pending = st.pending_warning.take();
+        if st.needs_screen_permission && m.recording {
+            m.warning = Some(SCREEN_PERMISSION_TEXT.into());
+        } else if m.recording {
+            m.warning = pending;
+        }
+        let needs = st.needs_screen_permission && m.recording;
         st.meeting = Some(m);
+        st.last_meeting = None;
         st.answers.clear();
         st.thinking = false;
+        needs
+    };
+    if needs_permission {
+        toast_with(
+            app,
+            "warning",
+            "Lumi can hear you, but not the others yet. Allow \"Screen & System Audio Recording\" so it can hear everyone.",
+            20,
+            Some("screen_permission"),
+        );
+    } else if announce {
+        let text = if quiet { "Lumi is taking notes quietly" } else { "Lumi joined" };
+        toast(app, if quiet { "quiet" } else { "joined" }, text, 12);
     }
-    let text = if quiet { "Lumi is taking notes quietly" } else { "Lumi joined" };
-    toast(app, if quiet { "quiet" } else { "joined" }, text, 12);
     Ok(())
 }
 
@@ -883,6 +956,18 @@ fn on_capture_event(app: &AppHandle, e: CaptureEvent) {
                 let mut st = comp(app).state.lock().unwrap();
                 if let Some(m) = st.meeting.as_mut() {
                     m.warning = Some(message.clone());
+                } else {
+                    st.pending_warning = Some(message.clone());
+                }
+            }
+            emit(app);
+        }
+        CaptureEvent::NeedsScreenPermission => {
+            {
+                let mut st = comp(app).state.lock().unwrap();
+                st.needs_screen_permission = true;
+                if let Some(m) = st.meeting.as_mut() {
+                    m.warning = Some(SCREEN_PERMISSION_TEXT.into());
                 }
             }
             emit(app);
@@ -896,9 +981,17 @@ fn on_capture_event(app: &AppHandle, e: CaptureEvent) {
                 }
             }
         }
+        CaptureEvent::StoppedListening => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { finish_meeting(&app, "stopped", false).await });
+        }
         CaptureEvent::Ended => {
             let app = app.clone();
-            tauri::async_runtime::spawn(async move { finish_meeting(&app, "ended", false).await });
+            tauri::async_runtime::spawn(async move {
+                // a "stop listening" notice may be on its way: let it name the reason
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                finish_meeting(&app, "ended", false).await
+            });
         }
     }
 }
@@ -923,13 +1016,213 @@ pub async fn finish_meeting(app: &AppHandle, why: &str, tell_backend: bool) {
         if tell_backend && !had_capture {
             let _ = api(app).post(&format!("/api/meetings/{}/stop", m.meeting_id), &json!({})).await;
         }
-        let text = match why {
-            "left" => "I left the meeting. Your notes are in Lumi.",
-            _ => "The meeting ended. Your notes are ready.",
-        };
-        toast(app, why, text, 8);
+        // keep it for "Rejoin" (and for a fallback to this computer)
+        {
+            let mut last = m.clone();
+            last.note = (why == "stopped").then(|| STOPPED_NOTE.to_string());
+            last.started_ms = now_ms();
+            last.recording = false;
+            last.connected = false;
+            comp(app).state.lock().unwrap().last_meeting = Some(last);
+        }
+        match finish_text(why) {
+            Some((text, action)) => toast_with(app, why, text, if action.is_some() { 20 } else { 8 }, action),
+            None => {
+                emit(app);
+                // a fallback to this computer should follow; if nothing happens, say so
+                let (a, mid) = (app.clone(), m.meeting_id.clone());
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_secs(8)).await;
+                    let idle = {
+                        let st = comp(&a).state.lock().unwrap();
+                        st.meeting.is_none() && st.last_meeting.as_ref().map(|l| l.meeting_id == mid).unwrap_or(false)
+                    };
+                    if idle {
+                        toast_with(&a, "error", "Lumi couldn't get into the call.", 20, Some("rejoin"));
+                    }
+                });
+            }
+        }
     } else {
         emit(app);
+    }
+}
+
+/// What the toast says when Lumi is out of a meeting, and its button. `None`: say nothing (another
+/// notice explains it, e.g. a fallback to this computer is starting).
+pub fn finish_text(why: &str) -> Option<(&'static str, Option<&'static str>)> {
+    match why {
+        "left" => Some(("I left the meeting. Your notes are in Lumi.", Some("rejoin"))),
+        "stopped" => Some(("I've stopped listening. Your notes so far are in Lumi.", Some("rejoin"))),
+        "declined" => Some(("The host didn't let Lumi in.", None)),
+        "removed" => Some(("The host removed Lumi from the call. Your notes so far are in Lumi.", None)),
+        "silent" => None,
+        _ => Some(("The meeting ended. Your notes are ready.", None)),
+    }
+}
+
+/// "Rejoin" is offered this long after Lumi left (always after "stop listening", until the next meeting).
+pub const REJOIN_WINDOW_MS: i64 = 10 * 60 * 1000;
+pub const STOPPED_NOTE: &str = "stopped listening";
+pub const SCREEN_PERMISSION_TEXT: &str =
+    "To hear the other people in the call, Lumi needs the \"Screen & System Audio Recording\" permission. It never records your screen.";
+
+/// The one friendly line for an engine notice (contract v4 WebSocket events). Returns the toast kind
+/// and text; `None` for events that only change state.
+pub fn notice_text(kind: &str, data: &Value, app_label: &str) -> Option<(&'static str, String)> {
+    let app = if app_label.is_empty() || app_label == "a call" { "the meeting app" } else { app_label };
+    let reason_is_auth = data.get("reason").and_then(|r| r.as_str()).map(|r| r.contains("auth")).unwrap_or(false);
+    match kind {
+        "fallback_local" => Some((
+            "warning",
+            if reason_is_auth {
+                "This meeting only lets in signed-in people, so Lumi is listening on this computer instead.".to_string()
+            } else {
+                "Lumi couldn't get into the call, so it's listening on this computer instead.".to_string()
+            },
+        )),
+        "platform_changed" => Some(("warning", format!("Lumi had trouble with {app}'s screen; it's listening on this computer instead."))),
+        "muted_by_host" => Some(("info", "The host muted Lumi. It will answer in the chat instead.".to_string())),
+        "rejoining" => {
+            let attempt = data.get("attempt").and_then(|a| a.as_u64()).unwrap_or(1);
+            Some(("info", format!("Lumi lost the call and is getting back in (try {attempt} of 3)\u{2026}")))
+        }
+        "stopped_listening" => None, // finish_meeting("stopped") says it, with "Rejoin"
+        "declined" => Some(("error", "The host didn't let Lumi in.".to_string())),
+        "removed" => Some(("error", "The host removed Lumi from the call.".to_string())),
+        _ => None,
+    }
+}
+
+/// A new version was downloaded: offer the restart (quietly during a meeting: the panel shows it).
+pub fn update_ready(app: &AppHandle, version: &str) {
+    let in_meeting = comp(app).state.lock().unwrap().meeting.is_some();
+    if in_meeting {
+        emit(app);
+    } else {
+        toast_with(app, "update", format!("Lumi {version} is ready. Restart to update."), 60, Some("restart_update"));
+    }
+}
+
+/// The permission was granted: drop the explanation.
+pub fn clear_screen_permission(app: &AppHandle) {
+    {
+        let mut st = comp(app).state.lock().unwrap();
+        st.needs_screen_permission = false;
+        if let Some(m) = st.meeting.as_mut().filter(|m| m.warning.as_deref() == Some(SCREEN_PERMISSION_TEXT)) {
+            m.warning = None;
+        }
+    }
+    emit(app);
+}
+
+/// Bring Lumi back into the meeting it was in ("Rejoin" on the orb).
+pub async fn rejoin(app: &AppHandle) -> Result<(), String> {
+    let last = comp(app).state.lock().unwrap().last_meeting.clone().ok_or("There's no meeting to go back to.")?;
+    if comp(app).state.lock().unwrap().meeting.is_some() {
+        return Err("Lumi is already in a meeting.".into());
+    }
+    let mode = if last.mode == "participant_bot" { "participant_bot" } else { "listen_local" };
+    rejoin_as(app, &last, mode, true).await
+}
+
+/// Join `m` again as `mode`: answer its detection again, or report the meeting anew when the
+/// detection is gone.
+async fn rejoin_as(app: &AppHandle, m: &ActiveMeeting, mode: &str, announce: bool) -> Result<(), String> {
+    if let Some(id) = m.detection_id.as_deref() {
+        match respond_with(app, id, "join", None, Some(mode), announce).await {
+            Ok(v) if v.get("meeting").map(|x| x.is_object()).unwrap_or(false) => return Ok(()),
+            Ok(_) => {}
+            Err(e) => log::info!("rejoin through detection {id} failed ({e}); reporting the meeting again"),
+        }
+    }
+    let mut body = json!({ "source": "desktop", "app": if m.app.is_empty() { "other" } else { m.app.as_str() } });
+    if let Some(u) = &m.url {
+        body["url"] = json!(u);
+    }
+    if !m.title.is_empty() {
+        body["title"] = json!(m.title);
+    }
+    let det: Detection = serde_json::from_value(api(app).post("/api/companion/detections", &body).await?).map_err(|e| e.to_string())?;
+    comp(app).state.lock().unwrap().handled.insert(det.id.clone());
+    respond_with(app, &det.id, "join", None, Some(mode), announce).await.map(|_| ())
+}
+
+/// What a `fallback_local` event says about the meeting (contract v4 notes: `{meeting_id, reason,
+/// detail, url, platform, title}`), for a meeting this app was not tracking.
+pub fn meeting_from_fallback(meeting_id: &str, data: &Value) -> Option<ActiveMeeting> {
+    let s = |k: &str| data.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|v| !v.is_empty()).map(String::from);
+    let url = s("url")?;
+    let app = match s("platform").as_deref() {
+        Some("google_meet") => "google_meet",
+        Some("teams") => "teams",
+        Some("zoom") => "zoom",
+        _ => "other",
+    };
+    Some(ActiveMeeting {
+        meeting_id: meeting_id.to_string(),
+        detection_id: None,
+        app: app.into(),
+        app_label: app_label(app).into(),
+        title: s("title").unwrap_or_default(),
+        mode: "participant_bot".into(),
+        url: Some(url),
+        ..Default::default()
+    })
+}
+
+/// The participant couldn't join (or lost its footing): listen on this computer instead, then say why.
+pub async fn fall_back_to_local(app: &AppHandle, meeting_id: &str, data: &Value) {
+    let (current, last, trouble) = {
+        let st = comp(app).state.lock().unwrap();
+        (st.meeting.clone(), st.last_meeting.clone(), st.platform_trouble.clone())
+    };
+    let m = match (&current, &last) {
+        (Some(m), _) if m.meeting_id == meeting_id || meeting_id.is_empty() => {
+            if m.mode == "listen_local" {
+                return; // already listening here
+            }
+            let m = m.clone();
+            finish_meeting(app, "silent", false).await;
+            m
+        }
+        (None, Some(m)) if m.meeting_id == meeting_id || meeting_id.is_empty() => m.clone(),
+        (None, _) => match meeting_from_fallback(meeting_id, data) {
+            // a participant started elsewhere (dashboard, calendar): listen here all the same
+            Some(m) => m,
+            None => {
+                log::info!("fallback_local for {meeting_id}: no meeting link to listen for");
+                return;
+            }
+        },
+        _ => {
+            log::info!("fallback_local for {meeting_id}: Lumi is in another meeting");
+            return;
+        }
+    };
+    // The engine may hand over a local session itself
+    let result = if let (Some(meeting), Some(stream)) = (data.get("meeting").filter(|v| v.is_object()), data.get("stream_url").and_then(|v| v.as_str())) {
+        let det = Detection { id: m.detection_id.clone().unwrap_or_default(), app: m.app.clone(), title: Some(m.title.clone()), url: m.url.clone(), ..Default::default() };
+        start_meeting(app, meeting.clone(), Some(stream.to_string()), det, false).await
+    } else {
+        rejoin_as(app, &m, "listen_local", false).await
+    };
+    let recent_trouble = trouble.map(|(id, t)| id == m.meeting_id && now_ms() - t < 60_000).unwrap_or(false);
+    match result {
+        Ok(()) => {
+            let text = if recent_trouble {
+                notice_text("platform_changed", data, &m.app_label).map(|(_, t)| t)
+            } else {
+                notice_text("fallback_local", data, &m.app_label).map(|(_, t)| t)
+            };
+            if let Some(t) = text {
+                toast(app, "warning", t, 12);
+            }
+        }
+        Err(e) => {
+            log::warn!("fallback to this computer failed: {e}");
+            toast(app, "error", "Lumi couldn't get into the call or listen on this computer.", 10);
+        }
     }
 }
 
@@ -1009,6 +1302,11 @@ pub fn on_backend_event(app: &AppHandle, kind: &str, meeting_id: &str, data: &Va
                 show_approval(app, a);
             }
         }
+        "account" => {
+            let s = app.state::<AppState>().settings.get();
+            let acc = data.get("account").map(|a| a as &Value).unwrap_or(data);
+            crate::engine_link::set_account(&s, crate::engine_link::AccountInfo::from_engine(acc));
+        }
         "tool_approval_resolved" => {
             if let Some(id) = data.get("id").and_then(|v| v.as_str()) {
                 let changed = drop_approval(&mut comp(app).state.lock().unwrap().approvals, Some(id), now_ms());
@@ -1052,9 +1350,56 @@ pub fn on_backend_event(app: &AppHandle, kind: &str, meeting_id: &str, data: &Va
             if active.as_deref() == Some(id) {
                 let status = data.get("status").and_then(|v| v.as_str()).unwrap_or("");
                 if matches!(status, "ended" | "failed") {
+                    let why = end_reason(data).to_string();
                     let a = app.clone();
-                    tauri::async_runtime::spawn(async move { finish_meeting(&a, "ended", false).await });
+                    tauri::async_runtime::spawn(async move { finish_meeting(&a, &why, false).await });
+                } else if status == "rejoining" || data.get("join_outcome").and_then(|v| v.as_str()) == Some("rejoining") {
+                    set_meeting_note(app, id, Some("Getting back into the call\u{2026}"));
+                } else if status == "in_meeting" {
+                    set_meeting_note(app, id, None);
                 }
+            }
+        }
+        // v4 notices about the call
+        "fallback_local" => {
+            let (a, mid, d) = (app.clone(), meeting_id.to_string(), data.clone());
+            let mid = d.get("meeting_id").and_then(|v| v.as_str()).map(String::from).unwrap_or(mid);
+            tauri::async_runtime::spawn(async move { fall_back_to_local(&a, &mid, &d).await });
+        }
+        "rejoined" => set_meeting_note(app, meeting_id, None),
+        "network_lost" => set_meeting_note(app, meeting_id, Some("Connection lost, getting back in\u{2026}")),
+        "platform_changed" | "muted_by_host" | "rejoining" | "declined" | "removed" => {
+            let ours = {
+                let mut st = comp(app).state.lock().unwrap();
+                let ours = st.meeting.as_ref().map(|m| m.meeting_id == meeting_id).unwrap_or(false) || meeting_id.is_empty();
+                if ours && kind == "platform_changed" {
+                    let id = st.meeting.as_ref().map(|m| m.meeting_id.clone()).unwrap_or_default();
+                    st.platform_trouble = Some((id, now_ms()));
+                }
+                ours
+            };
+            if !ours {
+                return;
+            }
+            let label = comp(app).state.lock().unwrap().meeting.as_ref().map(|m| m.app_label.clone()).unwrap_or_default();
+            match kind {
+                "muted_by_host" => set_meeting_note(app, meeting_id, Some("The host muted Lumi")),
+                "rejoining" => set_meeting_note(app, meeting_id, Some("Getting back into the call\u{2026}")),
+                _ => {}
+            }
+            if matches!(kind, "declined" | "removed") {
+                let (a, why) = (app.clone(), kind.to_string());
+                tauri::async_runtime::spawn(async move { finish_meeting(&a, &why, false).await });
+            } else if let Some((k, text)) = notice_text(kind, data, &label) {
+                toast(app, k, text, 10);
+            }
+        }
+        "stopped_listening" => {
+            let ours = comp(app).state.lock().unwrap().meeting.as_ref().map(|m| m.meeting_id == meeting_id).unwrap_or(false);
+            if ours {
+                let a = app.clone();
+                // the engine already stopped transcribing; stop the capture without ending anything else
+                tauri::async_runtime::spawn(async move { finish_meeting(&a, "stopped", false).await });
             }
         }
         "thinking" | "progress" | "interaction" | "suggestion" | "speaking" => {
@@ -1082,6 +1427,43 @@ pub fn on_backend_event(app: &AppHandle, kind: &str, meeting_id: &str, data: &Va
             }
         }
         _ => {}
+    }
+}
+
+/// Why a meeting ended, from its final `status` (contract v4 join outcomes).
+pub fn end_reason(meeting: &Value) -> &'static str {
+    let outcome = meeting.get("join_outcome").and_then(|v| v.as_str()).unwrap_or("").to_ascii_lowercase();
+    let detail = meeting.get("status_detail").and_then(|v| v.as_str()).unwrap_or("").to_ascii_lowercase();
+    let pick = |s: &str| -> Option<&'static str> {
+        if s.starts_with("declined") || s.contains("denied") {
+            Some("declined")
+        } else if s.starts_with("removed") || s.contains("removed lumi") {
+            Some("removed")
+        } else if s.starts_with("failed") || s.starts_with("auth_required") {
+            // a fallback to this computer follows (fallback_local): say nothing yet
+            Some("silent")
+        } else if s.starts_with("stopped_listening") || s.starts_with("stopped listening") {
+            Some("stopped")
+        } else {
+            None
+        }
+    };
+    pick(&outcome).or_else(|| pick(&detail)).unwrap_or("ended")
+}
+
+fn set_meeting_note(app: &AppHandle, meeting_id: &str, note: Option<&str>) {
+    let changed = {
+        let mut st = comp(app).state.lock().unwrap();
+        match st.meeting.as_mut().filter(|m| m.meeting_id == meeting_id || meeting_id.is_empty()) {
+            Some(m) if m.note.as_deref() != note => {
+                m.note = note.map(String::from);
+                true
+            }
+            _ => false,
+        }
+    };
+    if changed {
+        emit(app);
     }
 }
 
@@ -1203,6 +1585,22 @@ fn apply_companion_settings(app: &AppHandle, before: &CompanionSettings, now: &C
     }
     if before.launch_at_login != now.launch_at_login && app.state::<AppState>().settings.get().onboarding_done {
         crate::commands::set_autostart(app, now.launch_at_login);
+    }
+}
+
+/// v4: who is signed in (for engine.json, which the browser extension reads through the native
+/// messaging host). An engine without accounts answers 404: nobody.
+pub async fn refresh_account(app: &AppHandle) {
+    let s = app.state::<AppState>().settings.get();
+    match api(app).get("/api/account").await {
+        Ok(v) => {
+            let acc = v.get("account").and_then(crate::engine_link::AccountInfo::from_engine);
+            crate::engine_link::set_account(&s, acc);
+        }
+        Err(e) => {
+            log::debug!("account not available: {e}");
+            crate::engine_link::publish(&s);
+        }
     }
 }
 
@@ -1438,6 +1836,7 @@ mod tests {
             recording: true,
             connected: true,
             warning: None,
+            ..Default::default()
         });
         assert_eq!(describe(&st, &c, now).2, "listening");
         st.thinking = true;
@@ -1507,6 +1906,7 @@ mod tests {
             recording: false,
             connected: true,
             warning: None,
+            ..Default::default()
         });
         let (status, text, mascot) = describe(&st, &c, now);
         assert_eq!((status, mascot), ("meeting", "asking"));
@@ -1582,5 +1982,63 @@ mod tests {
         .unwrap();
         assert_eq!(d.decision, "ask");
         assert_eq!(app_label(&d.app), "Google Meet");
+    }
+
+    #[test]
+    fn v4_notices_are_one_friendly_line() {
+        let none = json!({});
+        let (k, t) = notice_text("platform_changed", &json!({"platform": "google_meet", "missing": ["chat"]}), "Google Meet").unwrap();
+        assert_eq!(k, "warning");
+        assert_eq!(t, "Lumi had trouble with Google Meet's screen; it's listening on this computer instead.");
+        let (_, t) = notice_text("fallback_local", &json!({"reason": "failed:timeout"}), "Zoom").unwrap();
+        assert!(t.contains("listening on this computer instead"));
+        assert!(!t.contains("timeout"), "no technical words: {t}");
+        let (_, t) = notice_text("fallback_local", &json!({"reason": "auth_required"}), "Zoom").unwrap();
+        assert!(t.contains("signed-in"));
+        assert_eq!(notice_text("muted_by_host", &none, "Teams").unwrap().1, "The host muted Lumi. It will answer in the chat instead.");
+        assert!(notice_text("rejoining", &json!({"attempt": 2}), "").unwrap().1.contains("try 2 of 3"));
+        assert_eq!(notice_text("declined", &none, "").unwrap().1, "The host didn't let Lumi in.");
+        assert!(notice_text("removed", &none, "").is_some());
+        assert!(notice_text("stopped_listening", &none, "").is_none(), "said by the finish toast, with Rejoin");
+        assert!(notice_text("segment", &none, "").is_none());
+        // unknown app: no "a call's screen"
+        assert!(notice_text("platform_changed", &none, "a call").unwrap().1.contains("the meeting app's screen"));
+        for kind in ["fallback_local", "platform_changed", "muted_by_host", "rejoining", "declined", "removed"] {
+            let t = notice_text(kind, &json!({"reason": "failed:selector"}), "Zoom").unwrap().1.to_lowercase();
+            for word in ["backend", "server", "localhost", "token", "api", "url", "selector", "websocket"] {
+                assert!(!t.split(|c: char| !c.is_alphanumeric()).any(|w| w == word), "{kind}: {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn v4_fallback_for_an_untracked_meeting() {
+        let d = json!({"meeting_id": "m9", "reason": "failed:timeout", "url": "https://meet.google.com/abc-defg-hij", "platform": "google_meet", "title": "Standup"});
+        let m = meeting_from_fallback("m9", &d).unwrap();
+        assert_eq!((m.app.as_str(), m.app_label.as_str(), m.title.as_str()), ("google_meet", "Google Meet", "Standup"));
+        assert_eq!(m.url.as_deref(), Some("https://meet.google.com/abc-defg-hij"));
+        assert!(m.detection_id.is_none());
+        assert!(meeting_from_fallback("m9", &json!({"reason": "x"})).is_none(), "no link, nothing to listen for");
+        assert_eq!(meeting_from_fallback("m", &json!({"url": "https://x.example/j/1", "platform": "webex"})).unwrap().app, "other");
+    }
+
+    #[test]
+    fn v4_finish_texts_and_end_reasons() {
+        assert_eq!(finish_text("stopped").unwrap().1, Some("rejoin"));
+        assert_eq!(finish_text("left").unwrap().1, Some("rejoin"));
+        assert_eq!(finish_text("declined").unwrap().0, "The host didn't let Lumi in.");
+        assert!(finish_text("silent").is_none());
+        assert_eq!(finish_text("ended").unwrap().1, None);
+        assert_eq!(end_reason(&json!({"status": "failed", "join_outcome": "declined"})), "declined");
+        assert_eq!(end_reason(&json!({"status": "ended", "join_outcome": "removed"})), "removed");
+        assert_eq!(end_reason(&json!({"status": "failed", "join_outcome": "failed:timeout"})), "silent");
+        assert_eq!(end_reason(&json!({"status": "failed", "status_detail": "auth_required"})), "silent");
+        assert_eq!(end_reason(&json!({"status": "ended", "join_outcome": "ended"})), "ended");
+        assert_eq!(end_reason(&json!({"status": "ended"})), "ended");
+        assert_eq!(end_reason(&json!({"status": "ended", "status_detail": "stopped_listening"})), "stopped");
+        // as the engine implements it (v4 notes): reasons in words
+        assert_eq!(end_reason(&json!({"status": "ended", "status_detail": "The host denied Lumi's request to join"})), "declined");
+        assert_eq!(end_reason(&json!({"status": "ended", "status_detail": "The host removed Lumi from the call."})), "removed");
+        assert_eq!(end_reason(&json!({"status": "ended", "status_detail": "Stopped listening (asked by Sam)"})), "stopped");
     }
 }

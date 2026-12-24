@@ -12,7 +12,7 @@ const page = await (await b.newContext({ viewport: { width: 1440, height: 900 },
 const problems = [];
 page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/favicon|WebSocket/.test(m.text())) problems.push("console: " + m.text()); });
-const pages = ["/", "/meetings", "/searches", "/sources", "/activity", "/settings", "/health", "/playground", "/ask"];
+const pages = ["/", "/meetings", "/searches", "/sources", "/activity", "/settings", "/health", "/playground", "/ask", "/search", "/search?q=venue"];
 let id = ID;
 if (!id) {
   const r = await fetch(BASE + "/api/meetings").then((x) => x.json()).catch(() => null);

@@ -54,14 +54,27 @@ pub fn parse_server_message(text: &str) -> Option<CaptureEvent> {
             })
         }
         "status" => {
-            let st = v.get("data")?.get("status")?.as_str()?;
+            let d = v.get("data")?;
+            let st = d.get("status")?.as_str()?;
+            let detail = d.get("status_detail").and_then(|x| x.as_str()).unwrap_or("").to_ascii_lowercase();
+            if matches!(st, "ended" | "failed") && detail.contains("stopped listening") {
+                return Some(CaptureEvent::StoppedListening);
+            }
             matches!(st, "ended" | "failed").then_some(CaptureEvent::Ended)
         }
+        "stopped_listening" => Some(CaptureEvent::StoppedListening),
         _ => None,
     }
 }
 
-pub fn spawn(url: String, mut rx: UnboundedReceiver<Vec<u8>>, events: EventSink, _meters: Arc<Meters>) -> StreamHandle {
+/// Sent once on every connection before tagged frames (contract v4, stream protocol addition).
+pub const TAGGED_FORMAT_MSG: &str = r#"{"type":"audio_format","tagged":true}"#;
+
+pub fn spawn(url: String, rx: UnboundedReceiver<Vec<u8>>, events: EventSink, meters: Arc<Meters>) -> StreamHandle {
+    spawn_with(url, rx, events, meters, false)
+}
+
+pub fn spawn_with(url: String, mut rx: UnboundedReceiver<Vec<u8>>, events: EventSink, _meters: Arc<Meters>, tagged: bool) -> StreamHandle {
     let (ctl, mut ctl_rx) = watch::channel::<Option<bool>>(None);
     let (done_tx, done) = std::sync::mpsc::channel();
     tauri::async_runtime::spawn(async move {
@@ -100,6 +113,9 @@ pub fn spawn(url: String, mut rx: UnboundedReceiver<Vec<u8>>, events: EventSink,
                 }
             };
             attempt = 0;
+            if tagged && ws.send(Message::Text(TAGGED_FORMAT_MSG.into())).await.is_err() {
+                continue;
+            }
             events(CaptureEvent::Connected);
             // flush what was recorded while offline
             let mut failed = false;
@@ -189,6 +205,37 @@ mod tests {
         assert_eq!(b, p.iter().map(|f| f.len()).sum::<usize>());
     }
 
+    /// Tagged mode: the format message comes first on every connection, then the tagged frames.
+    #[test]
+    fn tagged_stream_announces_its_format() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let (got_tx, mut got_rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
+            tokio::spawn(async move {
+                let (sock, _) = listener.accept().await.unwrap();
+                let mut ws = tokio_tungstenite::accept_async(sock).await.unwrap();
+                while let Some(Ok(m)) = ws.next().await {
+                    let _ = got_tx.send(m);
+                }
+            });
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+            let h = spawn_with(format!("ws://{addr}/s"), rx, Arc::new(|_| {}), Arc::default(), true);
+            tx.send(vec![b'm', 1, 0]).unwrap();
+            tx.send(vec![b's', 2, 0]).unwrap();
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            tokio::task::spawn_blocking(move || h.stop(false)).await.unwrap();
+            let mut msgs = Vec::new();
+            while let Ok(m) = got_rx.try_recv() {
+                msgs.push(m);
+            }
+            assert!(matches!(&msgs[0], Message::Text(t) if t.as_str() == TAGGED_FORMAT_MSG), "{msgs:?}");
+            assert!(matches!(&msgs[1], Message::Binary(b) if b[0] == b'm'));
+            assert!(matches!(&msgs[2], Message::Binary(b) if b[0] == b's'));
+        });
+    }
+
     #[test]
     fn server_messages() {
         assert_eq!(
@@ -199,6 +246,11 @@ mod tests {
         assert_eq!(parse_server_message(r#"{"type":"status","data":{"status":"in_meeting"}}"#), None);
         assert_eq!(parse_server_message(r#"{"type":"segment","data":{}}"#), None);
         assert_eq!(parse_server_message("not json"), None);
+        assert_eq!(parse_server_message(r#"{"type":"stopped_listening","meeting_id":"m","data":{"by":"Sam"}}"#), Some(CaptureEvent::StoppedListening));
+        assert_eq!(
+            parse_server_message(r#"{"type":"status","data":{"status":"ended","status_detail":"Stopped listening (asked by Sam)"}}"#),
+            Some(CaptureEvent::StoppedListening)
+        );
     }
 
     /// Full round trip against a local WebSocket server: frames arrive, a dropped connection is

@@ -7,12 +7,14 @@ chat template), and any ``<think>`` block that still comes back is removed, also
 """
 from __future__ import annotations
 
+import base64
 import json
+import re
 from typing import Any, AsyncIterator, Awaitable, Callable
 
 import httpx
 
-from .base import LLM, LLMError, Message, clean_output
+from .base import LLM, LLMError, Message, VisionUnavailable, clean_output
 
 # Returns the server's base URL (".../v1" is appended when missing). Used by the llama.cpp runtime,
 # which starts the server on demand and may move it to another port after a restart.
@@ -62,18 +64,27 @@ class ThinkFilter:
         return rest
 
 
+# how servers say "this model takes no images" (llama-server without --mmproj, text-only models elsewhere)
+_NO_VISION = re.compile(r"image input is not supported|mmproj|multimodal|not support(ed)? .{0,20}image|vision|"
+                        r"image_url|does not support images", re.I)
+
+
 class OpenAICompatLLM(LLM):
     name = "openai-compatible"
 
     def __init__(self, base_url: str | BaseUrlProvider, model: str = "local", *, api_key: str = "",
                  timeout: float = 120.0, temperature: float = 0.3, disable_thinking: bool = True,
                  transport: httpx.AsyncBaseTransport | None = None, name: str | None = None,
-                 health_fn: Callable[[], Awaitable[dict[str, Any]]] | None = None):
+                 health_fn: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+                 vision: Callable[[], bool] | bool | None = None):
         self._base = base_url
         self.model = model
         self.temperature = temperature
         self.disable_thinking = disable_thinking
         self._health_fn = health_fn
+        # None: unknown (ask the server); a callable (the local runtime: is a projector loaded?) or a bool
+        self._vision = vision
+        self._vision_refused = False
         if name:
             self.name = name
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
@@ -130,6 +141,42 @@ class OpenAICompatLLM(LLM):
         except (KeyError, IndexError, TypeError) as e:
             raise LLMError("unexpected reply from the language model") from e
         return clean_output(msg.get("content") or "")
+
+    def supports_vision(self) -> bool:
+        if self._vision_refused:
+            return False
+        if callable(self._vision):
+            return bool(self._vision())
+        return True if self._vision is None else bool(self._vision)
+
+    async def describe_image(self, image: bytes, mime: str, *, system: str, prompt: str,
+                             max_tokens: int = 300) -> str:
+        """OpenAI-style multimodal message: ``image_url`` with a base64 ``data:`` URI (llama-server with
+        ``--mmproj``, vLLM, LM Studio ...)."""
+        if not self.supports_vision():
+            raise VisionUnavailable("the language model has no vision projector")
+        data_uri = f"data:{mime or 'image/png'};base64,{base64.b64encode(image).decode()}"
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": [{"type": "text", "text": prompt},
+                                         {"type": "image_url", "image_url": {"url": data_uri}}]},
+        ]
+        url = await self.base_url() + "/chat/completions"
+        payload = self._payload(messages, 0.2, max_tokens, False, stream=False)  # type: ignore[arg-type]
+        try:
+            r = await self._client.post(url, json=payload)
+        except httpx.HTTPError as e:
+            raise LLMError(f"cannot reach the language model: {type(e).__name__}") from e
+        if r.status_code >= 400:
+            if _NO_VISION.search(r.text or ""):
+                self._vision_refused = True
+                raise VisionUnavailable("the language model can't look at pictures")
+            raise LLMError(f"the language model returned {r.status_code}: {r.text[:300]}")
+        try:
+            content = r.json()["choices"][0]["message"].get("content") or ""
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            raise LLMError("unexpected reply from the language model") from e
+        return clean_output(content if isinstance(content, str) else str(content))
 
     async def stream(self, messages: list[Message], **kw: Any) -> AsyncIterator[str]:
         url = await self.base_url() + "/chat/completions"

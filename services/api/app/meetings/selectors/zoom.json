@@ -1,0 +1,147 @@
+{
+  "platform": "zoom",
+  "version": "2026.12.24-1",
+  "checked": "2026-12-24",
+  "notes": "Best current knowledge of the Zoom web client (app.zoom.us/wc/join/<id>). Zoom's own BEM class names (preview-join-button, footer__leave-btn, ...) and element ids (#input-for-name, #input-for-pwd) are the main hooks, with aria-label and visible-text fallbacks. Not re-verified against the live site from the build machine (zoom.us is unreachable there); the mock room in ../mock/zoom.html mirrors this structure.",
+  "elements": {
+    "launcher_continue": [
+      "a:has-text(\"Join from your browser\")",
+      "a:has-text(\"Join from Your Browser\")",
+      "button:has-text(\"Join from your browser\")",
+      "a[web_client]",
+      "a:has-text(\"Über Ihren Browser teilnehmen\")",
+      "a:has-text(\"Rejoindre à partir de votre navigateur\")",
+      "a:has-text(\"Unirse desde su navegador\")"
+    ],
+    "cookie_banner": ["#onetrust-reject-all-handler", "button:has-text(\"Reject All\")", "button:has-text(\"Decline All\")", "button:has-text(\"Only necessary\")"],
+    "name_input": [
+      "#input-for-name",
+      "input[aria-label=\"Your Name\"]",
+      "input[placeholder=\"Your Name\"]",
+      "input[aria-label=\"Ihr Name\"]",
+      "input[aria-label=\"Votre nom\"]",
+      "input[aria-label=\"Su nombre\"]"
+    ],
+    "passcode_input": [
+      "#input-for-pwd",
+      "input[aria-label=\"Meeting Passcode\"]",
+      "input[type=\"password\"][placeholder*=\"Passcode\" i]",
+      "input[aria-label=\"Meeting-Kenncode\"]",
+      "input[aria-label=\"Code secret de la réunion\"]"
+    ],
+    "join_button": [
+      "button.preview-join-button",
+      "button.zm-btn--primary:has-text(\"Join\")",
+      "button:has-text(\"Join\"):not(:has-text(\"Audio\"))",
+      "button:has-text(\"Beitreten\")",
+      "button:has-text(\"Rejoindre\")",
+      "button:has-text(\"Entrar\")",
+      "button:has-text(\"Unirse\")"
+    ],
+    "terms_agree": ["#wc_agree1", "button:has-text(\"I Agree\")"],
+    "camera_off_button": [
+      "button.preview-video-control-button[aria-label^=\"Start Video\" i]",
+      "button[aria-label=\"start my video\" i]",
+      "button[aria-label^=\"Start Video\" i]",
+      "button[aria-label^=\"Video starten\" i]",
+      "button[aria-label^=\"Démarrer la vidéo\" i]"
+    ],
+    "mic_off_button": [
+      "button[aria-label=\"unmute my microphone\" i]",
+      "button[aria-label^=\"Unmute\" i]",
+      "button[aria-label^=\"Stummschaltung aufheben\" i]",
+      "button[aria-label^=\"Réactiver\" i]"
+    ],
+    "audio_join": [
+      "button.join-audio-by-voip__join-btn",
+      "button:has-text(\"Join Audio by Computer\")",
+      "button:has-text(\"Join with Computer Audio\")",
+      "button[aria-label=\"join audio\" i]",
+      "button:has-text(\"Per Computer dem Audio beitreten\")",
+      "button:has-text(\"Rejoindre l'audio par ordinateur\")"
+    ],
+    "popup_dismiss": [
+      "button:has-text(\"Got it\")",
+      "button:has-text(\"Dismiss\")",
+      "button:has-text(\"Not now\")",
+      "button.zm-btn--default:has-text(\"Close\")"
+    ],
+    "leave_button": [
+      "button.footer__leave-btn",
+      "button[aria-label=\"Leave\"]",
+      "button[aria-label^=\"Leave\" i]",
+      "button:has-text(\"Leave\")",
+      "button[aria-label=\"Verlassen\"]",
+      "button[aria-label=\"Quitter\"]",
+      "button[aria-label=\"Salir\"]"
+    ],
+    "leave_confirm": ["button.leave-meeting-options__btn", "button:has-text(\"Leave Meeting\")", "button:has-text(\"Meeting verlassen\")"],
+    "rejoin_button": ["button:has-text(\"Rejoin\")", "button:has-text(\"Retry\")"],
+    "chat_toggle": [
+      "button[aria-label^=\"open the chat panel\" i]",
+      "button.footer-button__button[aria-label*=\"chat\" i]",
+      "button[aria-label=\"Chat\"]",
+      "button:has-text(\"Chat\")"
+    ],
+    "chat_input": [
+      ".chat-rtf-box__editor-outer [contenteditable=\"true\"]",
+      "div[contenteditable=\"true\"][aria-label*=\"Type message\" i]",
+      "textarea.chat-box__chat-textarea",
+      "textarea[aria-label*=\"chat message\" i]",
+      "div.ProseMirror[contenteditable=\"true\"]"
+    ],
+    "participants_toggle": ["button[aria-label^=\"open the participants list\" i]", "button[aria-label*=\"participants\" i]", "button:has-text(\"Participants\")", "button:has-text(\"Teilnehmer\")"],
+    "participant_tile": [".video-avatar__avatar", ".gallery-video-container__video-frame", ".speaker-active-container__video-frame", ".speaker-bar-container__video-frame"],
+    "captions": [".live-transcription-subtitle__box", "#live-transcription-subtitle"]
+  },
+  "chat": {
+    "message": ".new-chat-message__container, .chat-message__container",
+    "sender": ".chat-item__sender, .chat-message__sender",
+    "sender_attr": "",
+    "body": ".new-chat-message__content, .new-chat-message__text-content, .chat-message__text-content",
+    "container": [".chat-container__chat-list", ".chat-list__chat-virtualized", ".chat-content__chat-list"]
+  },
+  "participants": {
+    "tile": [".gallery-video-container__video-frame", ".speaker-bar-container__video-frame", ".speaker-active-container__video-frame"],
+    "tile_name": [".video-avatar__avatar-footer span", ".video-avatar__avatar-footer", ".video-avatar__avatar-name"],
+    "list_item": [".participants-item-position", ".participants-li"],
+    "list_name": [".participants-item__display-name"],
+    "name_attrs": ["aria-label"],
+    "count": [".footer-button__number-counter", "[data-participant-count]"],
+    "ignore_names": []
+  },
+  "speaker": {
+    "tile": [".gallery-video-container__video-frame", ".speaker-bar-container__video-frame"],
+    "speaking": [".gallery-video-container__video-frame--active", ".speaker-bar-container__video-frame--active", ".video-avatar__avatar--active"],
+    "active_name": [".speaker-active-container__video-frame .video-avatar__avatar-footer span", ".speaker-active-container__video-frame .video-avatar__avatar-footer"]
+  },
+  "screen_share": {
+    "selectors": ["#sharee-container canvas", ".sharee-container__canvas", ".sharee-container__viewport canvas", ".sharee-container video", ".sharing-content video"],
+    "tiles": [],
+    "label_patterns": [],
+    "media": "video, canvas"
+  },
+  "texts": {
+    "waiting": ["Please wait, the meeting host will let you in soon", "Waiting Room", "Host has joined. We've let them know you're here", "Bitte warten Sie, der Meeting-Host lässt Sie gleich eintreten", "Veuillez patienter, l'animateur de la réunion vous laissera entrer"],
+    "not_started": ["Please wait for the host to start this meeting", "Waiting for the host to start this meeting", "The meeting has not started", "This meeting has not started", "Bitte warten Sie, bis der Host dieses Meeting startet", "Veuillez attendre que l'animateur démarre cette réunion"],
+    "declined": ["The host has removed you from the waiting room", "You have been removed from the waiting room", "denied your request to join"],
+    "admission_timeout": [],
+    "blocked": ["This meeting does not allow joining from the browser", "Your browser is not supported"],
+    "auth_required": ["This meeting is for authorized attendees only", "only authenticated users can join", "Sign in to join this meeting", "Please sign in to join", "Sign in to Zoom to join", "Nur autorisierte Teilnehmer", "réservée aux participants autorisés"],
+    "invalid_link": ["Invalid meeting ID", "This meeting ID is not valid", "Meeting ID is invalid", "Ungültige Meeting-ID", "ID de réunion non valide"],
+    "passcode_wrong": ["Passcode wrong", "Incorrect passcode", "Wrong passcode", "The passcode is incorrect", "Kenncode falsch", "Code secret incorrect"],
+    "passcode_required": ["Meeting Passcode", "Enter meeting passcode", "Meeting-Kenncode"],
+    "ended_before_join": ["This meeting has been ended by host", "The meeting has ended"],
+    "removed": ["You have been removed from this meeting", "The host has removed you from this meeting", "You've been removed from the meeting", "Sie wurden aus diesem Meeting entfernt", "Vous avez été retiré de cette réunion"],
+    "ended": ["This meeting has been ended by host", "The meeting has ended", "This meeting has ended", "You left the meeting", "Das Meeting wurde vom Host beendet", "La réunion a été terminée par l'animateur"],
+    "network_lost": ["Reconnecting", "Your internet connection is unstable", "You are offline", "The network connection failed", "Verbindung wird wiederhergestellt", "Reconnexion"],
+    "network_failed": ["Unable to connect to the meeting", "Meeting connection failed", "You have been disconnected", "Connection failed"],
+    "muted_by_host": ["The host muted you", "You have been muted by the host", "The host has muted you", "muted you", "Der Host hat Sie stummgeschaltet", "L'animateur vous a désactivé le micro"]
+  },
+  "self_check": {
+    "chat": ["chat_input", "chat_toggle"],
+    "leave": ["leave_button"],
+    "participants": ["participants_toggle", "participant_tile"],
+    "speaker": ["participant_tile", "captions"]
+  }
+}

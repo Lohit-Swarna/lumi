@@ -1,12 +1,17 @@
-// User settings. Stored in chrome.storage.local only (never storage.sync: the API token must not leave
+// User settings. Stored in chrome.storage.local only (never storage.sync: the access code must not leave
 // this browser profile).
+//
+// v4: the extension pairs with the Lumi app on this computer by itself (shared/pairing.ts). `backendUrl` and
+// `apiToken` are now only the "For IT teams" address and access code: empty means "Lumi on this computer".
 
 import type { ResponsePolicy } from "./types";
 
 export type ThemePref = "system" | "dark" | "light";
 
 export interface Settings {
+  /** Team address from "For IT teams". Empty (the default): use Lumi on this computer (pairing). */
   backendUrl: string;
+  /** Access code that goes with the team address. */
   apiToken: string;
   /** Empty means "same origin as the backend" (the backend serves the dashboard by default). */
   dashboardUrl: string;
@@ -23,7 +28,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  backendUrl: "http://localhost:8000",
+  backendUrl: "",
   apiToken: "",
   dashboardUrl: "",
   botName: "Lumi",
@@ -64,7 +69,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   const str = (k: keyof Settings, max = 500): string =>
     typeof s[k] === "string" ? (s[k] as string).slice(0, max) : (DEFAULT_SETTINGS[k] as string);
   const bool = (k: keyof Settings): boolean => (typeof s[k] === "boolean" ? (s[k] as boolean) : (DEFAULT_SETTINGS[k] as boolean));
-  const backendUrl = normalizeBaseUrl(str("backendUrl")) || DEFAULT_SETTINGS.backendUrl;
+  const backendUrl = normalizeBaseUrl(str("backendUrl"));
   const policy = POLICIES.includes(s.responsePolicy as ResponsePolicy) ? (s.responsePolicy as ResponsePolicy) : DEFAULT_SETTINGS.responsePolicy;
   const theme = THEMES.includes(s.theme as ThemePref) ? (s.theme as ThemePref) : DEFAULT_SETTINGS.theme;
   return {
@@ -86,15 +91,28 @@ export function sanitizeSettings(raw: unknown): Settings {
 /** Assistant name that older versions saved as the default, before the product was renamed to Lumi. */
 export const LEGACY_DEFAULT_BOT_NAME = "Nova";
 
+/** The address older versions saved by default. With v4 pairing it means "Lumi on this computer". */
+export const LEGACY_DEFAULT_BACKEND = "http://localhost:8000";
+
 /**
  * One-time migration for settings saved by older versions: the old default assistant name becomes "Lumi"
- * (a name the user picked themselves is kept). Returns the migrated object, or null when nothing changes.
+ * (a name the user picked themselves is kept), and the old default local address without an access code is
+ * cleared so the extension pairs with the app instead. Returns the migrated object, or null when nothing changes.
  */
 export function migrateSettings(raw: unknown): Record<string, unknown> | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const s = raw as Record<string, unknown>;
-  if (s.botName === LEGACY_DEFAULT_BOT_NAME) return { ...s, botName: DEFAULT_SETTINGS.botName };
-  return null;
+  let s = raw as Record<string, unknown>;
+  let changed = false;
+  if (s.botName === LEGACY_DEFAULT_BOT_NAME) {
+    s = { ...s, botName: DEFAULT_SETTINGS.botName };
+    changed = true;
+  }
+  const url = typeof s.backendUrl === "string" ? s.backendUrl.replace(/\/+$/, "") : "";
+  if ((url === LEGACY_DEFAULT_BACKEND || url === "http://127.0.0.1:8000") && !s.apiToken) {
+    s = { ...s, backendUrl: "" };
+    changed = true;
+  }
+  return changed ? s : null;
 }
 
 export async function migrateStoredSettings(storage: chrome.storage.StorageArea = chrome.storage.local): Promise<boolean> {
@@ -139,10 +157,12 @@ export function originPattern(url: string): string | null {
   }
 }
 
-export function dashboardBase(s: Settings): string {
-  return s.dashboardUrl || s.backendUrl;
+/** Base of the meeting pages: the hidden dashboardUrl override, else where Lumi answers (team or this computer). */
+export function dashboardBase(s: Pick<Settings, "dashboardUrl">, lumiUrl: string): string {
+  return s.dashboardUrl || lumiUrl;
 }
 
-export function meetingDashboardUrl(s: Settings, meetingId: string): string {
-  return `${dashboardBase(s)}/meetings/${encodeURIComponent(meetingId)}`;
+export function meetingDashboardUrl(s: Pick<Settings, "dashboardUrl">, lumiUrl: string, meetingId: string): string {
+  const base = dashboardBase(s, lumiUrl);
+  return base ? `${base}/meetings/${encodeURIComponent(meetingId)}` : "";
 }

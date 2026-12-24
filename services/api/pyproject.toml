@@ -36,7 +36,7 @@ build-backend = "setuptools.build_meta"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["meetings/js/*.js", "meetings/mock/*.html", "meetings/mock/assets/*", "migrations/script.py.mako", "setup/models.json"]
+app = ["meetings/js/*.js", "meetings/selectors/*.json", "meetings/mock/*.html", "meetings/mock/assets/*", "migrations/script.py.mako", "setup/models.json"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

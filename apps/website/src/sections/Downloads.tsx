@@ -1,10 +1,11 @@
-import { ArrowUpRight, Cpu, Download, HardDrive, Laptop, MemoryStick, Puzzle } from "lucide-react";
+import { ArrowUpRight, Cpu, Download, HardDrive, Laptop, MemoryStick, Puzzle, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Reveal } from "../components/ui/Reveal";
 import { Section, SectionHeader } from "../components/ui/Section";
+import { ButtonLink } from "../components/ui/Button";
 import { DOWNLOAD_URLS, type DownloadKey } from "../config";
 import { cn } from "../lib/cn";
-import type { OS } from "../lib/os";
+import { OS_LABEL, primaryDownload, type OS } from "../lib/os";
 import { useOS } from "../lib/useOS";
 
 interface Platform {
@@ -20,16 +21,16 @@ const PLATFORMS: Platform[] = [
   {
     id: "mac-arm",
     os: "mac",
-    name: "macOS",
-    detail: "Apple Silicon (M1 and newer)",
+    name: "Mac",
+    detail: "Apple Silicon (M1 and newer), macOS 13 or later",
     icon: <Laptop size={18} strokeWidth={1.75} />,
     files: [{ key: "macArm", label: "Download .dmg" }],
   },
   {
     id: "mac-intel",
     os: "mac",
-    name: "macOS",
-    detail: "Intel processor",
+    name: "Mac",
+    detail: "Intel processor, macOS 13 or later",
     icon: <Laptop size={18} strokeWidth={1.75} />,
     files: [{ key: "macIntel", label: "Download .dmg" }],
   },
@@ -37,7 +38,7 @@ const PLATFORMS: Platform[] = [
     id: "windows",
     os: "windows",
     name: "Windows",
-    detail: "Windows 10 and 11",
+    detail: "Windows 10 and 11, 64-bit",
     icon: <Laptop size={18} strokeWidth={1.75} />,
     files: [{ key: "windows", label: "Download installer" }],
   },
@@ -45,7 +46,7 @@ const PLATFORMS: Platform[] = [
     id: "linux",
     os: "linux",
     name: "Linux",
-    detail: "Ubuntu, Debian, Fedora and more",
+    detail: "Ubuntu 22.04, Debian 12, Fedora and newer, 64-bit",
     icon: <Laptop size={18} strokeWidth={1.75} />,
     files: [
       { key: "linuxDeb", label: ".deb" },
@@ -56,16 +57,17 @@ const PLATFORMS: Platform[] = [
     id: "chrome",
     os: "chrome",
     name: "Chrome extension",
-    detail: "Lumi in your browser tab, next to the desktop app",
+    detail: "Lumi in your Google Meet tab. It connects to the app by itself",
     icon: <Puzzle size={18} strokeWidth={1.75} />,
     files: [{ key: "chrome", label: "Add to Chrome" }],
   },
 ];
 
-const REQUIREMENTS = [
-  { icon: Cpu, k: "Computer", v: "A Mac or PC from the last few years" },
-  { icon: MemoryStick, k: "Memory", v: "8 GB, 16 GB recommended" },
-  { icon: HardDrive, k: "Space", v: "About 5 GB free" },
+export const REQUIREMENTS = [
+  { icon: Cpu, k: "Computer", v: "A Mac, Windows PC or Linux computer from the last few years" },
+  { icon: MemoryStick, k: "Memory", v: "8 GB works, 16 GB is better" },
+  { icon: HardDrive, k: "Space", v: "About 6 GB free, for Lumi and what it downloads the first time" },
+  { icon: RefreshCw, k: "Updates", v: "Automatic. Lumi updates itself and tells you when it did" },
 ];
 
 function FileLink({ href, label, primary }: { href: string; label: string; primary: boolean }) {
@@ -86,6 +88,24 @@ function FileLink({ href, label, primary }: { href: string; label: string; prima
   );
 }
 
+/** The big button for the visitor's own system, straight to the newest installer. */
+function PrimaryDownload({ os }: { os: OS }) {
+  const p = primaryDownload(os, DOWNLOAD_URLS);
+  const known = os === "mac" || os === "windows" || os === "linux";
+  return (
+    <Reveal className="mt-10 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+      <ButtonLink href={p.href} size="lg" data-os={os}>
+        <Download size={16} strokeWidth={1.75} />
+        {p.label}
+      </ButtonLink>
+      <p className="text-[13px] text-muted">
+        {known ? `Free. The newest version for ${OS_LABEL[os]}${os === "mac" ? " with Apple Silicon" : ""}.` : "Free. Pick your computer below."}{" "}
+        {known && "Something else? All versions are below."}
+      </p>
+    </Reveal>
+  );
+}
+
 export function Downloads() {
   const os = useOS();
   // the first card of the visitor's system is marked as theirs (Apple Silicon for Macs)
@@ -93,8 +113,11 @@ export function Downloads() {
   return (
     <Section id="download" className="border-t border-line">
       <SectionHeader id="download" eyebrow="Download" title="Get Lumi for your computer.">
-        One download, nothing else to install. Lumi sets itself up the first time you open it.
+        One download, nothing else to install. Sign in with Google, Microsoft or Claude, and Lumi sets itself up the
+        first time you open it. It works on Mac, Windows and Linux, and keeps itself up to date.
       </SectionHeader>
+
+      <PrimaryDownload os={os} />
 
       <Reveal className="mt-14 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
         {PLATFORMS.map((p) => {

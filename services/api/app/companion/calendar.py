@@ -265,6 +265,23 @@ class CalendarWatcher:
         self._feeds: dict[str, dict[str, Any]] = {}
         self.events: list[CalendarEvent] = []
         self.last_refresh = 0.0
+        # v4: calendars of the signed-in account (calendar_providers.ProviderCalendar): objects with
+        # active() -> bool, async fetch(now) -> list[CalendarEvent] and async aclose()
+        self.sources: list[Any] = []
+        self._dirty = False
+        self._wake: asyncio.Event | None = None
+
+    def add_source(self, source: Any) -> None:
+        self.sources.append(source)
+
+    def request_refresh(self) -> None:
+        """Read the calendars again at the next check (an account's calendar was connected or removed)."""
+        self._dirty = True
+        if self._wake is not None:
+            self._wake.set()
+
+    def _sources_active(self) -> bool:
+        return any(s.active() for s in self.sources)
 
     # ------------------------------------------------------------------ fetching
     async def refresh(self) -> None:
@@ -289,7 +306,22 @@ class CalendarWatcher:
                     feed.pop("parse_error", None)
                 except Exception as e:  # noqa: BLE001
                     feed["parse_error"] = f"not a valid calendar file ({type(e).__name__})"
-        self.events = sorted(events, key=lambda ev: ev.start)
+        self._dirty = False
+        for src in self.sources:
+            if not src.active():
+                continue
+            try:
+                events.extend(await src.fetch(now))
+            except Exception:  # noqa: BLE001 - one calendar must not hide the others
+                log.exception("account calendar could not be read")
+        seen: set[tuple[str, datetime]] = set()
+        unique: list[CalendarEvent] = []
+        for ev in events:  # the same event from a calendar link and from the account: keep the first
+            k = (ev.uid, ev.start)
+            if k not in seen:
+                seen.add(k)
+                unique.append(ev)
+        self.events = sorted(unique, key=lambda ev: ev.start)
         self.last_refresh = time.monotonic()
 
     async def _fetch(self, url: str, feed: dict[str, Any]) -> None:
@@ -366,11 +398,14 @@ class CalendarWatcher:
 
     # ------------------------------------------------------------------ loop
     async def run(self, on_event: Callable[[CalendarEvent], Awaitable[Any]]) -> None:
+        self._wake = asyncio.Event()
         while True:
+            self._wake.clear()
             try:
-                if not self.get_urls():
-                    self.events, self._feeds = [], {}
-                elif time.monotonic() - self.last_refresh >= self.refresh_s or set(self._feeds) != set(self.get_urls()):
+                if not self.get_urls() and not self._sources_active():
+                    self.events, self._feeds, self._dirty = [], {}, False
+                elif (self._dirty or time.monotonic() - self.last_refresh >= self.refresh_s
+                      or set(self._feeds) != set(self.get_urls())):
                     await self.refresh()
                 for ev in self.upcoming():
                     try:
@@ -381,10 +416,18 @@ class CalendarWatcher:
                 raise
             except Exception:  # noqa: BLE001
                 log.exception("calendar watcher iteration failed")
-            await asyncio.sleep(self.check_s)
+            try:  # a refresh asked for during this round has set the event already: no wait then
+                await asyncio.wait_for(self._wake.wait(), timeout=self.check_s)
+            except asyncio.TimeoutError:
+                pass
 
     async def aclose(self) -> None:
         await self._client.aclose()
+        for src in self.sources:
+            try:
+                await src.aclose()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _norm_title(title: str | None) -> str:

@@ -27,8 +27,10 @@ import {
 } from "./lib/meetings";
 const BUNDLED_MAX = 1_000_000;
 import { SECTIONS, dotClass, headline, overall, parseRoute, type Route, type ServicesStatus } from "./lib/shell";
+import { accountSection, loadAccountSection, onAccountSettingsChange, onAccountSettingsClick, watchAccountSection } from "./account/settings";
 import { api, call, esc, on } from "./lib/tauri";
-import type { AppKey, AppPolicy, CompanionSettings, JoinMode, JoinPolicy, SetupStatus, Snapshot, SystemInfo } from "./lib/types";
+import type { AppKey, AppPolicy, CompanionSettings, JoinMode, JoinPolicy, SetupStatus, Snapshot, SystemInfo, TeamServer, UpdateInfo } from "./lib/types";
+import { normalizeTeamAddress, teamServerProblem, teamServerSummary, updateLine } from "./lib/notices";
 
 interface DesktopSettings {
   backend_mode: "sidecar" | "docker" | "external";
@@ -52,6 +54,10 @@ interface DesktopSettings {
   extra_env: Record<string, string>;
   onboarding_done: boolean;
   companion: CompanionSettings;
+  /** v4: "Use a team server" (null = this computer) */
+  team_server: TeamServer | null;
+  /** v4: check for updates on start and daily */
+  auto_update: boolean;
   [k: string]: unknown;
 }
 interface AudioDevices { host: string; inputs: { name: string; is_default: boolean; label: string | null }[]; warning: string | null }
@@ -72,6 +78,8 @@ const ui = {
   licences: null as Licence[] | null,
   about: null as { components: { technical_name?: string; license?: string; homepage?: string }[] } | null,
   calendar: null as CalendarEvent[] | null,
+  update: null as UpdateInfo | null,
+  checkingUpdate: false,
   meetingSettings: null as MeetingSettings | null,
   message: "",
   error: "",
@@ -306,9 +314,21 @@ function advanced() {
   if (!s) return `<h1>Advanced</h1>`;
   const field = (name: string, label: string, value: string, hint = "") =>
     `<label class="field"><span>${label}${hint ? `<small>${hint}</small>` : ""}</span><input name="${name}" value="${esc(value)}" spellcheck="false"/></label>`;
+  const team = s.team_server;
   return `<h1>Advanced</h1>
     <p class="muted lead">Most people never need these. Changes restart Lumi's engine.</p>
-    <form id="advanced" class="stack">
+    <form id="team-server" class="stack card">
+      <h2>Use a team server</h2>
+      <p class="muted small">${esc(teamServerSummary(team))} Only turn this on if your IT team gave you an address and an access code.</p>
+      ${field("team_url", "Address", team?.url ?? "", "For example lumi.yourcompany.com")}
+      <label class="field"><span>Access code<small>From your IT team</small></span><input name="team_token" type="password" value="${esc(team?.token ?? "")}" spellcheck="false" autocomplete="off"/></label>
+      <div class="row-actions">
+        <button class="btn btn-primary" type="submit">${team ? "Save" : "Use this team server"}</button>
+        ${team ? `<button class="btn" type="button" data-act="team-off">Run Lumi on this computer again</button>` : ""}
+      </div>
+    </form>
+    ${team ? "" : `<form id="advanced" class="stack">`}
+    ${team ? `<form id="advanced" class="stack" hidden>` : ""}
       <h2>Language model</h2>
       <div class="cards two">
         <label class="rcard"><input type="radio" name="llm_runtime" value="builtin" ${s.llm_runtime === "builtin" ? "checked" : ""}/><span class="dot"></span><span><b>Built in</b><small>Runs inside Lumi. Nothing else to install.</small></span></label>
@@ -342,8 +362,15 @@ function advanced() {
 function about() {
   const l = ui.licences ?? [];
   const tech = ui.about?.components ?? [];
+  const u = ui.update;
   return `<h1>About Lumi</h1>
     <p class="muted lead">Version ${esc(ui.sys?.version ?? "")}. Free and open source (Apache-2.0). Everything runs on this computer.</p>
+    <h2>Updates</h2>
+    <p class="small muted">${esc(updateLine(u))}</p>
+    ${u?.enabled ? `${toggle("auto_update", "Keep Lumi up to date", "Lumi downloads new versions in the background and asks before restarting.", u.auto_update)}
+    <div class="row-actions">
+      ${u.ready_version ? `<button class="btn btn-primary" data-act="update-restart">Restart to update</button>` : `<button class="btn" data-act="update-check" ${ui.checkingUpdate ? "disabled" : ""}>${ui.checkingUpdate ? "Checking\u2026" : "Check for updates"}</button>`}
+    </div>` : ""}
     <h2>Open-source licences</h2>
     <p class="muted small">Lumi is built on these projects and models.</p>
     <div class="table licences">${l.map((x) => `<div class="trow"><span><b>${esc(x.name)}</b><br><small class="muted">${esc(x.what)}</small></span><span class="small">${esc(x.licence)}</span></div>`).join("")}
@@ -352,7 +379,7 @@ function about() {
 }
 
 function settingsView(section: string) {
-  const body = { general, joining, meetings, audio, models, advanced, about }[section as "general"]?.() ?? general();
+  const body = { general, account: accountSection, joining, meetings, audio, models, advanced, about }[section as "general"]?.() ?? general();
   return `<div class="settings">${sectionNav(section)}<div class="section">${body}</div></div>`;
 }
 
@@ -373,11 +400,13 @@ async function loadFor(route: Route) {
     if (route.section === "audio" && !ui.audio) ui.audio = await call<AudioDevices>("list_audio_devices").catch(() => null);
     if (route.section === "advanced" && !ui.paths) ui.paths = await call<Paths>("get_paths").catch(() => null);
     if (route.section === "about") {
+      ui.update = await call<UpdateInfo>("update_info").catch(() => null);
       ui.licences ??= await call<Licence[]>("licences").catch(() => []);
       ui.about ??= await api<{ components: [] }>("GET", "/api/setup/about").catch(() => null);
     }
     if (route.section === "joining") await loadComp();
     if (route.section === "meetings") await loadMeetings();
+    if (route.section === "account") await loadAccountSection();
   }
   if (route.view === "status" || (route.view === "settings" && route.section === "models")) {
     ui.setup = await api<SetupStatus>("GET", "/api/setup/status").catch(() => ui.setup);
@@ -418,6 +447,7 @@ window.addEventListener("hashchange", async () => {
 });
 
 app.addEventListener("click", async (ev) => {
+  if (await onAccountSettingsClick(ev.target as HTMLElement, render)) return;
   const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-act]");
   if (!el) return;
   switch (el.dataset.act) {
@@ -464,6 +494,25 @@ app.addEventListener("click", async (ev) => {
         await api("POST", "/api/setup/install", { profile: el.dataset.profile });
         ui.setup = await api<SetupStatus>("GET", "/api/setup/status");
       }, "Switching. Lumi downloads what it needs in the background.");
+    case "team-off":
+      return act(async () => {
+        if (!ui.settings) return;
+        ui.settings = await call<DesktopSettings>("save_settings", { settings: { ...ui.settings, team_server: null } });
+      }, "Lumi runs on this computer again.");
+    case "update-check":
+      ui.checkingUpdate = true;
+      render();
+      return act(async () => {
+        try {
+          const v = await call<string | null>("update_check");
+          ui.update = await call<UpdateInfo>("update_info").catch(() => ui.update);
+          return v ? `Lumi ${v} is ready. Restart to update.` : "Lumi is up to date.";
+        } finally {
+          ui.checkingUpdate = false;
+        }
+      });
+    case "update-restart":
+      return act(() => call("update_restart"));
     case "open-data":
       return act(() => call("open_path", { which: "data" }));
     case "open-logs":
@@ -473,6 +522,7 @@ app.addEventListener("click", async (ev) => {
 
 app.addEventListener("change", async (ev) => {
   const t = ev.target as HTMLInputElement | HTMLSelectElement;
+  if (onAccountSettingsChange(t)) return;
   if (t.closest("#advanced")) {
     // radio choices that show more fields re-render the form
     if (t.name === "llm_runtime" || t.name === "search_backend" || t.name === "backend_mode") {
@@ -483,6 +533,13 @@ app.addEventListener("change", async (ev) => {
   }
   if (t instanceof HTMLInputElement && t.dataset.toggle) {
     const name = t.dataset.toggle;
+    if (name === "auto_update") {
+      return act(async () => {
+        if (!ui.settings) return;
+        ui.settings = await call<DesktopSettings>("save_settings", { settings: { ...ui.settings, auto_update: t.checked } });
+        if (ui.update) ui.update = { ...ui.update, auto_update: t.checked };
+      }, "Saved");
+    }
     if (name === "show_companion") return act(() => call("companion_set_visible", { visible: t.checked }), "Saved");
     if (name === "voice_muted") return act(() => call("set_voice_muted", { muted: t.checked }), "Saved");
     if (name === "voice_replies") return patchRuntime(patches.voiceReplies(t.checked));
@@ -518,6 +575,19 @@ app.addEventListener("change", async (ev) => {
 app.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const form = ev.target as HTMLFormElement;
+  if (form.id === "team-server" && ui.settings) {
+    const fd = new FormData(form);
+    const team: TeamServer = { url: String(fd.get("team_url") ?? ""), token: String(fd.get("team_token") ?? "").trim() };
+    const problem = teamServerProblem(team);
+    if (problem) {
+      ui.error = problem;
+      return render();
+    }
+    const next: DesktopSettings = { ...ui.settings, team_server: { url: normalizeTeamAddress(team.url), token: team.token } };
+    return act(async () => {
+      ui.settings = await call<DesktopSettings>("save_settings", { settings: next });
+    }, "Saved. Lumi now uses your team's setup.");
+  }
   if (form.id !== "advanced" || !ui.settings) return;
   const fd = new FormData(form);
   const next: DesktopSettings = { ...ui.settings };
@@ -534,6 +604,9 @@ app.addEventListener("submit", async (ev) => {
 
 // ------------------------------------------------------------------------------- start
 async function start() {
+  await watchAccountSection(() => {
+    if (ui.route.view === "settings" && ui.route.section === "account") render();
+  });
   await on<ServicesStatus>("services-status", (s) => {
     const was = ui.status?.backend.up;
     ui.status = s;

@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -18,6 +19,36 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 PREFIX = "mm1"
+
+# Endpoints the browser extension may call with the extension token (``MA_EXTENSION_TOKEN``):
+# (method, path regex). Everything else (settings, data deletion, account, models, exports) needs
+# the full API token.
+_MID = r"[^/]+"
+EXTENSION_SCOPE: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (method, re.compile(rf"^{path}$")) for method, path in (
+        ("GET", r"/api/health"),
+        ("GET", r"/api/config"),
+        ("GET", r"/api/auth/status"),
+        ("*", r"/api/extension/sessions(/.*)?"),
+        ("GET", r"/api/ws"),
+        ("GET", r"/api/companion/detections"),
+        ("POST", r"/api/companion/detections"),
+        ("POST", rf"/api/companion/detections/{_MID}/respond"),
+        ("GET", rf"/api/meetings/{_MID}"),
+        ("POST", rf"/api/meetings/{_MID}/(stop|ask|screen|recap)"),
+        ("GET", rf"/api/meetings/{_MID}/recap-email"),
+        ("POST", rf"/api/meetings/{_MID}/interactions/{_MID}/(approve|dismiss)"),
+        ("GET", rf"/api/meetings/{_MID}/tool-approvals"),
+        ("POST", rf"/api/meetings/{_MID}/tool-approvals/{_MID}"),
+    )
+)
+
+
+def extension_scope_allows(method: str, path: str) -> bool:
+    """True when the extension token may be used for ``method path`` (WebSockets count as GET)."""
+    method = (method or "GET").upper()
+    path = path.rstrip("/") or "/"
+    return any((m == "*" or m == method) and rx.match(path) for m, rx in EXTENSION_SCOPE)
 
 
 def _b64(data: bytes) -> str:
@@ -128,8 +159,9 @@ class AuthManager:
         except (ValueError, KeyError, TypeError):
             return False
 
-    def check(self, given: str | None) -> bool:
-        """True if no auth is configured, or ``given`` is the API token or a valid session token."""
+    def check(self, given: str | None, method: str | None = None, path: str | None = None) -> bool:
+        """True if no auth is configured, or ``given`` is the API token or a valid session token, or the
+        extension token on an endpoint of :data:`EXTENSION_SCOPE` (only when ``path`` is given)."""
         if not self.auth_required:
             return True
         if not given or len(given) > 4096:
@@ -137,4 +169,7 @@ class AuthManager:
         api = self.settings.api_token
         if api and hmac.compare_digest(api.encode(), given.encode()):
             return True
+        ext = getattr(self.settings, "extension_token", "")
+        if ext and path is not None and hmac.compare_digest(ext.encode(), given.encode()):
+            return extension_scope_allows(method or "GET", path)
         return self.password_login and self.verify_session(given)

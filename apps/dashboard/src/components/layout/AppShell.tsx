@@ -1,7 +1,7 @@
 import * as D from "@radix-ui/react-dialog";
 import { Menu, Search } from "lucide-react";
-import { useCallback, useState, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { isDemo } from "../../lib/api";
 import { ApprovalBanner } from "../ApprovalBanner";
 import { Logo } from "../Logo";
@@ -9,6 +9,36 @@ import { SetupBanner } from "../SetupBanner";
 import { Dot } from "../ui/badge";
 import { CommandPalette, useCommandShortcut } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
+
+/** The search box in the top bar: searches every meeting (opens /search?q=). */
+export function TopSearch({ className }: { className?: string }) {
+  const nav = useNavigate();
+  const loc = useLocation();
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    if (loc.pathname === "/search") setQ(new URLSearchParams(loc.search).get("q") ?? "");
+  }, [loc.pathname, loc.search]);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const v = q.trim();
+    if (v) nav(`/search?q=${encodeURIComponent(v)}`);
+  }
+  return (
+    <form role="search" onSubmit={submit} className={className}>
+      <label className="flex h-8 w-full items-center gap-2 rounded-sm border border-line bg-surface-1 px-2.5 text-[13px] text-muted focus-within:border-violet/60">
+        <Search className="size-3.5 shrink-0" aria-hidden />
+        <input
+          type="search"
+          aria-label="Search meetings"
+          placeholder="Search meetings"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-faint"
+        />
+      </label>
+    </form>
+  );
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [palette, setPalette] = useState(false);
@@ -41,6 +71,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           {isDemo() && <span className="ml-2 inline-flex h-5 items-center gap-1 rounded-[5px] border border-dashed border-warn/50 px-1.5 text-[11px] font-medium text-warn"><Dot tone="amber" />Demo</span>}
           <button type="button" onClick={() => setPalette(true)} className="ml-auto rounded-sm p-1.5 text-muted hover:bg-hover hover:text-fg" aria-label="Search"><Search className="size-5" /></button>
         </header>
+        <div className="hidden h-12 shrink-0 items-center border-b border-line px-4 md:flex sm:px-8">
+          <TopSearch className="w-full max-w-md" />
+        </div>
         <main id="main" key={loc.pathname.split("/")[1]} className="scroll-thin min-h-0 flex-1 overflow-y-auto">
           <ApprovalBanner />
           <SetupBanner />

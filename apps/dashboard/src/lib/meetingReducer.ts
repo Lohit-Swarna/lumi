@@ -3,7 +3,8 @@
  * Kept free of React so it can be unit-tested.
  */
 import { isActive } from "./format";
-import type { Activity, Artifact, Interaction, LiveEvent, MeetingDetail, Segment, SpeakingData, WorkItem } from "./types";
+import { addNotice, noticeFor, type MeetingNotice } from "./notices";
+import type { Activity, Artifact, Interaction, LiveEvent, MeetingDetail, ScreenDescription, Segment, SpeakingData, WorkItem } from "./types";
 import { normalizeItems } from "./workItems";
 
 export interface LiveMeetingState {
@@ -15,6 +16,8 @@ export interface LiveMeetingState {
   lastError: string | null;
   /** v3 docs and whiteboards, newest first; null until loaded (or when the server has none). */
   artifacts: Artifact[] | null;
+  /** v4: plain notices about the call (stopped listening, host muted Lumi, ...), newest last. */
+  notices: MeetingNotice[];
 }
 
 export type LiveMeetingAction =
@@ -38,6 +41,7 @@ export const initialLiveState: LiveMeetingState = {
   speaking: null,
   lastError: null,
   artifacts: null,
+  notices: [],
 };
 
 /**
@@ -149,6 +153,12 @@ function applyEvent(state: LiveMeetingState, e: LiveEvent, now: number): LiveMee
       };
     case "speaking":
       return { ...state, speaking: { ...e.data, started_at: now } };
+    case "stopped_listening":
+    case "fallback_local":
+    case "platform_changed":
+    case "muted_by_host":
+    case "rejoining":
+      return { ...state, notices: addNotice(state.notices ?? [], noticeFor(e, d?.meeting.bot_name, now)) };
     case "error":
       return { ...state, lastError: e.data.message, thinking: null };
     case "artifact": {
@@ -177,6 +187,11 @@ function applyEvent(state: LiveMeetingState, e: LiveEvent, now: number): LiveMee
     case "segment":
     case "segment_update":
       return { ...state, detail: { ...d, segments: upsertSegment(d.segments, e.data) } };
+    case "screen_description": {
+      // The description is a transcript line with source "screen"; add it once (the segment event may come too).
+      const seg = screenSegment(e.data, d, now);
+      return seg ? { ...state, detail: { ...d, segments: upsertSegment(d.segments, seg) } } : state;
+    }
     case "interaction":
       return { ...state, thinking: null, detail: { ...d, interactions: upsertById(d.interactions, e.data) } };
     case "suggestion":
@@ -196,11 +211,36 @@ function applyEvent(state: LiveMeetingState, e: LiveEvent, now: number): LiveMee
   }
 }
 
+/** The screen segment carried by a `screen_description` event (or built from its text). */
+export function screenSegment(data: ScreenDescription | null, d: MeetingDetail, now = Date.now()): Segment | null {
+  if (!data) return null;
+  if (data.segment && typeof data.segment.id === "number") return { ...data.segment, source: "screen" };
+  const text = (data.description ?? data.text ?? "").trim();
+  if (!text) return null;
+  const known = typeof data.segment_id === "number" ? d.segments.find((s) => s.id === data.segment_id) : undefined;
+  if (known) return { ...known, source: "screen" };
+  const last = d.segments[d.segments.length - 1];
+  const started = d.meeting.started_at ? Date.parse(d.meeting.started_at) : NaN;
+  const offset = Number.isFinite(started) ? Math.max(0, (now - started) / 1000) : (last?.offset_s ?? 0);
+  return {
+    id: typeof data.segment_id === "number" ? data.segment_id : -Math.floor(now),
+    meeting_id: d.meeting.id,
+    created_at: new Date(now).toISOString(),
+    offset_s: Math.max(offset, last?.offset_s ?? 0),
+    duration_s: 0,
+    speaker: "Screen",
+    source: "screen",
+    text,
+    language: "",
+    translation: "",
+  };
+}
+
 /** Everyone heard or listed in the meeting, most active first. */
 export function participantsOf(detail: MeetingDetail): { name: string; lines: number; listed: boolean }[] {
   const counts = new Map<string, number>();
   for (const s of detail.segments) {
-    if (s.source === "assistant") continue;
+    if (s.source === "assistant" || s.source === "screen") continue;
     counts.set(s.speaker, (counts.get(s.speaker) ?? 0) + 1);
   }
   const listed = new Set(detail.meeting.participants ?? []);

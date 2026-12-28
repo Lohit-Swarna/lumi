@@ -32,7 +32,7 @@ const FAQS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Do I need an account?",
-    a: "You sign in with the Google, Microsoft or Claude account you already have, so there is nothing new to sign up for. With Google or Microsoft, Lumi can also see your upcoming meetings if you allow it. Your meetings, notes and transcripts still stay on your computer.",
+    a: "You sign in with the Google, GitHub, Microsoft or Claude account you already have, so there is nothing new to sign up for. With Google or Microsoft, Lumi can also see your upcoming meetings if you allow it. Your meetings, notes and transcripts still stay on your computer.",
   },
   {
     q: "Can someone in the call make Lumi stop?",

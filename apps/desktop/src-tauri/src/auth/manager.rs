@@ -10,11 +10,12 @@
 
 use super::discovery::{Cache, Endpoints};
 use super::error::{AuthError, AuthResult, ErrorCode};
+use super::github;
 use super::jwt::{self, Claims, Expect, KeyLookup};
 use super::loopback::{Callback, Loopback, SIGN_IN_TIMEOUT};
 use super::oauth::{self, TokenResponse};
 use super::pkce::AuthRequest;
-use super::provider::{ProviderConfig, ProviderId};
+use super::provider::{ProviderConfig, ProviderId, ProviderKind};
 use super::store::{account_id, Account, AccountsFile, AccountsStore, CalendarAccess, MemoryStore, SecretStore};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -284,21 +285,33 @@ impl AuthManager {
         let p = self.provider(provider)?.clone();
         let ep = self.cache.endpoints(&self.http, &p).await?;
         let (tok, req) = self.round_trip(&p, &ep, &p.scopes, &p.sign_in_params, None, open).await?;
-        let id_token = tok.id_token.as_deref().ok_or_else(|| AuthError::invalid("the provider sent no ID token"))?;
-        let claims = self.validate_id_token(&p, &ep, id_token, Some(&req.nonce)).await?;
-        let id = account_id(provider, &claims.sub);
-        if let Some(rt) = &tok.refresh_token {
-            self.secret_set(&id, rt).await?;
+        let (sub, email, name, picture, secret) = match p.kind {
+            ProviderKind::Oidc => {
+                let id_token = tok.id_token.as_deref().ok_or_else(|| AuthError::invalid("the provider sent no ID token"))?;
+                let claims = self.validate_id_token(&p, &ep, id_token, Some(&req.nonce)).await?;
+                let email = claims.best_email();
+                let name = claims.name.clone().filter(|n| !n.trim().is_empty()).or_else(|| claims.given_name.clone()).unwrap_or_else(|| email.clone());
+                let picture = claims.picture.clone().filter(|u| u.starts_with("https://")).unwrap_or_default();
+                (claims.sub, email, name, picture, tok.refresh_token.clone())
+            }
+            ProviderKind::GitHub => {
+                // no ID token: ask GitHub who the new token belongs to
+                let u = github::identity(&self.http, &p, &tok.access_token).await?;
+                // the token itself is kept only to revoke it at sign-out (it does not expire)
+                (u.id, u.email, u.name, u.avatar, Some(tok.access_token.clone()))
+            }
+        };
+        let id = account_id(provider, &sub);
+        if let Some(secret) = &secret {
+            self.secret_set(&id, secret).await?;
         }
-        let email = claims.best_email();
-        let name = claims.name.clone().filter(|n| !n.trim().is_empty()).or_else(|| claims.given_name.clone()).unwrap_or_else(|| email.clone());
         let account = Account {
             id: id.clone(),
             provider,
-            sub: claims.sub.clone(),
+            sub,
             email,
             name: name.trim().chars().take(200).collect(),
-            picture: claims.picture.clone().filter(|u| u.starts_with("https://")).unwrap_or_default(),
+            picture,
             calendar: if p.has_calendar() { CalendarAccess::NotAsked } else { CalendarAccess::None },
             added_at: iso((self.clock)()),
             needs_sign_in: false,
@@ -458,6 +471,9 @@ impl AuthManager {
             if let Ok(p) = self.provider(a.provider) {
                 // Microsoft has no revocation endpoint: forgetting the token is all there is
                 match self.cache.endpoints(&self.http, p).await {
+                    Ok(Endpoints { revoke: Some(url), .. }) if p.kind == ProviderKind::GitHub => {
+                        github::revoke(&self.http, p, &url, &rt).await;
+                    }
                     Ok(Endpoints { revoke: Some(url), .. }) => {
                         oauth::revoke(&self.http, p, &url, &rt).await;
                     }

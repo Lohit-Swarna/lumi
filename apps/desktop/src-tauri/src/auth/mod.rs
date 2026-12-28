@@ -1,8 +1,9 @@
 //! Accounts and sign-in (docs/architecture/interfaces.md, "v4: Accounts and sign-in").
 //!
-//! "Continue with Google / Microsoft / Claude": OAuth 2.0 authorization code + PKCE (S256) with
-//! `state` and `nonce`, in the system browser, back through a loopback redirect; the ID token is
-//! validated against the provider's JWKS. Refresh tokens stay in the OS keychain and never reach
+//! "Continue with Google / GitHub / Microsoft / Claude": OAuth 2.0 authorization code + PKCE (S256)
+//! with `state` (and `nonce` for the OpenID providers), in the system browser, back through a
+//! loopback redirect; the ID token is validated against the provider's JWKS (Google, Microsoft,
+//! Claude), or the account is read from GitHub's API with the new token (`github`). Refresh tokens stay in the OS keychain and never reach
 //! the engine; the engine gets the identity and, for Google / Microsoft with calendar access, a
 //! short-lived calendar access token (`PUT /api/account`), pushed again before it expires.
 //!
@@ -12,6 +13,7 @@
 
 pub mod discovery;
 pub mod error;
+pub mod github;
 pub mod jwt;
 pub mod loopback;
 pub mod manager;

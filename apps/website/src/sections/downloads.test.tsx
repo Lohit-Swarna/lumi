@@ -97,7 +97,7 @@ describe("download links", () => {
     expect(text).toMatch(/8 GB works, 16 GB is better/);
     expect(text).toMatch(/About 6 GB free/);
     expect(text).toMatch(/Lumi updates itself/);
-    expect(text).toMatch(/Sign in with Google, Microsoft or Claude/);
+    expect(text).toMatch(/Sign in with Google, GitHub, Microsoft or Claude/);
   });
 });
 
@@ -107,7 +107,7 @@ describe("v4 copy", () => {
       render(<Hero />);
     });
     const text = document.body.textContent ?? "";
-    expect(text).toMatch(/Sign in with Google, Microsoft or Claude/);
+    expect(text).toMatch(/Sign in with Google, GitHub, Microsoft or Claude/);
     expect(text).toMatch(/Google Meet,\s+Microsoft Teams or Zoom as its own participant named Lumi/);
   });
 
@@ -128,7 +128,7 @@ describe("v4 copy", () => {
       fireEvent.click(screen.getByRole("button", { name: q }));
       text += document.body.textContent ?? "";
     }
-    expect(text).toMatch(/Google, Microsoft or Claude account you already have/);
+    expect(text).toMatch(/Google, GitHub, Microsoft or Claude account you already have/);
     expect(text).toMatch(/Anyone can say “Lumi, stop listening”/);
     expect(text).toMatch(/never the picture/);
     expect(text).toMatch(/You can turn this off in the settings/);

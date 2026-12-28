@@ -349,7 +349,7 @@ from them, citing `[n]`; with nothing relevant it says it found nothing.
 
 # v4: final product ("production") contract
 
-Spec: Lohitt's final brief (sign-in with Google/Microsoft/Claude, Lumi joins as its own participant on
+Spec: Lohitt's final brief (sign-in with Google/Microsoft/Claude; GitHub added 2026-12-28, Lumi joins as its own participant on
 Meet/Teams/Zoom from the user's computer, real-world call handling, no technical words for users, Mac system
 audio, signed installers + auto-updates, real-model harness). Participant display name is exactly **"Lumi"**;
 the join notice in chat still says Lumi is an AI assistant taking notes. Ownership per workstream is in
@@ -357,25 +357,33 @@ the join notice in chat still says Lumi is an AI assistant taking notes. Ownersh
 
 ## Accounts and sign-in (desktop app owns tokens; engine never sees refresh tokens)
 
-Providers: `google`, `microsoft`, `claude`. OAuth 2.0 authorization code + PKCE (S256), `state`, `nonce`,
-system browser, loopback redirect `http://127.0.0.1:<random port>/callback` (Claude, Google) and
-`http://localhost:<port>/callback` (Microsoft). ID token validated (JWKS signature, iss, aud, exp, nbf, nonce).
+Providers, in display order: `google`, `github`, `microsoft`, `claude`. OAuth 2.0 authorization code + PKCE
+(S256), `state`, `nonce` (OpenID providers only), system browser, loopback redirect
+`http://127.0.0.1:<random port>/callback` (Google, GitHub, Claude) and `http://localhost:<port>/callback`
+(Microsoft). ID token validated (JWKS signature, iss, aud, exp, nbf, nonce). GitHub is not OpenID Connect:
+the code exchange sends the client secret, and the identity comes from `GET https://api.github.com/user`
+(numeric `id` → `sub`, `name` or `login`, `avatar_url`) and `GET /user/emails` (primary verified address,
+else any verified one, else the public profile address, else empty).
 
 | provider | issuer / discovery | sign-in scopes | calendar scopes (separate consent step) |
 |---|---|---|---|
 | google | `https://accounts.google.com` | `openid email profile` | `https://www.googleapis.com/auth/calendar.events.readonly` (incremental, `include_granted_scopes=true`, `access_type=offline`, `prompt=consent`) |
 | microsoft | `https://login.microsoftonline.com/common/v2.0` | `openid email profile offline_access User.Read` | `Calendars.Read` |
+| github | none (authorize `https://github.com/login/oauth/authorize`, token `https://github.com/login/oauth/access_token`, form body + client secret; errors can come as HTTP 200 with `error`) | `read:user user:email`, `prompt=select_account` | none (no calendar) |
 | claude | `https://identity.anthropic.com/users` (authorize `https://auth.claude.com/oauth/authorize`, token `https://auth.claude.com/v1/oauth/token`, JSON body) | `openid email profile offline_access` | none (no calendar) |
 
 Client IDs come from build-time env `LUMI_GOOGLE_CLIENT_ID`, `LUMI_GOOGLE_CLIENT_SECRET` (Google "Desktop
-app" clients require it; it is not confidential), `LUMI_MICROSOFT_CLIENT_ID`, `LUMI_CLAUDE_CLIENT_ID`, or a
+app" clients require it; it is not confidential), `LUMI_GITHUB_CLIENT_ID` + `LUMI_GITHUB_CLIENT_SECRET`
+(GitHub OAuth App; GitHub is hidden unless both are set), `LUMI_MICROSOFT_CLIENT_ID`, `LUMI_CLAUDE_CLIENT_ID`, or a
 dev override file `oauth.json` in the app config dir. A provider without a client ID is hidden. Dev builds
 with no provider show "Continue without an account" (release builds do not). Claude sign-in is a public beta
 (launched 2026-12-16); the client must be registered in the Claude Console (Admin, "Sign in with Claude for
 individuals", redirect `http://localhost:*/callback` / `http://127.0.0.1:*/callback`).
 
 Storage: refresh tokens in the OS keychain (service `ai.lumi.desktop`, account `<provider>:<sub>`), never on
-disk in plain text, never sent to the engine. Account list (no secrets) in `accounts.json`.
+disk in plain text, never sent to the engine. GitHub has no refresh token: its (non-expiring) access token is
+kept there instead, only to revoke it at sign-out (`DELETE https://api.github.com/applications/{client_id}/token`,
+HTTP Basic with the client id and secret). Account list (no secrets) in `accounts.json`.
 
 Desktop → engine (local, authenticated with the engine's local token):
 
@@ -391,7 +399,7 @@ Desktop → engine (local, authenticated with the engine's local token):
   `conferenceData` / `onlineMeeting.joinUrl` / location / description); build recap-email compose links.
 - WS event `account` `{account|null}`.
 
-Desktop UI: onboarding starts with "Continue with Google / Microsoft / Claude" (+ consent screen "Let Lumi see
+Desktop UI: onboarding starts with "Continue with Google / GitHub / Microsoft / Claude" (+ consent screen "Let Lumi see
 your upcoming meetings" for Google/Microsoft with Skip), then model setup. Settings > Account: who is signed
 in, switch account (sign in another, pick active), sign out, "Delete all my data" (confirm dialog).
 

@@ -16,7 +16,8 @@
 #   Updates:  TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (`npx tauri signer generate`)
 #             + variable LUMI_UPDATER_PUBKEY (the matching public key) and optionally LUMI_UPDATE_OWNER
 #             (`owner` or `owner/repo`; default: this repository)
-#   Sign-in:  LUMI_GOOGLE_CLIENT_ID, LUMI_GOOGLE_CLIENT_SECRET, LUMI_MICROSOFT_CLIENT_ID, LUMI_CLAUDE_CLIENT_ID
+#   Sign-in:  LUMI_GOOGLE_CLIENT_ID, LUMI_GOOGLE_CLIENT_SECRET, LUMI_GITHUB_CLIENT_ID, LUMI_GITHUB_CLIENT_SECRET,
+#             LUMI_MICROSOFT_CLIENT_ID, LUMI_CLAUDE_CLIENT_ID (docs/integrations/sign-in.md)
 #   Browser:  variable LUMI_EXTENSION_IDS (Chrome Web Store / Edge Add-ons IDs, comma separated)
 name: desktop-release
 
@@ -80,6 +81,8 @@ jobs:
       # read at compile time by the app (option_env!)
       LUMI_GOOGLE_CLIENT_ID: ${{ secrets.LUMI_GOOGLE_CLIENT_ID }}
       LUMI_GOOGLE_CLIENT_SECRET: ${{ secrets.LUMI_GOOGLE_CLIENT_SECRET }}
+      LUMI_GITHUB_CLIENT_ID: ${{ secrets.LUMI_GITHUB_CLIENT_ID }}
+      LUMI_GITHUB_CLIENT_SECRET: ${{ secrets.LUMI_GITHUB_CLIENT_SECRET }}
       LUMI_MICROSOFT_CLIENT_ID: ${{ secrets.LUMI_MICROSOFT_CLIENT_ID }}
       LUMI_CLAUDE_CLIENT_ID: ${{ secrets.LUMI_CLAUDE_CLIENT_ID }}
       LUMI_EXTENSION_IDS: ${{ vars.LUMI_EXTENSION_IDS }}

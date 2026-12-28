@@ -291,6 +291,6 @@ describe("Settings (v4)", () => {
   it("account summary when nobody is signed in", async () => {
     vi.spyOn(api, "account").mockResolvedValue({ account: null, calendar: { connected: false } });
     render(<AccountSummary />);
-    expect(await screen.findByText(/Not signed in\. Open the Lumi app to sign in with Google, Microsoft or Claude\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Not signed in\. Open the Lumi app to sign in with Google, GitHub, Microsoft or Claude\./)).toBeInTheDocument();
   });
 });

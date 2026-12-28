@@ -1,4 +1,7 @@
-//! The three sign-in providers (docs/architecture/interfaces.md, "v4: Accounts and sign-in").
+//! The sign-in providers (docs/architecture/interfaces.md, "v4: Accounts and sign-in"): Google,
+//! GitHub, Microsoft and Claude. Google, Microsoft and Claude are OpenID Connect providers (ID token
+//! checked against the JWKS); GitHub is plain OAuth 2.0 (PKCE S256 + client secret) and Lumi reads
+//! who signed in from GitHub's REST API (`/user`, `/user/emails`).
 //!
 //! Client IDs come, in this order, from `oauth.json` in the app config dir (developer override),
 //! the process environment, and the build environment (`option_env!`, set by the release CI). A
@@ -12,16 +15,19 @@ use std::path::Path;
 #[serde(rename_all = "lowercase")]
 pub enum ProviderId {
     Google,
+    GitHub,
     Microsoft,
     Claude,
 }
 
 impl ProviderId {
-    pub const ALL: [ProviderId; 3] = [ProviderId::Google, ProviderId::Microsoft, ProviderId::Claude];
+    /// Display order: Google and GitHub first (as in eigen), then Microsoft and Claude.
+    pub const ALL: [ProviderId; 4] = [ProviderId::Google, ProviderId::GitHub, ProviderId::Microsoft, ProviderId::Claude];
 
     pub fn as_str(self) -> &'static str {
         match self {
             ProviderId::Google => "google",
+            ProviderId::GitHub => "github",
             ProviderId::Microsoft => "microsoft",
             ProviderId::Claude => "claude",
         }
@@ -34,14 +40,15 @@ impl ProviderId {
     pub fn display_name(self) -> &'static str {
         match self {
             ProviderId::Google => "Google",
+            ProviderId::GitHub => "GitHub",
             ProviderId::Microsoft => "Microsoft",
             ProviderId::Claude => "Claude",
         }
     }
 
-    /// Google and Microsoft can share calendars; Claude has no calendar.
+    /// Google and Microsoft can share calendars; GitHub and Claude have none.
     pub fn has_calendar(self) -> bool {
-        !matches!(self, ProviderId::Claude)
+        matches!(self, ProviderId::Google | ProviderId::Microsoft)
     }
 }
 
@@ -51,6 +58,19 @@ pub enum TokenBody {
     Form,
     Json,
 }
+
+/// How Lumi learns who signed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProviderKind {
+    /// OpenID Connect: discovery document, ID token checked against the JWKS
+    Oidc,
+    /// GitHub: no discovery and no ID token; the identity comes from `GET {api_base}/user`
+    GitHub,
+}
+
+pub const GITHUB_AUTHORIZE: &str = "https://github.com/login/oauth/authorize";
+pub const GITHUB_TOKEN: &str = "https://github.com/login/oauth/access_token";
+pub const GITHUB_API: &str = "https://api.github.com";
 
 /// What the ID token's `iss` must be.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +84,9 @@ pub enum IssuerRule {
 #[derive(Clone, Debug)]
 pub struct ProviderConfig {
     pub id: ProviderId,
+    pub kind: ProviderKind,
+    /// GitHub's REST API (`https://api.github.com`); unused for OpenID providers
+    pub api_base: String,
     /// the `issuer` the discovery document must name
     pub discovery_issuer: String,
     pub discovery_url: String,
@@ -79,7 +102,7 @@ pub struct ProviderConfig {
     pub calendar_refresh_scope: Option<String>,
     pub sign_in_params: Vec<(String, String)>,
     pub calendar_params: Vec<(String, String)>,
-    /// `127.0.0.1` (Google, Claude) or `localhost` (Microsoft)
+    /// `127.0.0.1` (Google, GitHub, Claude) or `localhost` (Microsoft)
     pub redirect_host: String,
     pub token_body: TokenBody,
     pub client_id: String,
@@ -104,6 +127,8 @@ impl ProviderConfig {
         match id {
             ProviderId::Google => Self {
                 id,
+                kind: ProviderKind::Oidc,
+                api_base: String::new(),
                 discovery_issuer: "https://accounts.google.com".into(),
                 discovery_url: "https://accounts.google.com/.well-known/openid-configuration".into(),
                 issuer_rule: IssuerRule::Exact(s(&["https://accounts.google.com", "accounts.google.com"])),
@@ -125,8 +150,37 @@ impl ProviderConfig {
                 client_secret,
                 allow_http_loopback: false,
             },
+            // GitHub OAuth App, web flow with PKCE (S256). GitHub needs the client secret for the code
+            // exchange; it accepts a loopback redirect on any port when the app's callback URL is
+            // `http://127.0.0.1/callback`. Tokens of OAuth Apps do not expire and come without a
+            // refresh token; Lumi keeps the token in the keychain only to revoke it at sign-out.
+            ProviderId::GitHub => Self {
+                id,
+                kind: ProviderKind::GitHub,
+                api_base: GITHUB_API.into(),
+                discovery_issuer: String::new(),
+                discovery_url: String::new(),
+                issuer_rule: IssuerRule::Exact(vec![]),
+                authorize_endpoint: Some(GITHUB_AUTHORIZE.into()),
+                token_endpoint: Some(GITHUB_TOKEN.into()),
+                revoke_fallback: None,
+                // the profile (id, login, name, picture) and the verified email addresses; nothing
+                // about repositories
+                scopes: s(&["read:user", "user:email"]),
+                calendar_scopes: vec![],
+                calendar_refresh_scope: None,
+                sign_in_params: p(&[("prompt", "select_account")]),
+                calendar_params: vec![],
+                redirect_host: "127.0.0.1".into(),
+                token_body: TokenBody::Form,
+                client_id,
+                client_secret,
+                allow_http_loopback: false,
+            },
             ProviderId::Microsoft => Self {
                 id,
+                kind: ProviderKind::Oidc,
+                api_base: String::new(),
                 discovery_issuer: "https://login.microsoftonline.com/{tenantid}/v2.0".into(),
                 discovery_url: "https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration".into(),
                 issuer_rule: IssuerRule::TenantTemplate("https://login.microsoftonline.com/{tenantid}/v2.0".into()),
@@ -146,6 +200,8 @@ impl ProviderConfig {
             },
             ProviderId::Claude => Self {
                 id,
+                kind: ProviderKind::Oidc,
+                api_base: String::new(),
                 discovery_issuer: "https://identity.anthropic.com/users".into(),
                 discovery_url: "https://identity.anthropic.com/users/.well-known/openid-configuration".into(),
                 issuer_rule: IssuerRule::Exact(s(&["https://identity.anthropic.com/users"])),
@@ -183,6 +239,7 @@ pub struct ClientEntry {
 fn build_env(id: ProviderId) -> (Option<&'static str>, Option<&'static str>) {
     match id {
         ProviderId::Google => (option_env!("LUMI_GOOGLE_CLIENT_ID"), option_env!("LUMI_GOOGLE_CLIENT_SECRET")),
+        ProviderId::GitHub => (option_env!("LUMI_GITHUB_CLIENT_ID"), option_env!("LUMI_GITHUB_CLIENT_SECRET")),
         ProviderId::Microsoft => (option_env!("LUMI_MICROSOFT_CLIENT_ID"), None),
         ProviderId::Claude => (option_env!("LUMI_CLAUDE_CLIENT_ID"), None),
     }
@@ -191,6 +248,7 @@ fn build_env(id: ProviderId) -> (Option<&'static str>, Option<&'static str>) {
 fn env_names(id: ProviderId) -> (&'static str, Option<&'static str>) {
     match id {
         ProviderId::Google => ("LUMI_GOOGLE_CLIENT_ID", Some("LUMI_GOOGLE_CLIENT_SECRET")),
+        ProviderId::GitHub => ("LUMI_GITHUB_CLIENT_ID", Some("LUMI_GITHUB_CLIENT_SECRET")),
         ProviderId::Microsoft => ("LUMI_MICROSOFT_CLIENT_ID", None),
         ProviderId::Claude => ("LUMI_CLAUDE_CLIENT_ID", None),
     }
@@ -222,13 +280,18 @@ pub fn configured(overrides: &HashMap<String, ClientEntry>, env: &dyn Fn(&str) -
             .or_else(|| clean(env(id_var)))
             .or_else(|| clean(built_id.map(String::from)));
         let Some(client_id) = client_id else { continue };
-        let secret = if id == ProviderId::Google {
+        let secret = if matches!(id, ProviderId::Google | ProviderId::GitHub) {
             clean(file.and_then(|f| f.client_secret.clone()))
                 .or_else(|| secret_var.and_then(|v| clean(env(v))))
                 .or_else(|| clean(built_secret.map(String::from)))
         } else {
             None
         };
+        if id == ProviderId::GitHub && secret.is_none() {
+            // GitHub refuses the code exchange without the client secret: hide the button
+            log::warn!("GitHub sign-in needs LUMI_GITHUB_CLIENT_SECRET as well as the client ID; not showing it");
+            continue;
+        }
         out.push(ProviderConfig::production(id, client_id, secret));
     }
     out
@@ -275,7 +338,7 @@ mod tests {
         // an empty value in the file falls through to the environment
         let c = got.iter().find(|p| p.id == ProviderId::Claude).unwrap();
         assert_eq!(c.client_id, "claude-env");
-        // order is google, microsoft, claude
+        // order is google, github, microsoft, claude
         let order: Vec<_> = got.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(order.first(), Some(&"google"));
     }
@@ -323,6 +386,49 @@ mod tests {
         assert!(dev_build(&on));
         assert_eq!(dev_build(&off), cfg!(debug_assertions));
         assert_eq!(ProviderId::parse("microsoft"), Some(ProviderId::Microsoft));
-        assert_eq!(ProviderId::parse("github"), None);
+        assert_eq!(ProviderId::parse("github"), Some(ProviderId::GitHub));
+        assert_eq!(ProviderId::parse("gitlab"), None);
+    }
+
+    #[test]
+    fn github_contract_values() {
+        let g = ProviderConfig::production(ProviderId::GitHub, "Iv1.abc".into(), Some("sec".into()));
+        assert_eq!(g.kind, ProviderKind::GitHub);
+        assert_eq!(g.authorize_endpoint.as_deref(), Some("https://github.com/login/oauth/authorize"));
+        assert_eq!(g.token_endpoint.as_deref(), Some("https://github.com/login/oauth/access_token"));
+        assert_eq!(g.api_base, "https://api.github.com");
+        assert_eq!(g.scopes.join(" "), "read:user user:email");
+        assert!(!g.scopes.iter().any(|s| s.contains("repo")), "sign-in never asks for repositories");
+        assert!(!g.has_calendar());
+        assert!(!ProviderId::GitHub.has_calendar());
+        assert_eq!(g.redirect_host, "127.0.0.1");
+        assert_eq!(g.token_body, TokenBody::Form);
+        assert_eq!(g.client_secret.as_deref(), Some("sec"));
+        assert_eq!(serde_json::to_string(&ProviderId::GitHub).unwrap(), "\"github\"");
+        assert_eq!(ProviderId::GitHub.display_name(), "GitHub");
+    }
+
+    #[test]
+    fn github_needs_its_secret_and_comes_second() {
+        let without = configured(&HashMap::new(), &env_of(&[("LUMI_GITHUB_CLIENT_ID", "gh-1")]));
+        if option_env!("LUMI_GITHUB_CLIENT_SECRET").is_none() {
+            assert!(!without.iter().any(|p| p.id == ProviderId::GitHub), "no secret: no GitHub button");
+        }
+        let with = configured(
+            &HashMap::new(),
+            &env_of(&[("LUMI_GITHUB_CLIENT_ID", "gh-1"), ("LUMI_GITHUB_CLIENT_SECRET", "gh-secret"), ("LUMI_GOOGLE_CLIENT_ID", "g-1"), ("LUMI_CLAUDE_CLIENT_ID", "c-1")]),
+        );
+        let order: Vec<_> = with.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(&order[..2], &["google", "github"]);
+        let gh = with.iter().find(|p| p.id == ProviderId::GitHub).unwrap();
+        assert_eq!(gh.client_id, "gh-1");
+        assert_eq!(gh.client_secret.as_deref(), Some("gh-secret"));
+        // oauth.json works for GitHub too
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("oauth.json");
+        std::fs::write(&path, r#"{"github": {"client_id": "file-gh", "client_secret": "file-sec"}}"#).unwrap();
+        let got = configured(&read_overrides(&path), &env_of(&[]));
+        let gh = got.iter().find(|p| p.id == ProviderId::GitHub).unwrap();
+        assert_eq!((gh.client_id.as_str(), gh.client_secret.as_deref()), ("file-gh", Some("file-sec")));
     }
 }

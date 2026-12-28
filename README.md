@@ -13,7 +13,7 @@ Everything runs on your own computer. Free and open source (Apache-2.0).
 
 ## For users
 1. Download Lumi for your computer (Mac, Windows or Linux) and open it. There is nothing else to install.
-2. Continue with Google, Microsoft or Claude. Google and Microsoft can also show Lumi your upcoming meetings.
+2. Continue with Google, GitHub, Microsoft or Claude. Google and Microsoft can also show Lumi your upcoming meetings.
 3. Lumi sets itself up (one-time download, about 3-6 GB, sized to your computer) and asks how it should join.
    The optional Chrome extension connects to the app by itself; there is nothing to type.
 4. Join your meeting as usual. Lumi asks, you choose.

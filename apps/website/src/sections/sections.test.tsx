@@ -101,7 +101,7 @@ describe("how it works and FAQ", () => {
   it("describes joining as a participant and the recap", () => {
     render(<HowItWorks />);
     expect(text()).toMatch(/joins as a participant named Lumi and says hello in the chat/);
-    expect(text()).toMatch(/sign in with Google, Microsoft or Claude/);
+    expect(text()).toMatch(/sign in with Google, GitHub, Microsoft or Claude/);
     expect(text()).toMatch(/shares a recap before the call ends/);
   });
 

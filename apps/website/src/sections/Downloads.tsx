@@ -113,7 +113,7 @@ export function Downloads() {
   return (
     <Section id="download" className="border-t border-line">
       <SectionHeader id="download" eyebrow="Download" title="Get Lumi for your computer.">
-        One download, nothing else to install. Sign in with Google, Microsoft or Claude, and Lumi sets itself up the
+        One download, nothing else to install. Sign in with Google, GitHub, Microsoft or Claude, and Lumi sets itself up the
         first time you open it. It works on Mac, Windows and Linux, and keeps itself up to date.
       </SectionHeader>
 

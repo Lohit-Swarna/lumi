@@ -2,7 +2,7 @@
 // Settings > Account. Unit-tested in account.test.ts. Words shown to people stay plain: no
 // "token", "OAuth", "server" or "API".
 
-export type ProviderId = "google" | "microsoft" | "claude";
+export type ProviderId = "google" | "github" | "microsoft" | "claude";
 export type CalendarAccess = "not_asked" | "granted" | "skipped" | "none";
 
 export interface ProviderView {
@@ -41,7 +41,7 @@ export interface EngineAccount {
   calendar: { connected: boolean; provider: ProviderId | null; last_sync: string | null; error: string | null };
 }
 
-export const PROVIDER_NAMES: Record<ProviderId, string> = { google: "Google", microsoft: "Microsoft", claude: "Claude" };
+export const PROVIDER_NAMES: Record<ProviderId, string> = { google: "Google", github: "GitHub", microsoft: "Microsoft", claude: "Claude" };
 
 export function providerName(p: ProviderId | string | null | undefined): string {
   return PROVIDER_NAMES[p as ProviderId] ?? "your account";
@@ -53,8 +53,10 @@ export function continueLabel(p: ProviderId): string {
 
 /** Simple monochrome marks (not the companies' logos): a letter in a ring. */
 export function providerGlyph(p: ProviderId): string {
-  const letter = { google: "G", microsoft: "M", claude: "C" }[p];
-  return `<svg class="pglyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="12" y="16.2" text-anchor="middle" font-size="11.5" font-weight="700" font-family="system-ui, sans-serif" fill="currentColor">${letter}</text></svg>`;
+  const letter = ({ google: "G", github: "GH", microsoft: "M", claude: "C" } as Record<string, string>)[p] ?? "?";
+  const size = letter.length > 1 ? 8.5 : 11.5;
+  const y = letter.length > 1 ? 15.1 : 16.2;
+  return `<svg class="pglyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="12" y="${y}" text-anchor="middle" font-size="${size}" font-weight="700" font-family="system-ui, sans-serif" fill="currentColor">${letter}</text></svg>`;
 }
 
 export type ErrorCode =
@@ -132,8 +134,9 @@ export function signedInWith(a: Pick<Account, "provider">): string {
   return `Signed in with ${providerName(a.provider)}`;
 }
 
+/** Google and Microsoft share calendars; GitHub and Claude have none. */
 export function hasCalendar(p: ProviderId): boolean {
-  return p !== "claude";
+  return p === "google" || p === "microsoft";
 }
 
 /** After signing in: the calendar step for Google / Microsoft when it wasn't answered yet. */

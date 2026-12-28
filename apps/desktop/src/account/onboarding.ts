@@ -1,4 +1,4 @@
-// The first onboarding screens (v4): "Continue with Google / Microsoft / Claude", the wait for the
+// The first onboarding screens (v4): "Continue with Google / GitHub / Microsoft / Claude", the wait for the
 // browser, and "Let Lumi see your upcoming meetings" (Google / Microsoft) with Skip. The host page
 // (onboarding.ts) renders these views and passes clicks on [data-acct] here.
 import "./account.css";

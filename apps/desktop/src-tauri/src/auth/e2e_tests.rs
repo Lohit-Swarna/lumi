@@ -1,7 +1,9 @@
 //! End-to-end sign-in against a local mock OpenID provider (no real browser, no real provider):
 //! discovery → authorize (the "browser" is a reqwest client that follows the provider's redirect to
 //! Lumi's loopback callback) → code exchange with PKCE → ID token validated against the JWKS;
-//! then calendar consent, refresh with rotation, retries, sign-out with revocation.
+//! then calendar consent, refresh with rotation, retries, sign-out with revocation. The same mock
+//! also plays GitHub (`github: true`): no discovery or ID token, a client secret on the code
+//! exchange, errors in HTTP 200 answers, `/user` + `/user/emails`, and "Delete an app token".
 
 use super::error::ErrorCode;
 use super::jwt::testkeys::Signer;
@@ -48,7 +50,19 @@ struct Mock {
     with_revoke: bool,
     client_id: String,
     access_seq: u32,
+    // ---- GitHub mode
+    github: bool,
+    /// valid GitHub access tokens
+    gh_tokens: Vec<String>,
+    gh_user: Value,
+    gh_emails: Value,
+    /// `/user/emails` answers 403 (as without the user:email scope)
+    gh_emails_forbidden: bool,
+    /// the `Authorization` headers GitHub's API saw
+    gh_auth_seen: Vec<String>,
 }
+
+const GH_SECRET: &str = "lumi-test-secret";
 
 type Shared = Arc<Mutex<Mock>>;
 
@@ -77,8 +91,13 @@ fn id_token(m: &Mock, nonce: Option<&str>) -> String {
     s.sign(&c)
 }
 
-fn handle(m: &mut Mock, method: &str, target: &str, ctype: &str, body: &[u8]) -> String {
+fn handle(m: &mut Mock, method: &str, target: &str, ctype: &str, auth: &str, body: &[u8]) -> String {
     let u = url::Url::parse(&format!("http://x{target}")).unwrap();
+    if m.github {
+        if let Some(r) = handle_github(m, method, &u, ctype, auth, body) {
+            return r;
+        }
+    }
     match (method, u.path()) {
         ("GET", "/.well-known/openid-configuration") => {
             let mut d = json!({"issuer": m.base, "authorization_endpoint": format!("{}/authorize", m.base),
@@ -95,6 +114,10 @@ fn handle(m: &mut Mock, method: &str, target: &str, ctype: &str, body: &[u8]) ->
         }
         ("GET", "/authorize") => {
             let q: HashMap<String, String> = u.query_pairs().into_owned().collect();
+            if m.github {
+                assert!(!q.contains_key("nonce"), "GitHub gets no nonce");
+                assert_eq!(q["scope"], "read:user user:email");
+            }
             assert_eq!(q["response_type"], "code");
             assert_eq!(q["code_challenge_method"], "S256");
             assert_eq!(q["client_id"], m.client_id);
@@ -105,7 +128,7 @@ fn handle(m: &mut Mock, method: &str, target: &str, ctype: &str, body: &[u8]) ->
             }
             m.next += 1;
             let code = format!("code-{}", m.next);
-            m.grants.insert(code.clone(), Grant { challenge: q["code_challenge"].clone(), nonce: q["nonce"].clone(), redirect_uri: redirect.clone(), scope: q["scope"].clone() });
+            m.grants.insert(code.clone(), Grant { challenge: q["code_challenge"].clone(), nonce: q.get("nonce").cloned().unwrap_or_default(), redirect_uri: redirect.clone(), scope: q["scope"].clone() });
             respond(302, "text/plain", "", &format!("Location: {redirect}?code={code}&state={state}\r\n"))
         }
         ("POST", "/token") => {
@@ -161,6 +184,68 @@ fn handle(m: &mut Mock, method: &str, target: &str, ctype: &str, body: &[u8]) ->
     }
 }
 
+/// GitHub's own answers (`None`: the shared /authorize handles it).
+fn handle_github(m: &mut Mock, method: &str, u: &url::Url, ctype: &str, auth: &str, body: &[u8]) -> Option<String> {
+    use base64::Engine;
+    let bearer = |m: &mut Mock| {
+        m.gh_auth_seen.push(auth.to_string());
+        auth.strip_prefix("Bearer ").map(|t| m.gh_tokens.iter().any(|x| x == t)).unwrap_or(false)
+    };
+    let unauthorized = respond(401, "application/json", r#"{"message":"Bad credentials"}"#, "");
+    Some(match (method, u.path()) {
+        ("GET", "/.well-known/openid-configuration") | ("GET", "/jwks") => panic!("GitHub has no discovery or JWKS"),
+        ("POST", "/token") => {
+            let p = parse_body(ctype, body);
+            m.token_requests.push((ctype.to_string(), p.clone()));
+            let get = |k: &str| p.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            assert_eq!(get("client_id"), m.client_id);
+            // GitHub's quirk: refusals come back as HTTP 200 with an `error` field
+            let refuse = |e: &str| respond(200, "application/json", &json!({"error": e, "error_description": "x"}).to_string(), "");
+            if get("client_secret") != GH_SECRET {
+                return Some(refuse("incorrect_client_credentials"));
+            }
+            let Some(g) = m.grants.remove(&get("code")) else { return Some(refuse("bad_verification_code")) };
+            if pkce::challenge(&get("code_verifier")) != g.challenge || get("redirect_uri") != g.redirect_uri {
+                return Some(refuse("bad_verification_code"));
+            }
+            m.access_seq += 1;
+            let t = format!("gho_test{}", m.access_seq);
+            m.gh_tokens.push(t.clone());
+            respond(200, "application/json", &json!({"access_token": t, "token_type": "bearer", "scope": "read:user,user:email"}).to_string(), "")
+        }
+        ("GET", "/user") => {
+            if !bearer(m) {
+                return Some(unauthorized);
+            }
+            respond(200, "application/json", &m.gh_user.to_string(), "")
+        }
+        ("GET", "/user/emails") => {
+            if !bearer(m) {
+                return Some(unauthorized);
+            }
+            if m.gh_emails_forbidden {
+                return Some(respond(403, "application/json", r#"{"message":"Resource not accessible"}"#, ""));
+            }
+            respond(200, "application/json", &m.gh_emails.to_string(), "")
+        }
+        ("DELETE", path) if path == format!("/applications/{}/token", m.client_id) => {
+            let want = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{}:{GH_SECRET}", m.client_id)));
+            if auth != want {
+                return Some(unauthorized);
+            }
+            let p = parse_body(ctype, body);
+            let t = p.get("access_token").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !m.gh_tokens.contains(&t) {
+                return Some(respond(404, "application/json", "{}", ""));
+            }
+            m.gh_tokens.retain(|x| x != &t);
+            m.revoked.push(t);
+            respond(204, "application/json", "", "")
+        }
+        _ => return None,
+    })
+}
+
 async fn serve(m: Shared) -> String {
     let l = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let base = format!("http://127.0.0.1:{}", l.local_addr().unwrap().port());
@@ -198,8 +283,12 @@ async fn serve(m: Shared) -> String {
                     let (k, v) = l.split_once(':')?;
                     k.eq_ignore_ascii_case("content-type").then(|| v.trim().to_string())
                 }).unwrap_or_default();
+                let auth = head.lines().find_map(|l| {
+                    let (k, v) = l.split_once(':')?;
+                    k.eq_ignore_ascii_case("authorization").then(|| v.trim().to_string())
+                }).unwrap_or_default();
                 let body = buf[head_end..].to_vec();
-                let resp = handle(&mut m.lock().unwrap(), &method, &target, &ctype, &body);
+                let resp = handle(&mut m.lock().unwrap(), &method, &target, &ctype, &auth, &body);
                 let _ = s.write_all(resp.as_bytes()).await;
                 let _ = s.shutdown().await;
             });
@@ -242,6 +331,32 @@ async fn env(id: ProviderId, body: TokenBody, host: &str, signer: Signer, tweak:
     let dir = tempfile::tempdir().unwrap();
     let secrets = Arc::new(MemoryStore::default());
     let mut mgr = AuthManager::new(vec![config(id, &base, body, host)], true, AccountsStore::open(dir.path().join("accounts.json")), secrets.clone(), test_http());
+    mgr.retry_delays = vec![Duration::from_millis(5), Duration::from_millis(5)];
+    Env { mock, mgr: Arc::new(mgr), secrets, _dir: dir }
+}
+
+async fn github_env(tweak: impl FnOnce(&mut Mock)) -> Env {
+    let mut m = Mock {
+        client_id: "lumi-test-client".into(),
+        github: true,
+        gh_user: json!({"id": 583231, "login": "octo-priya", "name": "Priya Shah", "email": null,
+                        "avatar_url": "https://avatars.githubusercontent.com/u/583231?v=4"}),
+        gh_emails: json!([{"email": "old@example.com", "primary": false, "verified": true},
+                          {"email": "priya@example.com", "primary": true, "verified": true},
+                          {"email": "unverified@example.com", "primary": false, "verified": false}]),
+        ..Default::default()
+    };
+    tweak(&mut m);
+    let mock = Arc::new(Mutex::new(m));
+    let base = serve(mock.clone()).await;
+    let mut p = ProviderConfig::production(ProviderId::GitHub, "lumi-test-client".into(), Some(GH_SECRET.into()));
+    p.authorize_endpoint = Some(format!("{base}/authorize"));
+    p.token_endpoint = Some(format!("{base}/token"));
+    p.api_base = base.clone();
+    p.allow_http_loopback = true;
+    let dir = tempfile::tempdir().unwrap();
+    let secrets = Arc::new(MemoryStore::default());
+    let mut mgr = AuthManager::new(vec![p], true, AccountsStore::open(dir.path().join("accounts.json")), secrets.clone(), test_http());
     mgr.retry_delays = vec![Duration::from_millis(5), Duration::from_millis(5)];
     Env { mock, mgr: Arc::new(mgr), secrets, _dir: dir }
 }
@@ -480,4 +595,122 @@ async fn unconfigured_provider_and_skip_rules() {
     assert_eq!(release.continue_without_account().unwrap_err().code, ErrorCode::Unavailable);
     let empty = AuthManager::new(vec![], false, AccountsStore::open(dir.path().join("b.json")), Arc::new(MemoryStore::default()), test_http());
     assert!(empty.can_skip(), "a build with no provider must not lock people out");
+}
+
+// ------------------------------------------------------------------ GitHub
+#[tokio::test]
+async fn github_sign_in_reads_the_account_from_the_api() {
+    let e = github_env(|_| {}).await;
+    let a = e.mgr.sign_in(ProviderId::GitHub, &browser()).await.expect("signed in with GitHub");
+    // keyed by the numeric id, not the login (logins can be renamed)
+    assert_eq!(a.id, "github:583231");
+    assert_eq!(a.provider, ProviderId::GitHub);
+    assert_eq!(a.sub, "583231");
+    assert_eq!(a.name, "Priya Shah");
+    assert_eq!(a.email, "priya@example.com", "the primary verified address");
+    assert_eq!(a.picture, "https://avatars.githubusercontent.com/u/583231?v=4");
+    assert_eq!(a.calendar, CalendarAccess::None, "GitHub has no calendar");
+    assert_eq!(e.mgr.accounts.get().active.as_deref(), Some("github:583231"));
+    // the token is in the keychain, never in accounts.json
+    assert_eq!(e.secrets.get("github:583231").unwrap().as_deref(), Some("gho_test1"));
+    let file = std::fs::read_to_string(e.mgr.accounts.path()).unwrap();
+    assert!(!file.contains("gho_"));
+    {
+        let m = e.mock.lock().unwrap();
+        let (ctype, body) = &m.token_requests[0];
+        assert!(ctype.starts_with("application/x-www-form-urlencoded"), "{ctype}");
+        assert_eq!(body["client_secret"], GH_SECRET);
+        assert_eq!(body["code_verifier"].as_str().unwrap().len(), 43);
+        assert!(body.get("state").is_none());
+        assert!(m.gh_auth_seen.iter().all(|h| h == "Bearer gho_test1"));
+    }
+    // no calendar step for GitHub
+    assert_eq!(e.mgr.calendar_consent(&a.id, &browser()).await.unwrap_err().code, ErrorCode::Unavailable);
+    let (acct, cal) = e.mgr.active_with_calendar().await;
+    assert_eq!(acct.unwrap().id, a.id);
+    assert!(cal.is_none());
+    // the engine gets the identity and no token
+    let v = super::manager::identity_payload(&e.mgr.accounts.get().get(&a.id).unwrap().clone(), None);
+    assert_eq!(v["provider"], "github");
+    assert!(!v.to_string().contains("gho_"));
+}
+
+#[tokio::test]
+async fn github_sign_out_revokes_the_token() {
+    let e = github_env(|_| {}).await;
+    let a = e.mgr.sign_in(ProviderId::GitHub, &browser()).await.unwrap();
+    e.mgr.sign_out(&a.id).await.unwrap();
+    let m = e.mock.lock().unwrap();
+    assert_eq!(m.revoked, vec!["gho_test1".to_string()]);
+    assert!(m.gh_tokens.is_empty());
+    drop(m);
+    assert_eq!(e.secrets.get(&a.id).unwrap(), None);
+    assert!(e.mgr.accounts.get().accounts.is_empty());
+}
+
+#[tokio::test]
+async fn github_without_a_verified_email_or_name() {
+    // no name: the login is shown; /user/emails refused: the public address
+    let e = github_env(|m| {
+        m.gh_user = json!({"id": 7, "login": "octo", "name": null, "email": "public@example.com", "avatar_url": "http://not-https/a.png"});
+        m.gh_emails_forbidden = true;
+    })
+    .await;
+    let a = e.mgr.sign_in(ProviderId::GitHub, &browser()).await.unwrap();
+    assert_eq!((a.name.as_str(), a.email.as_str(), a.picture.as_str()), ("octo", "public@example.com", ""));
+    // no verified address at all: no email (never an unverified one)
+    let e = github_env(|m| {
+        m.gh_user = json!({"id": 8, "login": "quiet", "name": "Quiet Person", "email": null});
+        m.gh_emails = json!([{"email": "nope@example.com", "primary": true, "verified": false}]);
+    })
+    .await;
+    let a = e.mgr.sign_in(ProviderId::GitHub, &browser()).await.unwrap();
+    assert_eq!(a.email, "");
+    assert_eq!(a.name, "Quiet Person");
+}
+
+#[tokio::test]
+async fn github_refusals_and_cancel() {
+    // the person presses Cancel on GitHub's page
+    let e = github_env(|m| m.deny = true).await;
+    assert_eq!(e.mgr.sign_in(ProviderId::GitHub, &browser()).await.unwrap_err().code, ErrorCode::Denied);
+
+    // a wrong client secret: GitHub answers HTTP 200 with an error; nothing is kept
+    let mut e = github_env(|_| {}).await;
+    Arc::get_mut(&mut e.mgr).unwrap().providers[0].client_secret = Some("wrong".into());
+    let err = e.mgr.sign_in(ProviderId::GitHub, &browser()).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::Invalid);
+    assert!(err.detail.contains("incorrect_client_credentials"), "{}", err.detail);
+    assert!(e.mgr.accounts.get().accounts.is_empty());
+    assert!(e.secrets.items.lock().unwrap().is_empty());
+
+    // GitHub's API does not accept the token: no account
+    let e = github_env(|_| {}).await;
+    e.mock.lock().unwrap().gh_user = json!({"id": 0, "login": ""});
+    let err = e.mgr.sign_in(ProviderId::GitHub, &browser()).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::Invalid);
+    assert!(e.mgr.accounts.get().accounts.is_empty());
+    assert!(e.secrets.items.lock().unwrap().is_empty(), "nothing is kept from a rejected sign-in");
+}
+
+#[tokio::test]
+async fn google_and_github_side_by_side() {
+    // a Google account and a GitHub account on one computer; switching between them
+    let g = env(ProviderId::Google, TokenBody::Form, "127.0.0.1", Signer::es256("g"), |_| {}).await;
+    let gh = github_env(|_| {}).await;
+    let dir = tempfile::tempdir().unwrap();
+    let providers = vec![g.mgr.providers[0].clone(), gh.mgr.providers[0].clone()];
+    let secrets = Arc::new(MemoryStore::default());
+    let mgr = AuthManager::new(providers, false, AccountsStore::open(dir.path().join("accounts.json")), secrets.clone(), test_http());
+    let order: Vec<_> = mgr.view().providers.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(order, vec!["google", "github"]);
+    let a = mgr.sign_in(ProviderId::Google, &browser()).await.unwrap();
+    let b = mgr.sign_in(ProviderId::GitHub, &browser()).await.unwrap();
+    assert_eq!(mgr.view().accounts.len(), 2);
+    assert_eq!(mgr.view().active.as_deref(), Some(b.id.as_str()));
+    mgr.set_active(&a.id).unwrap();
+    mgr.forget_everything().await.unwrap();
+    assert_eq!(g.mock.lock().unwrap().revoked, vec!["rt-1".to_string()]);
+    assert_eq!(gh.mock.lock().unwrap().revoked, vec!["gho_test1".to_string()]);
+    assert!(secrets.items.lock().unwrap().is_empty());
 }

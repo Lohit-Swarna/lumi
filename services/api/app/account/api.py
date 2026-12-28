@@ -28,7 +28,7 @@ class CalendarIn(BaseModel):
 
 
 class AccountIn(BaseModel):
-    provider: Literal["google", "microsoft", "claude"]
+    provider: Literal["google", "github", "microsoft", "claude"]
     sub: str = Field(..., min_length=1, max_length=255)
     email: str = Field("", max_length=320)
     name: str = Field("", max_length=200)

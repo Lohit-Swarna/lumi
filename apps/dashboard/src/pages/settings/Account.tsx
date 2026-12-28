@@ -8,7 +8,7 @@ import { api } from "../../lib/api";
 import { relative } from "../../lib/format";
 import type { AccountStatus, BotSettings } from "../../lib/types";
 
-export const PROVIDER_LABEL: Record<string, string> = { google: "Google", microsoft: "Microsoft", claude: "Claude" };
+export const PROVIDER_LABEL: Record<string, string> = { google: "Google", github: "GitHub", microsoft: "Microsoft", claude: "Claude" };
 
 /** One line about the calendar connection, in plain words. */
 export function calendarLine(s: AccountStatus): string {
@@ -40,7 +40,7 @@ export function AccountSummary() {
         </div>
       ) : (
         <div className="flex items-center gap-3 rounded-sm border border-dashed border-line-strong px-3 py-3 text-[12.5px] text-muted">
-          <UserRound className="size-4" aria-hidden />Not signed in. Open the Lumi app to sign in with Google, Microsoft or Claude.
+          <UserRound className="size-4" aria-hidden />Not signed in. Open the Lumi app to sign in with Google, GitHub, Microsoft or Claude.
         </div>
       )}
       {a && (

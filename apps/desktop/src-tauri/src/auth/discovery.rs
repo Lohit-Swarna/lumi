@@ -2,7 +2,7 @@
 
 use super::error::{AuthError, AuthResult};
 use super::jwt::Jwks;
-use super::provider::ProviderConfig;
+use super::provider::{ProviderConfig, ProviderKind};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -86,6 +86,9 @@ impl Cache {
     }
 
     pub async fn endpoints(&self, http: &reqwest::Client, p: &ProviderConfig) -> AuthResult<Endpoints> {
+        if p.kind == ProviderKind::GitHub {
+            return github_endpoints(p);
+        }
         let d = self.discovery(http, p).await?;
         let authorize = p.authorize_endpoint.clone().unwrap_or(d.authorization_endpoint);
         let token = p.token_endpoint.clone().unwrap_or(d.token_endpoint);
@@ -113,6 +116,23 @@ impl Cache {
     }
 }
 
+/// GitHub publishes no discovery document: fixed endpoints, no JWKS, and "Delete an app token"
+/// (`DELETE {api}/applications/{client_id}/token`) to revoke at sign-out.
+fn github_endpoints(p: &ProviderConfig) -> AuthResult<Endpoints> {
+    let authorize = p.authorize_endpoint.clone().ok_or_else(|| AuthError::invalid("no authorize endpoint"))?;
+    let token = p.token_endpoint.clone().ok_or_else(|| AuthError::invalid("no token endpoint"))?;
+    check_endpoint(&authorize, p.allow_http_loopback)?;
+    check_endpoint(&token, p.allow_http_loopback)?;
+    check_endpoint(&p.api_base, p.allow_http_loopback)?;
+    let mut revoke = url::Url::parse(&p.api_base).map_err(|_| AuthError::invalid("endpoint is not a URL"))?;
+    revoke
+        .path_segments_mut()
+        .map_err(|_| AuthError::invalid("endpoint is not a URL"))?
+        .pop_if_empty()
+        .extend(["applications", p.client_id.as_str(), "token"]);
+    Ok(Endpoints { authorize, token, jwks: String::new(), revoke: Some(revoke.to_string()) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,5 +146,19 @@ mod tests {
         assert!(check_endpoint("http://evil.test/x", true).is_err());
         assert!(check_endpoint("file:///etc/passwd", true).is_err());
         assert!(check_endpoint("not a url", true).is_err());
+    }
+
+    #[tokio::test]
+    async fn github_needs_no_discovery() {
+        use super::super::provider::ProviderId;
+        let p = ProviderConfig::production(ProviderId::GitHub, "Ov23li/x".into(), Some("s".into()));
+        // no network: the endpoints are fixed
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let ep = Cache::default().endpoints(&http, &p).await.unwrap();
+        assert_eq!(ep.authorize, "https://github.com/login/oauth/authorize");
+        assert_eq!(ep.token, "https://github.com/login/oauth/access_token");
+        // the client id is one path segment, escaped
+        assert_eq!(ep.revoke.as_deref(), Some("https://api.github.com/applications/Ov23li%2Fx/token"));
+        assert!(ep.jwks.is_empty());
     }
 }

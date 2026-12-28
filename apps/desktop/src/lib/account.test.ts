@@ -6,10 +6,13 @@ import {
   displayName,
   errorCode,
   friendlyError,
+  hasCalendar,
   initials,
   nextStepAfterSignIn,
   otherAccounts,
   providerGlyph,
+  providerName,
+  signedInWith,
   welcomeDone,
   CALENDAR_READS,
   type Account,
@@ -32,6 +35,7 @@ const acct = (over: Partial<Account> = {}): Account => ({
 const view = (over: Partial<AuthView> = {}): AuthView => ({
   providers: [
     { id: "google", name: "Google", calendar: true },
+    { id: "github", name: "GitHub", calendar: false },
     { id: "microsoft", name: "Microsoft", calendar: true },
     { id: "claude", name: "Claude", calendar: false },
   ],
@@ -92,9 +96,22 @@ describe("accounts", () => {
     expect(continueLabel("google")).toBe("Continue with Google");
     expect(continueLabel("microsoft")).toBe("Continue with Microsoft");
     expect(continueLabel("claude")).toBe("Continue with Claude");
+    expect(continueLabel("github")).toBe("Continue with GitHub");
     const g = providerGlyph("google");
     expect(g).toContain("currentColor");
     expect(g).not.toMatch(/#[0-9a-f]{3,6}/i);
+    const gh = providerGlyph("github");
+    expect(gh).toContain(">GH<");
+    expect(gh).not.toMatch(/#[0-9a-f]{3,6}/i);
+  });
+
+  it("knows GitHub: no calendar, a friendly name everywhere", () => {
+    expect(providerName("github")).toBe("GitHub");
+    expect(hasCalendar("github")).toBe(false);
+    expect(signedInWith(acct({ provider: "github" }))).toBe("Signed in with GitHub");
+    expect(displayName(acct({ name: "", email: "", provider: "github" }))).toBe("GitHub account");
+    expect(calendarLine(acct({ provider: "github", calendar: "none" })).text).toBe("GitHub accounts don't have a calendar.");
+    expect(friendlyError("network: x", "github")).toContain("GitHub");
   });
 });
 
@@ -103,6 +120,7 @@ describe("onboarding flow", () => {
     expect(nextStepAfterSignIn(acct())).toBe("calendar");
     expect(nextStepAfterSignIn(acct({ provider: "microsoft" }))).toBe("calendar");
     expect(nextStepAfterSignIn(acct({ provider: "claude", calendar: "none" }))).toBe("privacy");
+    expect(nextStepAfterSignIn(acct({ provider: "github", calendar: "none" }))).toBe("privacy");
     expect(nextStepAfterSignIn(acct({ calendar: "granted" }))).toBe("privacy");
     expect(nextStepAfterSignIn(acct({ calendar: "skipped" }))).toBe("privacy");
   });

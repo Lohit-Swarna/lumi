@@ -3,7 +3,7 @@
 
 use super::error::{AuthError, AuthResult, ErrorCode};
 use super::pkce::AuthRequest;
-use super::provider::{ProviderConfig, TokenBody};
+use super::provider::{ProviderConfig, ProviderKind, TokenBody};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::time::Duration;
@@ -41,9 +41,12 @@ pub fn authorize_url(
             .append_pair("redirect_uri", redirect_uri)
             .append_pair("scope", &scopes.join(" "))
             .append_pair("state", &req.state)
-            .append_pair("nonce", &req.nonce)
             .append_pair("code_challenge", &req.challenge)
             .append_pair("code_challenge_method", "S256");
+        if p.kind == ProviderKind::Oidc {
+            // GitHub has no ID token, so no nonce
+            q.append_pair("nonce", &req.nonce);
+        }
         for (k, v) in extra {
             q.append_pair(k, v);
         }
@@ -72,7 +75,10 @@ pub async fn token_call(http: &reqwest::Client, p: &ProviderConfig, endpoint: &s
     let r = rb.timeout(Duration::from_secs(30)).send().await?;
     let status = r.status().as_u16();
     let text = r.text().await?;
-    if (200..300).contains(&status) {
+    // GitHub answers a refused code with HTTP 200 and `{"error": "bad_verification_code", …}`
+    let ok_with_error = (200..300).contains(&status)
+        && serde_json::from_str::<Value>(&text).ok().and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from)).is_some();
+    if (200..300).contains(&status) && !ok_with_error {
         let t: TokenResponse = serde_json::from_str(&text).map_err(|_| AuthError::invalid("token answer is not valid"))?;
         if t.access_token.is_empty() {
             return Err(AuthError::invalid("token answer has no access token"));
@@ -86,10 +92,10 @@ pub async fn token_call(http: &reqwest::Client, p: &ProviderConfig, endpoint: &s
     }
     let err = serde_json::from_str::<Value>(&text).ok();
     let code = err.as_ref().and_then(|v| v.get("error")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    if status >= 500 || status == 429 {
+    if !ok_with_error && (status >= 500 || status == 429) {
         return Err(AuthError::network(format!("token endpoint HTTP {status}")));
     }
-    if code == "invalid_grant" {
+    if code == "invalid_grant" || code == "bad_refresh_token" {
         return Err(AuthError::new(ErrorCode::Expired, "the saved sign-in was refused (invalid_grant)"));
     }
     Err(AuthError::invalid(format!("token endpoint HTTP {status}{}", if code.is_empty() { String::new() } else { format!(" ({code})") })))
@@ -164,5 +170,23 @@ mod tests {
         assert!(q["scope"].contains("calendar.events.readonly"));
         assert!(!url.contains(&req.verifier), "the verifier never leaves the app before the token call");
         assert!(!url.contains("client_secret"));
+    }
+
+    #[test]
+    fn github_authorize_url_has_pkce_but_no_nonce() {
+        let p = ProviderConfig::production(ProviderId::GitHub, "Ov23li".into(), Some("secret".into()));
+        let req = AuthRequest::new();
+        let url = authorize_url("https://github.com/login/oauth/authorize", &p, &p.scopes, &p.sign_in_params, &req, "http://127.0.0.1:5555/callback", None);
+        let u = url::Url::parse(&url).unwrap();
+        let q: std::collections::HashMap<_, _> = u.query_pairs().into_owned().collect();
+        assert_eq!(u.host_str(), Some("github.com"));
+        assert_eq!(q["client_id"], "Ov23li");
+        assert_eq!(q["redirect_uri"], "http://127.0.0.1:5555/callback");
+        assert_eq!(q["scope"], "read:user user:email");
+        assert_eq!(q["code_challenge_method"], "S256");
+        assert_eq!(q["state"], req.state);
+        assert_eq!(q["prompt"], "select_account");
+        assert!(!q.contains_key("nonce"));
+        assert!(!url.contains("secret"), "the client secret is only ever sent to the token endpoint");
     }
 }

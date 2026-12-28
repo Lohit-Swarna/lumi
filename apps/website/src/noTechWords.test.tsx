@@ -132,7 +132,7 @@ describe("no technology names on the website", () => {
       texts.push(pageText());
     }
     expect(texts.length).toBeGreaterThan(10);
-    expect(texts.join("\n")).toMatch(/Google, Microsoft or Claude/);
+    expect(texts.join("\n")).toMatch(/Google, GitHub, Microsoft or Claude/);
     expect(findings(texts.join("\n"), ALL_RE)).toEqual([]);
   });
 

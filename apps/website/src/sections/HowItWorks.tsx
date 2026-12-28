@@ -85,7 +85,7 @@ function ResultVisual() {
 const STEPS: { title: string; body: ReactNode; visual: ReactNode }[] = [
   {
     title: "Download, open, sign in",
-    body: "Install it like any other app and sign in with Google, Microsoft or Claude. On first launch Lumi sets itself up, once. There is nothing else to install.",
+    body: "Install it like any other app and sign in with Google, GitHub, Microsoft or Claude. On first launch Lumi sets itself up, once. There is nothing else to install.",
     visual: <SetupVisual />,
   },
   {

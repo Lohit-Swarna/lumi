@@ -167,3 +167,18 @@ def test_account_needs_the_full_token(services, settings):
             assert c.get("/api/account", headers=ext).status_code == 401
             assert c.put("/api/account", headers=ext, json=ident()).status_code == 401
             assert c.post("/api/account/delete-all-data", headers=ext).status_code == 401
+
+
+def test_github_identity_without_a_calendar(client, services):
+    gh = {"provider": "github", "sub": "583231", "email": "priya@example.com", "name": "Priya Shah",
+          "picture": "https://avatars.githubusercontent.com/u/583231?v=4"}
+    r = client.put("/api/account", json=gh)
+    assert r.status_code == 200, r.text
+    assert client.get("/api/account").json()["account"] == gh
+    assert services.account.owner() == ("Priya Shah", "priya@example.com")
+    assert services.account.calendar_token() is None
+    # GitHub has no calendar: a calendar for it is refused
+    assert client.put("/api/account", json={**gh, "calendar": cal(provider="github")}).status_code == 422
+    # and survives a restart like the others
+    again = AccountService(services.db)
+    assert again.current() == gh

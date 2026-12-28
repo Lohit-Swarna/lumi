@@ -223,7 +223,7 @@ pub fn run() {
                 }
             });
             app.manage(AppState::new(store));
-            // v4 accounts: "Continue with Google / Microsoft / Claude" (auth/)
+            // v4 accounts: "Continue with Google / GitHub / Microsoft / Claude" (auth/)
             auth::setup(app.handle());
 
             let window = app.get_webview_window(MAIN_WINDOW).expect("main window");

@@ -6,8 +6,8 @@ _Last updated: 2026-12-24 (v4: final product build)._
 Built to Lohitt's final brief. Contract and every deviation: `docs/architecture/interfaces.md` ("v4" and the
 "v4 notes" sections). Live-call checklist: `docs/testing/live-calls.md`.
 
-- **Sign-in:** Continue with Google, Microsoft or Claude (OAuth/OpenID Connect + PKCE in the system browser,
-  ID tokens verified), separate calendar consent for Google/Microsoft, tokens in the OS keychain, switch
+- **Sign-in:** Continue with Google, GitHub, Microsoft or Claude (OAuth/OpenID Connect + PKCE in the system
+  browser, ID tokens verified; GitHub's account read from its API, added 2026-12-28), separate calendar consent for Google/Microsoft, tokens in the OS keychain, switch
   account, sign out, delete all my data. "Sign in with Claude" is a public beta (since 2026-12-16), so it is
   built for real, not behind a flag. Client IDs must be registered: `docs/integrations/sign-in.md`.
 - **Joining:** Lumi joins Google Meet, Teams and Zoom (web client) as its own participant named **Lumi**, camera
@@ -46,7 +46,7 @@ Built to Lohitt's final brief. Contract and every deviation: `docs/architecture/
 ### v4 not verified (needs Lohitt's machines and accounts)
 - Real Google Meet, Teams and Zoom calls: every selector, the hidden-browser join, speaker indicators, the orb
   camera as others see it (`docs/testing/live-calls.md` is the checklist).
-- Real Google, Microsoft and Claude sign-ins (needs registered client IDs), real keychains, real calendars.
+- Real Google, GitHub, Microsoft and Claude sign-ins (needs registered client IDs), real keychains, real calendars.
 - Real models: answer, notes, doc and screen-description quality; Whisper word error rate
   (`harness.py --download light` runs it where Hugging Face is reachable).
 - Anything on macOS or Windows: installers, signing, notarization, ScreenCaptureKit audio, native messaging
@@ -55,7 +55,7 @@ Built to Lohitt's final brief. Contract and every deviation: `docs/architecture/
 
 ### v4 next steps for Lohitt
 1. Push to GitHub, add the secrets listed in `docs/integrations/desktop.md` and `sign-in.md`, tag `v1.0.0`.
-2. Register the Google, Microsoft and Claude sign-in clients (`docs/integrations/sign-in.md`); Google's calendar
+2. Register the Google, GitHub, Microsoft and Claude sign-in clients (`docs/integrations/sign-in.md`); Google's calendar
    scope needs Google's app verification before public launch.
 3. Run `docs/testing/live-calls.md` on a Mac and a Windows laptop.
 4. Publish the extension to the Chrome Web Store and add its ID to `LUMI_EXTENSION_IDS`; set the real

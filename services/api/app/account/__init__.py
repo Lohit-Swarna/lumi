@@ -1,6 +1,6 @@
 """The signed-in account (interfaces.md v4, "Accounts and sign-in").
 
-The desktop app signs the person in (Google, Microsoft or Claude) and keeps every refresh token in the
+The desktop app signs the person in (Google, GitHub, Microsoft or Claude) and keeps every refresh token in the
 OS keychain; the engine only learns the identity and, for Google / Microsoft with calendar access, a
 short-lived calendar access token (held in memory, never stored).
 

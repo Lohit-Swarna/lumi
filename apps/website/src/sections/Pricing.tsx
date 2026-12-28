@@ -9,7 +9,7 @@ import { DownloadButtons } from "./Hero";
 const INCLUDED = [
   "Every feature on this page",
   "No limit on meetings or minutes",
-  "No sign-up and no card: use the Google, Microsoft or Claude account you have",
+  "No sign-up and no card: use the Google, GitHub, Microsoft or Claude account you have",
   "Automatic updates, free too",
   "Use it at work or at home",
   "The code is public: read it, change it, share it",

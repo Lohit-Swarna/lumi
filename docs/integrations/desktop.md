@@ -297,7 +297,7 @@ everything plus `latest.json` to a **draft** release; a last job adds `SHA256SUM
 | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` + variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` | Azure Trusted Signing instead of a .pfx (`trusted-signing-cli` as `signCommand`) |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` + variable `LUMI_UPDATER_PUBKEY` | updater signatures (`createUpdaterArtifacts`) and `latest.json`; the public key is compiled into the app |
 | variable `LUMI_UPDATE_OWNER` (default: this repository) | update endpoint `https://github.com/<OWNER>/lumi/releases/latest/download/latest.json` (`owner/repo` also accepted) |
-| `LUMI_GOOGLE_CLIENT_ID`, `LUMI_GOOGLE_CLIENT_SECRET`, `LUMI_MICROSOFT_CLIENT_ID`, `LUMI_CLAUDE_CLIENT_ID` | sign-in providers compiled into the app (a provider without an ID is hidden) |
+| `LUMI_GOOGLE_CLIENT_ID`, `LUMI_GOOGLE_CLIENT_SECRET`, `LUMI_GITHUB_CLIENT_ID`, `LUMI_GITHUB_CLIENT_SECRET`, `LUMI_MICROSOFT_CLIENT_ID`, `LUMI_CLAUDE_CLIENT_ID` | sign-in providers compiled into the app (a provider without an ID is hidden) |
 | variable `LUMI_EXTENSION_IDS` | store IDs of the extension added to the native host's `allowed_origins` |
 
 Every secret is optional: without them the installers are unsigned (Gatekeeper / SmartScreen

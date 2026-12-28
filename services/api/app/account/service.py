@@ -11,7 +11,7 @@ from typing import Any, Callable
 log = logging.getLogger(__name__)
 
 SETTINGS_KEY = "account"
-PROVIDERS = ("google", "microsoft", "claude")
+PROVIDERS = ("google", "github", "microsoft", "claude")
 CALENDAR_PROVIDERS = ("google", "microsoft")
 IDENTITY_FIELDS = ("provider", "sub", "email", "name", "picture")
 # a calendar token this close to expiry is treated as gone (the desktop app pushes a new one well before)

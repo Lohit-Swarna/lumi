@@ -327,7 +327,7 @@ export interface BotSettings {
 
 // ------------------------------------------------------------------ v4: accounts, search, recap email
 
-export type AccountProvider = "google" | "microsoft" | "claude";
+export type AccountProvider = "google" | "github" | "microsoft" | "claude";
 
 export interface Account {
   provider: AccountProvider | string;

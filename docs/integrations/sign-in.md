@@ -1,7 +1,8 @@
-# Sign-in: Google, Microsoft and Claude
+# Sign-in: Google, GitHub, Microsoft and Claude
 
-Lumi's welcome screen starts with **Continue with Google**, **Continue with Microsoft** and
-**Continue with Claude**. Signing in tells Lumi who its owner is (owner-only actions in a meeting,
+Lumi's welcome screen starts with **Continue with Google** and **Continue with GitHub** (the same two as
+eigen), then **Continue with Microsoft** and **Continue with Claude**. Each button shows only when its
+client is configured, so a build with just the Google and GitHub clients shows just those two. Signing in tells Lumi who its owner is (owner-only actions in a meeting,
 recap emails) and, for Google and Microsoft, lets Lumi read upcoming meetings from the calendar after
 a separate "Let Lumi see your upcoming meetings" step that can be skipped.
 
@@ -9,6 +10,14 @@ Contract: [interfaces.md](../architecture/interfaces.md), "v4: final product con
 sign-in". Code: `apps/desktop/src-tauri/src/auth/` (Rust), `apps/desktop/src/account/` and
 `apps/desktop/src/lib/account.ts` (screens), `services/api/app/account/` and
 `services/api/app/companion/calendar_providers.py` (engine).
+
+## Why not Supabase, like eigen
+
+eigen is a static website, so it hands sign-in to Supabase Auth and keeps each reader's record in
+Supabase's database. Lumi is an app on the person's own computer and keeps everything there, so it signs in
+with Google and GitHub directly: no Supabase project, no account database, nothing to pay for. What is the
+same as eigen: the two buttons, PKCE, no passwords anywhere (Google or GitHub confirm who the person is), and
+the person's name, email and picture taken from their Google or GitHub account.
 
 ## How it works
 
@@ -26,6 +35,17 @@ Lumi (desktop)                         browser                     provider (Goo
   └ PUT /api/account {provider, sub, email, name, picture, calendar: {provider, access_token, expires_at} | null}
 ```
 
+- **GitHub** is OAuth 2.0 without OpenID Connect, so there is no discovery document, JWKS or ID token. The
+  same loopback round trip runs (PKCE S256 + `state`; no `nonce`), the code exchange at
+  `https://github.com/login/oauth/access_token` also sends the client secret (GitHub requires it), and Lumi
+  then asks `GET https://api.github.com/user` and `GET /user/emails` with the new token. The account is
+  `github:<numeric id>` (a login can be renamed, the id cannot), the name is the profile name or the login,
+  and the email is the primary verified address (any verified one otherwise, else the public profile
+  address, else none). GitHub sends refusals as HTTP 200 with an `error` field; Lumi treats those as
+  refusals. Scopes: `read:user user:email` only, nothing about repositories.
+- GitHub tokens of OAuth Apps do not expire and come without a refresh token. Lumi keeps the token in the
+  keychain only to revoke it at sign-out (`DELETE https://api.github.com/applications/{client_id}/token`,
+  HTTP Basic with the client id and secret). GitHub has no calendar, so there is no calendar step.
 - The engine never sees a refresh token. It keeps the identity (settings table, row `account`) and the
   calendar access token (memory only), and reads Google Calendar `events.list` on `primary` or Graph
   `/me/calendarView` every 10 minutes into the same event list as ICS calendar links.
@@ -53,6 +73,8 @@ Lumi (desktop)                         browser                     provider (Goo
 |---|---|---|
 | `LUMI_GOOGLE_CLIENT_ID` | Google "Desktop app" OAuth client | no |
 | `LUMI_GOOGLE_CLIENT_SECRET` | Google "Desktop app" client secret (Google requires it for desktop clients; it is not confidential) | no, but keep it out of logs |
+| `LUMI_GITHUB_CLIENT_ID` | GitHub OAuth App client ID | no |
+| `LUMI_GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret (GitHub requires it for the code exchange; GitHub is hidden without it) | see below |
 | `LUMI_MICROSOFT_CLIENT_ID` | Entra application (client) ID | no |
 | `LUMI_CLAUDE_CLIENT_ID` | Claude Console OAuth app client ID | no |
 
@@ -63,6 +85,7 @@ They are read, in this order, from:
    (macOS), `%APPDATA%\ai.lumi.desktop\oauth.json` (Windows):
    ```json
    {"google": {"client_id": "….apps.googleusercontent.com", "client_secret": "GOCSPX-…"},
+    "github": {"client_id": "Ov23li…", "client_secret": "…"},
     "microsoft": {"client_id": "00000000-0000-0000-0000-000000000000"},
     "claude": {"client_id": "…"}}
    ```
@@ -83,6 +106,8 @@ Add the four values as repository secrets and pass them to the `tauri build` ste
         env:
           LUMI_GOOGLE_CLIENT_ID: ${{ secrets.LUMI_GOOGLE_CLIENT_ID }}
           LUMI_GOOGLE_CLIENT_SECRET: ${{ secrets.LUMI_GOOGLE_CLIENT_SECRET }}
+          LUMI_GITHUB_CLIENT_ID: ${{ secrets.LUMI_GITHUB_CLIENT_ID }}
+          LUMI_GITHUB_CLIENT_SECRET: ${{ secrets.LUMI_GITHUB_CLIENT_SECRET }}
           LUMI_MICROSOFT_CLIENT_ID: ${{ secrets.LUMI_MICROSOFT_CLIENT_ID }}
           LUMI_CLAUDE_CLIENT_ID: ${{ secrets.LUMI_CLAUDE_CLIENT_ID }}
 ```
@@ -90,7 +115,7 @@ Add the four values as repository secrets and pass them to the `tauri build` ste
 and, for tagged releases, a check before the build so a release never ships without sign-in:
 
 ```bash
-for v in LUMI_GOOGLE_CLIENT_ID LUMI_GOOGLE_CLIENT_SECRET LUMI_MICROSOFT_CLIENT_ID LUMI_CLAUDE_CLIENT_ID; do
+for v in LUMI_GOOGLE_CLIENT_ID LUMI_GOOGLE_CLIENT_SECRET LUMI_GITHUB_CLIENT_ID LUMI_GITHUB_CLIENT_SECRET LUMI_MICROSOFT_CLIENT_ID LUMI_CLAUDE_CLIENT_ID; do
   [ -n "${!v}" ] || { echo "::error::$v is not set"; exit 1; }
 done
 ```
@@ -123,6 +148,35 @@ Pull-request CI needs none of them: the tests use a local mock provider.
    ("show upcoming meetings and join them when they start"), and an unlisted YouTube video that shows
    the consent screen with the client ID in the address bar and the feature in use. Review takes days to
    weeks. Sign-in alone (openid/email/profile) works without this.
+
+Google sign-in alone (without the calendar step) needs only steps 1, 3, 4 and 6 and no verification:
+`openid email profile` are non-sensitive scopes. If you already made an OAuth client for eigen, make a new
+one of type **Desktop app** for Lumi (eigen's is a Web application client for its website; it cannot be
+used by a desktop app). It can live in the same Google Cloud project.
+
+### GitHub (OAuth App)
+
+1. On GitHub: your profile picture → **Settings → Developer settings → OAuth Apps → New OAuth App**
+   (<https://github.com/settings/applications/new>). To own it as an organization instead, use the
+   organization's **Settings → Developer settings → OAuth Apps**.
+2. **Application name:** `Lumi`. **Homepage URL:** Lumi's website, e.g. `https://lohit-swarna.github.io/lumi/`.
+   Description and logo are optional (people see them on GitHub's consent page).
+3. **Authorization callback URL:** `http://127.0.0.1/callback` (exactly this). Lumi listens on
+   `http://127.0.0.1:<random port>/callback`; GitHub allows any port on a loopback callback, but the path must
+   match. Leave **Enable Device Flow** off.
+4. **Register application**, then **Generate a new client secret**. Copy the **Client ID** into
+   `LUMI_GITHUB_CLIENT_ID` and the secret into `LUMI_GITHUB_CLIENT_SECRET` (GitHub shows the secret once).
+   This is a separate app from eigen's GitHub OAuth App: eigen's callback goes to Supabase, Lumi's to the
+   computer it runs on.
+5. Nothing to verify or publish: any GitHub user can sign in straight away. People can remove Lumi's
+   access any time at **Settings → Applications → Authorized OAuth Apps**.
+
+About the secret: GitHub calls it a secret, but a desktop app has to carry it inside the app, so anyone with
+a copy of Lumi could dig it out (the same is true of Google's desktop secret). What protects people is
+that GitHub only sends a code to the person's own computer (loopback callback), PKCE ties the code to the
+copy of Lumi that asked for it, and the scopes are read-only profile and email. Keep the secret out of the
+repository and logs anyway (it is a repository secret in CI and `oauth.json` locally), and if it ever
+leaks in a way you don't like, generate a new one on the app's page and ship an update.
 
 ### Microsoft (Entra app registration)
 
@@ -176,14 +230,16 @@ cd apps/desktop && npm run tauri dev
 Tests (no network, no real provider):
 
 ```bash
-cd apps/desktop/src-tauri && cargo test --lib auth     # PKCE, JWT (ES256 + RS256), loopback, mock provider end to end
+cd apps/desktop/src-tauri && cargo test --lib auth     # PKCE, JWT (ES256 + RS256), loopback, mock provider end to end (Google, GitHub, Microsoft, Claude styles)
 cd apps/desktop && npx vitest run src/lib/account.test.ts src/account
 cd services/api && ../../.venv/bin/python -m pytest -q tests/test_account.py tests/test_calendar_providers.py
 ```
 
 ## What is not tested
 
-- Real sign-ins against Google, Microsoft and Claude (only a local mock OpenID provider is used in tests;
+- Real sign-ins against Google, GitHub, Microsoft and Claude (only a local mock provider is used in tests;
+  for GitHub it plays the authorize page, the token endpoint with its HTTP 200 errors, `/user`,
+  `/user/emails` and token deletion;
   it speaks both form and JSON token bodies, RS256 and ES256, rotation, 503s and `invalid_grant`).
   Claude's exact token request fields (Lumi sends `state` with the code exchange, like other Claude
   clients) and whether its revocation endpoint takes a form or JSON body (Lumi sends a form, then JSON

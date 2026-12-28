@@ -15,6 +15,7 @@ export function Mascot({
   label,
   className,
   style,
+  look,
 }: {
   state?: MascotState;
   size?: number;
@@ -24,6 +25,8 @@ export function Mascot({
   label?: string;
   className?: string;
   style?: CSSProperties;
+  /** where the eyes look, each from -1 to 1 (the hero's orb follows the pointer); only used when idle */
+  look?: { x: number; y: number };
 }) {
   const id = useId().replace(/:/g, "");
   const body = `lumi-body-${id}`;
@@ -72,7 +75,10 @@ export function Mascot({
             <rect className="lumi-shimmer" x="-60" y="30" width="70" height="200" fill={`url(#${shine})`} transform="rotate(18 128 128)" />
           </g>
         </g>
-        <g className="lumi-eyes">
+        <g
+          className="lumi-eyes"
+          style={look && state === "idle" ? { transform: `translate(${(look.x * 12).toFixed(1)}px, ${(look.y * 9).toFixed(1)}px)` } : undefined}
+        >
           <rect className="lumi-eye" x="100" y="116" width="16" height="30" rx="8" fill="#17161f" />
           <rect className="lumi-eye lumi-eye-r" x="140" y="116" width="16" height="30" rx="8" fill="#17161f" />
           <rect className="lumi-eye-closed" x="96" y="132" width="24" height="7" rx="3.5" fill="#17161f" />

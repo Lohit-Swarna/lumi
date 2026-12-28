@@ -7,8 +7,8 @@ const COLS: { title: string; links: { label: string; href: string; ext?: boolean
     title: "Lumi",
     links: [
       { label: "How it works", href: "#how-it-works" },
-      { label: "Permissions", href: "#permissions" },
       { label: "Features", href: "#features" },
+      { label: "You're in charge", href: "#permissions" },
       { label: "Demo", href: "#demo" },
     ],
   },
@@ -16,7 +16,6 @@ const COLS: { title: string; links: { label: string; href: string; ext?: boolean
     title: "Get it",
     links: [
       { label: "Download", href: "#download" },
-      { label: "Pricing", href: "#pricing" },
       { label: "Privacy", href: "#privacy" },
       { label: "FAQ", href: "#faq" },
     ],
@@ -69,8 +68,8 @@ export function Footer() {
       </div>
       <div className="border-t border-line">
         <div className="page flex flex-col gap-2 py-6 text-[12.5px] text-faint sm:flex-row sm:items-center sm:justify-between">
-          <span>Lumi is free and open source.</span>
-          <span>Not affiliated with Google, Microsoft, Zoom or Botato.</span>
+          <span>Lumi is free and open source. Built by Lohit Swarna.</span>
+          <span>Not affiliated with Google, Microsoft or Zoom.</span>
         </div>
       </div>
     </footer>

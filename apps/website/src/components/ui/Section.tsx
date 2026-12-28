@@ -14,7 +14,7 @@ export function Section({
   labelledBy?: string;
 }) {
   return (
-    <section id={id} aria-labelledby={labelledBy ?? `${id}-title`} className={cn("relative py-24 sm:py-32", className)}>
+    <section id={id} aria-labelledby={labelledBy ?? `${id}-title`} className={cn("relative py-20 sm:py-28", className)}>
       <div className="page">{children}</div>
     </section>
   );

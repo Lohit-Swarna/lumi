@@ -19,9 +19,7 @@ export function Demo() {
     <Section id="demo" className="border-t border-line">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <SectionHeader id="demo" eyebrow="Try it" title="Sit in on a meeting with Lumi.">
-          A scripted call. Lumi asks to join, says hello in the chat, drafts a doc while people talk, asks before it searches
-          the web, answers a &ldquo;Hey Lumi&rdquo; question with sources and shares a recap before the call ends. Pick a
-          question, press Play, and turn on translation if you like.
+          A short scripted call, right here in your browser. Pick a question for Lumi and press Play.
         </SectionHeader>
         <Reveal className="shrink-0">
           <Badge tone="neutral" className="py-1 text-[12px]">

@@ -5,11 +5,11 @@ import { cn } from "../lib/cn";
 import { GitHubIcon } from "./GitHubIcon";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
+import { AccountButton } from "./AccountUI";
 import { ButtonLink } from "./ui/Button";
 
 export const NAV = [
   { href: "#how-it-works", label: "How it works" },
-  { href: "#permissions", label: "Permissions" },
   { href: "#features", label: "Features" },
   { href: "#demo", label: "Demo" },
   { href: "#privacy", label: "Privacy" },
@@ -76,8 +76,9 @@ export function Header() {
             <GitHubIcon size={16} />
           </a>
           <ThemeToggle />
+          <AccountButton />
           <ButtonLink href="#download" size="sm" className="ml-1">
-            Download
+            Get Lumi
           </ButtonLink>
           <button
             type="button"
@@ -103,7 +104,7 @@ export function Header() {
             ))}
             <li className="mt-3 flex gap-2 border-t border-line pt-4">
               <ButtonLink href="#download" size="md" className="flex-1" onClick={() => setOpen(false)}>
-                Download
+                Get Lumi
               </ButtonLink>
               <ButtonLink href={GITHUB_URL} external variant="secondary" size="md" className="flex-1">
                 <GitHubIcon size={15} /> GitHub

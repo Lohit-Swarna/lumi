@@ -5,15 +5,16 @@ import tailwindcss from "@tailwindcss/vite";
 
 /**
  * Content Security Policy for the production build only (the dev server needs inline scripts for
- * hot reload). The site makes no third-party requests at all.
+ * hot reload). The only outside requests: GitHub's public API (is a release out?), the accounts project
+ * (sign-in, only when site-config.json is filled in) and the two sign-in providers' profile pictures.
  */
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: https://avatars.githubusercontent.com https://*.googleusercontent.com",
   "font-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https://api.github.com https://*.supabase.co",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'none'",

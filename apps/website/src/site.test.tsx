@@ -1,0 +1,171 @@
+/** The 2026 redesign: honest downloads, optional website sign-in, and the copy rules the owner set. */
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import { GITHUB_URL, LATEST_RELEASE_API, RELEASE_ASSETS } from "./config";
+import { readAccountConfig } from "./lib/account/config";
+import { safeAvatar } from "./lib/account/AccountProvider";
+import { readRelease, resetReleaseCache } from "./lib/release";
+import { Footer } from "./components/Footer";
+import { Downloads } from "./sections/Downloads";
+import { FAQ } from "./sections/FAQ";
+import { LEVELS } from "./sections/permissions";
+
+beforeAll(() => {
+  window.matchMedia ??= ((query: string) =>
+    ({ matches: false, media: query, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }) as MediaQueryList) as typeof window.matchMedia;
+  class IO {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  }
+  (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver ??= IO;
+});
+
+function mockFetch(release: unknown | null, siteConfig: unknown = { supabaseUrl: "", supabaseAnonKey: "" }) {
+  const f = vi.fn(async (url: string) => {
+    if (String(url) === LATEST_RELEASE_API) {
+      return release ? new Response(JSON.stringify(release), { status: 200 }) : new Response("{}", { status: 404 });
+    }
+    if (String(url).includes("site-config.json")) return new Response(JSON.stringify(siteConfig), { status: 200 });
+    return new Response("", { status: 404 });
+  });
+  vi.stubGlobal("fetch", f);
+  return f;
+}
+
+beforeEach(() => resetReleaseCache());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const GH = "https://github.com/Lohit-Swarna/lumi/releases/download/v0.1.0/";
+const RELEASE = {
+  tag_name: "v0.1.0",
+  html_url: "https://github.com/Lohit-Swarna/lumi/releases/tag/v0.1.0",
+  draft: false,
+  assets: Object.values(RELEASE_ASSETS).map((name) => ({ name, browser_download_url: GH + name })),
+};
+
+describe("release check", () => {
+  it("offers nothing until a real release with Lumi's files is published", () => {
+    expect(readRelease(null)).toEqual({ status: "none" });
+    expect(readRelease({ ...RELEASE, draft: true })).toEqual({ status: "none" });
+    expect(readRelease({ ...RELEASE, assets: [] })).toEqual({ status: "none" });
+    expect(readRelease({ ...RELEASE, assets: [{ name: "other.zip", browser_download_url: GH + "other.zip" }] })).toEqual({ status: "none" });
+  });
+
+  it("maps the stable file names to download links, and only GitHub links", () => {
+    const r = readRelease({
+      ...RELEASE,
+      assets: [...RELEASE.assets.slice(1), { name: RELEASE_ASSETS.macArm, browser_download_url: "https://evil.example/x.dmg" }],
+    });
+    expect(r.status).toBe("ready");
+    if (r.status !== "ready") return;
+    expect(r.version).toBe("0.1.0");
+    expect(r.files.macArm).toBeUndefined();
+    expect(r.files.windows).toBe(GH + "Lumi-windows-x64-setup.exe");
+    expect(r.files.linuxAppImage).toBe(GH + "Lumi-linux-x64.AppImage");
+  });
+
+  it("points at the real repository", () => {
+    expect(GITHUB_URL).toBe("https://github.com/Lohit-Swarna/lumi");
+    expect(LATEST_RELEASE_API).toBe("https://api.github.com/repos/Lohit-Swarna/lumi/releases/latest");
+  });
+});
+
+describe("downloads section", () => {
+  it("says coming soon and links nowhere while there is no release", async () => {
+    mockFetch(null);
+    render(<Downloads />);
+    await act(async () => {});
+    expect(screen.getByText("The first release is on its way.")).toBeTruthy();
+    for (const id of ["mac", "windows", "linux"]) {
+      const card = document.querySelector(`[data-platform="${id}"]`) as HTMLElement;
+      expect(within(card).getByText("Not out yet")).toBeTruthy();
+      expect(within(card).queryAllByRole("link")).toHaveLength(0);
+    }
+  });
+
+  it("lights up every installer once a release is out", async () => {
+    mockFetch(RELEASE);
+    render(<Downloads />);
+    await act(async () => {});
+    const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+    for (const name of Object.values(RELEASE_ASSETS)) expect(hrefs).toContain(GH + name);
+    expect(screen.queryByText("The first release is on its way.")).toBeNull();
+  });
+});
+
+describe("website sign-in", () => {
+  it("accepts only an accounts-project address and a key", () => {
+    expect(readAccountConfig({ supabaseUrl: "", supabaseAnonKey: "" })).toBeNull();
+    expect(readAccountConfig({ supabaseUrl: "https://evil.example.com", supabaseAnonKey: "x".repeat(40) })).toBeNull();
+    expect(readAccountConfig({ supabaseUrl: "https://abcdefghijklmnopqrst.supabase.co/", supabaseAnonKey: "short" })).toBeNull();
+    expect(readAccountConfig({ supabaseUrl: "https://abcdefghijklmnopqrst.supabase.co/", supabaseAnonKey: "sb_publishable_" + "a".repeat(30) })).toEqual({
+      url: "https://abcdefghijklmnopqrst.supabase.co",
+      anonKey: "sb_publishable_" + "a".repeat(30),
+    });
+  });
+
+  it("only shows profile pictures from Google and GitHub", () => {
+    expect(safeAvatar("https://avatars.githubusercontent.com/u/1?v=4")).toBe("https://avatars.githubusercontent.com/u/1?v=4");
+    expect(safeAvatar("https://lh3.googleusercontent.com/a/xyz")).toBe("https://lh3.googleusercontent.com/a/xyz");
+    expect(safeAvatar("https://tracker.example/pixel.png")).toBeNull();
+    expect(safeAvatar("http://avatars.githubusercontent.com/u/1")).toBeNull();
+    expect(safeAvatar(undefined)).toBeNull();
+  });
+
+  it("shows no Sign in button while it isn't set up", async () => {
+    mockFetch(null);
+    render(<App />);
+    await act(async () => {});
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+    expect(screen.getAllByText(/Meet Lumi/).length).toBeGreaterThan(0);
+  });
+});
+
+describe("copy rules", () => {
+  it("the footer credits Lohit Swarna", () => {
+    render(<Footer />);
+    expect(document.body.textContent).toMatch(/Built by Lohit Swarna/);
+  });
+
+  it("keeps the five join levels, asking by default", () => {
+    expect(LEVELS.map((l) => l.id)).toEqual(["ask", "auto", "calendar", "quiet", "never"]);
+    expect(LEVELS.find((l) => l.tag === "Default")?.id).toBe("ask");
+  });
+
+  it("names only the sign-ins Lumi offers today", () => {
+    render(<FAQ />);
+    expect(screen.getByRole("button", { name: "Do I need an account?" })).toBeTruthy();
+    const src = readFileSync(join(__dirname, "sections/FAQ.tsx"), "utf8");
+    expect(src).toMatch(/Google or GitHub/);
+    expect(src).not.toMatch(/Microsoft or Claude|or Claude account/);
+  });
+
+  it("never mentions Botato anywhere in the site", () => {
+    const files: string[] = [];
+    const walk = (d: string) => {
+      for (const f of readdirSync(d)) {
+        const p = join(d, f);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (!p.endsWith(".test.tsx")) files.push(p);
+      }
+    };
+    walk(__dirname);
+    walk(join(__dirname, "../public"));
+    files.push(join(__dirname, "../index.html"));
+    for (const f of files) {
+      if (/\.(png|jpg|woff2?)$/.test(f)) continue;
+      expect(readFileSync(f, "utf8").toLowerCase(), f).not.toContain("botato");
+    }
+  });
+});

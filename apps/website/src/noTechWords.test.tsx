@@ -131,8 +131,8 @@ describe("no technology names on the website", () => {
       fireEvent.click(trigger);
       texts.push(pageText());
     }
-    expect(texts.length).toBeGreaterThan(10);
-    expect(texts.join("\n")).toMatch(/Google, GitHub, Microsoft or Claude/);
+    expect(texts.length).toBeGreaterThanOrEqual(10);
+    expect(texts.join("\n")).toMatch(/Google or GitHub/);
     expect(findings(texts.join("\n"), ALL_RE)).toEqual([]);
   });
 

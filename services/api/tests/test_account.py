@@ -65,7 +65,7 @@ def test_identity_survives_a_restart(services):
 
 
 def test_validation(client):
-    assert client.put("/api/account", json=ident(provider="github")).status_code == 422
+    assert client.put("/api/account", json=ident(provider="gitlab")).status_code == 422
     assert client.put("/api/account", json=ident(sub="")).status_code == 422
     # a calendar for another provider, or for Claude (no calendar)
     assert client.put("/api/account", json=ident(calendar=cal(provider="microsoft"))).status_code == 422

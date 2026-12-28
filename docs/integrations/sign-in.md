@@ -152,7 +152,8 @@ Pull-request CI needs none of them: the tests use a local mock provider.
 Google sign-in alone (without the calendar step) needs only steps 1, 3, 4 and 6 and no verification:
 `openid email profile` are non-sensitive scopes. If you already made an OAuth client for eigen, make a new
 one of type **Desktop app** for Lumi (eigen's is a Web application client for its website; it cannot be
-used by a desktop app). It can live in the same Google Cloud project.
+used by a desktop app). Make it in a new Google Cloud project named Lumi, not in eigen's: the app name and
+logo on Google's sign-in screen belong to the project, so a client in eigen's project would say "Eigen".
 
 ### GitHub (OAuth App)
 

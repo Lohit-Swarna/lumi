@@ -99,7 +99,8 @@ fn backend_up(app: &AppHandle) -> bool {
 }
 
 /// Push the active identity (and a fresh calendar token) to the engine. `Ok(expiry)` of the
-/// calendar token pushed (if any); `Err` when the engine did not take it.
+/// calendar token pushed (if any); `Err` when the engine did not take it (already logged).
+#[allow(clippy::result_unit_err)]
 pub async fn push(app: &AppHandle) -> Result<Option<i64>, ()> {
     let auth = app.state::<Auth>();
     let api = engine(app);

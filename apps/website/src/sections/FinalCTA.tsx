@@ -4,7 +4,7 @@ import { HeroCTA, Spark } from "./Hero";
 
 export function FinalCTA() {
   return (
-    <section aria-labelledby="cta-title" className="relative overflow-hidden border-t-2 border-ink bg-sun py-24 sm:py-32">
+    <section id="cta" aria-labelledby="cta-title" className="relative overflow-hidden border-t-2 border-ink bg-sun py-24 sm:py-32">
       <Reveal className="page flex flex-col items-center text-center">
         <div className="relative">
           <Spark size={30} className="absolute -left-10 top-2" />

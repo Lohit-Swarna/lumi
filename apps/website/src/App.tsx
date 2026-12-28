@@ -1,5 +1,6 @@
 import { domAnimation, LazyMotion } from "motion/react";
 import { AccountDialogs } from "./components/AccountUI";
+import { Companion } from "./components/Companion";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { AccountProvider } from "./lib/account/AccountProvider";
@@ -29,6 +30,7 @@ export function App() {
         </main>
         <Footer />
         <AccountDialogs />
+        <Companion />
       </LazyMotion>
     </AccountProvider>
   );

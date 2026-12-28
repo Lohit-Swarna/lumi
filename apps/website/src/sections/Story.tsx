@@ -18,10 +18,10 @@ function Panel({ time, title, caption, state, children, tint, delay }: {
 }) {
   return (
     <Reveal as="li" delay={delay} className="sticker flex flex-col overflow-hidden">
-      <div className={cn("relative flex h-[250px] flex-col justify-between border-b-2 border-ink p-4", tint)}>
+      <div className={cn("relative flex h-[230px] flex-col justify-between border-b-2 border-ink p-4", tint)}>
         <span className="w-fit rounded-full border-2 border-ink bg-white px-2.5 py-0.5 text-[13px] font-bold tabular-nums">{time}</span>
         <div className="flex items-end gap-2">
-          <Mascot size={66} state={state} className="lumi-small shrink-0" />
+          <Mascot size={78} state={state} className="lumi-small shrink-0" />
           <div className="min-w-0 flex-1">{children}</div>
         </div>
       </div>

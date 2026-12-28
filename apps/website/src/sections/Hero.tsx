@@ -29,8 +29,18 @@ export function Spark({ size = 22, className, delay = 0 }: { size?: number; clas
   );
 }
 
-/** The hero's Lumi. Its eyes follow the pointer, and it really answers Join and Not now. */
-function AskingLumi() {
+const TILES = [
+  { name: "Priya", initials: "PR", bg: "#ffd9cc" },
+  { name: "Sam", initials: "SA", bg: "#d9f2e4" },
+  { name: "Lena", initials: "LE", bg: "#fff1b8" },
+  { name: "You", initials: "YO", bg: "#e4dcff" },
+];
+
+/**
+ * The hero scene: a meeting on a screen, and Lumi at the screen's edge asking to join. Its eyes follow
+ * the pointer, and Join and Not now really answer it.
+ */
+function HeroScene() {
   const reduced = useReducedMotion();
   const [answer, setAnswer] = useState<Answer>("asking");
   const [look, setLook] = useState({ x: 0, y: 0 });
@@ -57,32 +67,63 @@ function AskingLumi() {
 
   const moved = look.x !== 0 || look.y !== 0;
   const state: MascotState = answer === "joined" ? "listening" : answer === "declined" ? "paused" : moved ? "idle" : "asking";
+  const pop = reduced
+    ? {}
+    : { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, transition: { duration: 0.14 } }, transition: { duration: 0.3, ease } };
 
   return (
-    <div className="relative mx-auto w-full max-w-[520px]">
-      <Spark size={34} className="absolute left-[6%] top-[8%]" />
-      <Spark size={20} className="absolute right-[12%] top-[2%]" delay={0.8} />
-      <Spark size={26} className="absolute bottom-[14%] left-[2%]" delay={1.6} />
+    <div className="relative mx-auto w-full max-w-[560px] pb-6 pr-10 sm:pr-16">
+      <Spark size={30} className="absolute -left-3 -top-4" />
+      <Spark size={18} className="absolute right-24 -top-6" delay={0.8} />
 
-      <div className="relative z-10 ml-auto w-[min(300px,82%)]" aria-live="polite">
+      {/* the screen */}
+      <div className="sticker relative overflow-hidden rounded-[22px]">
+        <div className="flex h-10 items-center gap-2 border-b-2 border-ink px-4">
+          <span className="h-3 w-3 rounded-full border-2 border-ink bg-[#ff8f7a]" />
+          <span className="h-3 w-3 rounded-full border-2 border-ink bg-sun" />
+          <span className="h-3 w-3 rounded-full border-2 border-ink bg-[#8fdcb0]" />
+          <span className="ml-2 truncate text-[13px] font-semibold">Weekly launch sync</span>
+          {answer === "joined" && (
+            <span className="ml-auto flex items-center gap-1.5 rounded-full border-2 border-ink bg-[#d9f2e4] px-2 py-0.5 text-[11.5px] font-bold">
+              <span className="h-1.5 w-1.5 rounded-full bg-ink" /> Lumi is in
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 p-3">
+          {TILES.map((t) => (
+            <div key={t.name} className="relative flex aspect-[4/3] items-center justify-center rounded-xl border-2 border-ink" style={{ background: t.bg }}>
+              <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-ink bg-white text-[15px] font-bold">{t.initials}</span>
+              <span className="absolute bottom-1.5 left-1.5 rounded-full border-2 border-ink bg-white px-2 text-[11.5px] font-semibold">{t.name}</span>
+            </div>
+          ))}
+        </div>
+        <div className="flex min-h-[52px] items-center border-t-2 border-ink bg-paper px-4 py-2 text-[13.5px]">
+          <AnimatePresence mode="wait" initial={false}>
+            <m.p key={answer} {...pop} className="leading-snug">
+              {answer === "asking" && <span className="text-muted">Priya: Shall we lock the venue today?</span>}
+              {answer === "joined" && (
+                <span>
+                  <b>Lumi's notes:</b> venue decision today. <b>Sam</b> books it by Friday.
+                </span>
+              )}
+              {answer === "declined" && <span className="text-muted">Lumi stayed out. Nothing is heard, nothing is kept.</span>}
+            </m.p>
+          </AnimatePresence>
+        </div>
+      </div>
+
+      {/* Lumi at the screen's edge, and its balloon */}
+      <div className="absolute -right-2 bottom-0 flex flex-col items-end sm:-right-4" aria-live="polite">
         <AnimatePresence mode="wait" initial={false}>
-          <m.div
-            key={answer}
-            initial={reduced ? false : { opacity: 0, y: 8, rotate: -1 }}
-            animate={{ opacity: 1, y: 0, rotate: 0 }}
-            exit={reduced ? undefined : { opacity: 0, y: -6, transition: { duration: 0.14 } }}
-            transition={{ duration: 0.3, ease }}
-            className="sticker relative p-5"
-          >
+          <m.div key={answer} {...pop} className="sticker relative mb-3 mr-2 w-[230px] p-4">
             {answer === "asking" && (
               <>
-                <p className="text-[20px] font-bold leading-tight">Hey, can I join in?</p>
-                <p className="mt-1 text-[14px] text-muted">Weekly launch sync · Google Meet</p>
-                <div className="mt-4 flex gap-2">
-                  <button type="button" onClick={() => setAnswer("joined")} className="press h-10 rounded-full border-2 border-ink bg-sun px-5 text-[15px] font-semibold">
+                <p className="text-[18px] font-bold leading-tight">Hey, can I join in?</p>
+                <div className="mt-3 flex gap-2">
+                  <button type="button" onClick={() => setAnswer("joined")} className="press h-9 rounded-full border-2 border-ink bg-sun px-4 text-[14.5px] font-semibold">
                     Join
                   </button>
-                  <button type="button" onClick={() => setAnswer("declined")} className="press h-10 rounded-full border-2 border-ink bg-white px-4 text-[15px] font-semibold">
+                  <button type="button" onClick={() => setAnswer("declined")} className="press h-9 rounded-full border-2 border-ink bg-white px-3.5 text-[14.5px] font-semibold">
                     Not now
                   </button>
                 </div>
@@ -90,33 +131,29 @@ function AskingLumi() {
             )}
             {answer === "joined" && (
               <>
-                <p className="text-[20px] font-bold leading-tight">I'm in. Taking notes.</p>
-                <p className="mt-1.5 text-[14px] leading-snug text-muted">Say "Hey Lumi" if you need me. You'll get a recap before the call ends.</p>
-                <button type="button" onClick={() => setAnswer("asking")} className="mt-3 text-[14px] font-semibold underline underline-offset-4">
+                <p className="text-[18px] font-bold leading-tight">I'm in. Taking notes.</p>
+                <button type="button" onClick={() => setAnswer("asking")} className="mt-2 text-[13.5px] font-semibold underline underline-offset-4">
                   Start over
                 </button>
               </>
             )}
             {answer === "declined" && (
               <>
-                <p className="text-[20px] font-bold leading-tight">No problem. I'll stay out.</p>
-                <p className="mt-1.5 text-[14px] leading-snug text-muted">Nothing heard, nothing kept. I'll ask again next meeting.</p>
-                <button type="button" onClick={() => setAnswer("asking")} className="mt-3 text-[14px] font-semibold underline underline-offset-4">
+                <p className="text-[18px] font-bold leading-tight">No problem. I'll stay out.</p>
+                <button type="button" onClick={() => setAnswer("asking")} className="mt-2 text-[13.5px] font-semibold underline underline-offset-4">
                   Ask me again
                 </button>
               </>
             )}
-            {/* balloon tail pointing down-left at Lumi */}
-            <svg aria-hidden width="34" height="26" viewBox="0 0 34 26" className="absolute -bottom-[24px] left-10">
-              <path d="M2 0 L10 24 L28 0" fill="#fff" stroke="#15121f" strokeWidth="2" strokeLinejoin="round" />
-              <rect x="0" y="0" width="34" height="2.5" fill="#fff" />
+            <svg aria-hidden width="30" height="22" viewBox="0 0 30 22" className="absolute -bottom-[20px] right-12">
+              <path d="M2 0 L18 20 L26 0" fill="#fff" stroke="#15121f" strokeWidth="2" strokeLinejoin="round" />
+              <rect x="0" y="0" width="30" height="2.5" fill="#fff" />
             </svg>
           </m.div>
         </AnimatePresence>
-      </div>
-
-      <div ref={box} className="relative -mt-2 w-fit">
-        <Mascot size={250} state={state} look={look} label="Lumi, a round lilac character with two eyes" className="drop-shadow-[6px_8px_0_rgba(21,18,31,0.9)]" />
+        <div ref={box}>
+          <Mascot size={132} state={state} look={look} label="Lumi, a round lilac character with two eyes" className="drop-shadow-[5px_6px_0_rgba(21,18,31,0.9)]" />
+        </div>
       </div>
     </div>
   );
@@ -179,7 +216,7 @@ export function Hero() {
             </m.div>
           </div>
           <m.div {...(reduced ? {} : { initial: { opacity: 0, scale: 0.92 }, animate: { opacity: 1, scale: 1 }, transition: { duration: 0.7, delay: 0.15, ease } })}>
-            <AskingLumi />
+            <HeroScene />
           </m.div>
         </div>
       </section>

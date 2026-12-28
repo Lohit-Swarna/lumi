@@ -268,7 +268,7 @@ export default function DemoApp() {
   const asking = player.status !== "idle" && state.presence === "asking";
 
   return (
-    <div className="card overflow-hidden shadow-[var(--mm-shadow)]">
+    <div className="sticker overflow-hidden">
       {/* toolbar */}
       <div className="flex flex-col gap-3 border-b border-line px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">

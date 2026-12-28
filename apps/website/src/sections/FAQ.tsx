@@ -59,27 +59,27 @@ const FAQS: { q: string; a: ReactNode }[] = [
 
 export function FAQ() {
   return (
-    <Section id="faq" className="border-t border-line">
+    <Section id="faq" className="border-t-2 border-ink">
       <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
-        <SectionHeader id="faq" eyebrow="FAQ" title="Questions, answered plainly." />
+        <SectionHeader id="faq" eyebrow="FAQ" title="Good questions." />
         <Reveal>
-          <Accordion.Root type="single" collapsible className="border-t border-line">
+          <Accordion.Root type="single" collapsible className="border-t-2 border-ink">
             {FAQS.map((f, i) => (
-              <Accordion.Item key={f.q} value={`q${i}`} className="border-b border-line">
+              <Accordion.Item key={f.q} value={`q${i}`} className="border-b-2 border-ink/15">
                 <Accordion.Header asChild>
                   <h3>
-                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 py-5 text-left text-[16px] font-medium tracking-[-0.01em] text-fg transition-colors hover:text-fg/80">
+                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 py-6 text-left text-[18px] font-bold tracking-[-0.01em] text-ink transition-colors hover:text-violet">
                       {f.q}
                       <Plus
                         size={17}
                         strokeWidth={1.75}
                         aria-hidden
-                        className="shrink-0 text-muted transition-transform duration-200 ease-[var(--mm-ease)] group-data-[state=open]:rotate-45"
+                        className="shrink-0 text-ink transition-transform duration-200 ease-[var(--mm-ease)] group-data-[state=open]:rotate-45"
                       />
                     </Accordion.Trigger>
                   </h3>
                 </Accordion.Header>
-                <Accordion.Content className="overflow-hidden text-[15px] leading-relaxed text-muted data-[state=closed]:animate-[accordion-up_200ms_var(--mm-ease)] data-[state=open]:animate-[accordion-down_220ms_var(--mm-ease)]">
+                <Accordion.Content className="overflow-hidden text-[16px] leading-relaxed text-ink/75 data-[state=closed]:animate-[accordion-up_200ms_var(--mm-ease)] data-[state=open]:animate-[accordion-down_220ms_var(--mm-ease)]">
                   <div className="max-w-[620px] pb-6 pr-8">{f.a}</div>
                 </Accordion.Content>
               </Accordion.Item>

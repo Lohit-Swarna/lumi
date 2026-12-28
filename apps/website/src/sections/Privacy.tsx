@@ -1,55 +1,48 @@
-import { AudioLines, Bot, Eye, HardDrive, Trash2, UserCheck } from "lucide-react";
 import { GitHubIcon } from "../components/GitHubIcon";
-import { Mascot } from "../components/Mascot";
 import { Reveal } from "../components/ui/Reveal";
-import { Section } from "../components/ui/Section";
 import { GITHUB_URL } from "../config";
+import { Spark } from "./Hero";
 
 const POINTS = [
-  { icon: HardDrive, title: "Runs on your computer", body: "Listening, transcripts, answers and notes all happen on your own machine. Nothing is sent to a cloud." },
-  { icon: AudioLines, title: "Keeps the words, never the audio", body: "Lumi saves the transcript and notes. The recording itself is never kept." },
-  { icon: UserCheck, title: "Asks before it searches", body: "When an answer needs the web, Lumi asks first, and only the search words go out." },
-  { icon: Bot, title: "Says it's an AI", body: "In the call it shows up as Lumi and says hello as an AI assistant. It never pretends to be a person." },
-  { icon: Eye, title: "You can see it listening", body: "The orb shows rings while it listens and closes its eyes when it's paused." },
-  { icon: Trash2, title: "Delete anything", body: "Remove one meeting or everything Lumi knows in one click. Export your notes whenever you like." },
+  ["It runs on your computer", "Listening, transcripts, answers and notes all happen on your own machine. There's no cloud copy."],
+  ["It keeps words, not audio", "Lumi saves the transcript and the notes. The recording itself is never kept."],
+  ["It asks before it searches", "When an answer needs the web, Lumi asks you first, and only the search words go out."],
+  ["It says it's an AI", "In the call it shows up as Lumi and says hello as an AI assistant. It never pretends to be a person."],
+  ["You can see it listening", "Lumi shows rings while it listens and closes its eyes when it's paused."],
+  ["You can delete anything", "Remove one meeting or everything Lumi knows in one click, and export your notes whenever you like."],
 ];
 
 export function Privacy() {
   return (
-    <Section id="privacy" className="border-t border-line">
-      <div className="grid gap-14 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
-        <Reveal className="lg:sticky lg:top-28 lg:self-start">
-          <p className="eyebrow flex items-center gap-2">
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-violet" />
-            Privacy
-          </p>
-          <h2 id="privacy-title" className="mt-4 text-title font-semibold text-fg text-balance">
-            Your meetings never leave your computer.
+    <section id="privacy" aria-labelledby="privacy-title" className="relative overflow-hidden bg-ink py-20 text-paper sm:py-28">
+      <div className="page">
+        <Reveal className="max-w-[900px]">
+          <Spark size={36} />
+          <h2 id="privacy-title" className="mt-6 text-title text-paper text-balance">
+            What's said in your meetings stays on your computer.
           </h2>
-          <p className="mt-5 text-[17px] leading-relaxed text-muted text-pretty">
-            Meetings hold the most private things people say out loud. Lumi is built so the only computer that hears them is
-            yours. And because it's open source, anyone can check.
+          <p className="mt-6 max-w-[620px] text-[19px] leading-relaxed text-paper/75">
+            Meetings hold the most private things people say out loud. Lumi is built so the only computer that hears them is yours.
+            It's open source, so anyone can check.
           </p>
-          <div className="mt-8 flex items-center gap-4 rounded-xl border border-line bg-surface-1 p-4">
-            <Mascot size={44} state="listening" glow={false} />
-            <p className="text-[14px] leading-relaxed text-muted">
-              Every line of Lumi is public.{" "}
-              <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-fg underline-offset-4 hover:underline">
-                <GitHubIcon size={13} /> Read the code
-              </a>
-            </p>
-          </div>
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-7 inline-flex items-center gap-2 border-b-2 border-sun pb-0.5 text-[16px] font-semibold text-paper"
+          >
+            <GitHubIcon size={16} /> Read Lumi's code
+          </a>
         </Reveal>
-        <ul className="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2">
-          {POINTS.map((p, i) => (
-            <Reveal as="li" key={p.title} delay={(i % 2) * 0.05} className="bg-surface-1 p-6 sm:p-7">
-              <p.icon size={18} strokeWidth={1.75} className="text-violet" />
-              <h3 className="mt-4 text-[15.5px] font-semibold text-fg">{p.title}</h3>
-              <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted">{p.body}</p>
+        <ul className="mt-16 grid gap-x-10 border-t-2 border-paper/20 sm:grid-cols-2 lg:grid-cols-3">
+          {POINTS.map(([t, d], i) => (
+            <Reveal as="li" key={t} delay={(i % 3) * 0.05} className="border-b-2 border-paper/20 py-7">
+              <h3 className="text-[19px] font-bold">{t}</h3>
+              <p className="mt-2 text-[15.5px] leading-relaxed text-paper/70">{d}</p>
             </Reveal>
           ))}
         </ul>
       </div>
-    </Section>
+    </section>
   );
 }

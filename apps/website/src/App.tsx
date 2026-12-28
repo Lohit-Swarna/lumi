@@ -6,10 +6,9 @@ import { AccountProvider } from "./lib/account/AccountProvider";
 import { Demo } from "./sections/Demo";
 import { Downloads } from "./sections/Downloads";
 import { FAQ } from "./sections/FAQ";
-import { Features } from "./sections/Features";
 import { FinalCTA } from "./sections/FinalCTA";
 import { Hero } from "./sections/Hero";
-import { HowItWorks } from "./sections/HowItWorks";
+import { Story } from "./sections/Story";
 import { Permissions } from "./sections/Permissions";
 import { Privacy } from "./sections/Privacy";
 
@@ -20,8 +19,7 @@ export function App() {
         <Header />
         <main id="main" tabIndex={-1} className="outline-none">
           <Hero />
-          <HowItWorks />
-          <Features />
+          <Story />
           <Permissions />
           <Demo />
           <Privacy />

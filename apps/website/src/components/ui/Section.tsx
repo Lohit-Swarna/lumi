@@ -38,14 +38,11 @@ export function SectionHeader({
 }) {
   return (
     <Reveal className={cn("max-w-2xl", align === "center" && "mx-auto text-center", className)}>
-      <p className={cn("eyebrow flex items-center gap-2", align === "center" && "justify-center")}>
-        <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-violet" />
-        {eyebrow}
-      </p>
-      <h2 id={`${id}-title`} className="mt-4 text-title font-semibold text-fg text-balance">
+      <span className="sr-only">{eyebrow}: </span>
+      <h2 id={`${id}-title`} className="text-title text-ink text-balance">
         {title}
       </h2>
-      {children ? <p className="mt-5 text-[17px] leading-relaxed text-muted text-pretty">{children}</p> : null}
+      {children ? <p className="mt-5 text-[19px] leading-relaxed text-muted text-pretty">{children}</p> : null}
     </Reveal>
   );
 }

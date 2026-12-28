@@ -1,73 +1,42 @@
 import { GITHUB_URL, ISSUES_URL } from "../config";
-import { GitHubIcon } from "./GitHubIcon";
 import { Logo } from "./Logo";
 
-const COLS: { title: string; links: { label: string; href: string; ext?: boolean }[] }[] = [
-  {
-    title: "Lumi",
-    links: [
-      { label: "How it works", href: "#how-it-works" },
-      { label: "Features", href: "#features" },
-      { label: "You're in charge", href: "#permissions" },
-      { label: "Demo", href: "#demo" },
-    ],
-  },
-  {
-    title: "Get it",
-    links: [
-      { label: "Download", href: "#download" },
-      { label: "Privacy", href: "#privacy" },
-      { label: "FAQ", href: "#faq" },
-    ],
-  },
-  {
-    title: "Project",
-    links: [
-      { label: "GitHub", href: GITHUB_URL, ext: true },
-      { label: "Report a problem", href: ISSUES_URL, ext: true },
-    ],
-  },
+const LINKS: { label: string; href: string; ext?: boolean }[] = [
+  { label: "How it works", href: "#story" },
+  { label: "Your rules", href: "#permissions" },
+  { label: "Privacy", href: "#privacy" },
+  { label: "Download", href: "#download" },
+  { label: "FAQ", href: "#faq" },
+  { label: "GitHub", href: GITHUB_URL, ext: true },
+  { label: "Report a problem", href: ISSUES_URL, ext: true },
 ];
 
 export function Footer() {
   return (
-    <footer className="border-t border-line">
-      <div className="page grid gap-12 py-16 md:grid-cols-[1.3fr_2fr]">
+    <footer className="border-t-2 border-ink bg-ink text-paper">
+      <div className="page flex flex-col gap-10 py-14 md:flex-row md:items-start md:justify-between">
         <div>
-          <Logo />
-          <p className="mt-4 max-w-xs text-[14px] leading-relaxed text-muted">Your meeting companion. Private by design.</p>
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-6 inline-flex items-center gap-2 text-[13.5px] text-muted transition-colors duration-150 hover:text-fg"
-          >
-            <GitHubIcon size={15} /> Lumi on GitHub
-          </a>
+          <Logo light />
+          <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-paper/70">Your meeting companion. It always asks first.</p>
         </div>
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-3">
-          {COLS.map((c) => (
-            <div key={c.title}>
-              <h2 className="text-[12.5px] font-medium text-faint">{c.title}</h2>
-              <ul className="mt-4 space-y-2.5">
-                {c.links.map((l) => (
-                  <li key={l.label}>
-                    <a
-                      href={l.href}
-                      {...(l.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                      className="text-[14px] text-muted transition-colors duration-150 hover:text-fg"
-                    >
-                      {l.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        <nav aria-label="Footer">
+          <ul className="grid grid-cols-2 gap-x-12 gap-y-3 sm:grid-cols-3">
+            {LINKS.map((l) => (
+              <li key={l.label}>
+                <a
+                  href={l.href}
+                  {...(l.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                  className="text-[15px] text-paper/80 transition-colors hover:text-sun"
+                >
+                  {l.label}
+                </a>
+              </li>
+            ))}
+          </ul>
         </nav>
       </div>
-      <div className="border-t border-line">
-        <div className="page flex flex-col gap-2 py-6 text-[12.5px] text-faint sm:flex-row sm:items-center sm:justify-between">
+      <div className="border-t border-paper/15">
+        <div className="page flex flex-col gap-2 py-6 text-[13.5px] text-paper/60 sm:flex-row sm:items-center sm:justify-between">
           <span>Lumi is free and open source. Built by Lohit Swarna.</span>
           <span>Not affiliated with Google, Microsoft or Zoom.</span>
         </div>

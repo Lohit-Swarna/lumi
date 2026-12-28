@@ -11,7 +11,8 @@ export type MascotState = "idle" | "asking" | "listening" | "thinking" | "speaki
 export function Mascot({
   state = "idle",
   size = 64,
-  glow = true,
+  glow = false,
+  flat = true,
   label,
   className,
   style,
@@ -19,8 +20,10 @@ export function Mascot({
 }: {
   state?: MascotState;
   size?: number;
-  /** the soft halo around the orb; off for tiny sizes such as the header logo */
+  /** the soft halo around the orb (the older glowing style) */
   glow?: boolean;
+  /** the site's sticker style: a flat lilac orb with an ink outline */
+  flat?: boolean;
   /** when set, the mascot is announced as an image with this label; otherwise it is decorative */
   label?: string;
   className?: string;
@@ -65,12 +68,21 @@ export function Mascot({
         </clipPath>
       </defs>
       {glow && <circle className="lumi-glow" cx="128" cy="128" r="124" fill={`url(#${halo})`} />}
-      <circle className="lumi-ring" cx="128" cy="128" r="84" />
+      <circle className="lumi-ring" cx="128" cy="128" r="88" />
       <circle className="lumi-ring lumi-ring-2" cx="128" cy="128" r="84" />
       <g className="lumi-hop">
         <g className="lumi-orb">
-          <circle cx="128" cy="128" r="84" fill={`url(#${body})`} />
-          <ellipse cx="100" cy="92" rx="26" ry="15" fill="#ffffff" fillOpacity="0.35" transform="rotate(-24 100 92)" />
+          {flat ? (
+            <>
+              <circle cx="128" cy="128" r="84" fill="#b9a2ff" stroke="#15121f" strokeWidth="8" />
+              <ellipse cx="98" cy="90" rx="20" ry="11" fill="#ffffff" transform="rotate(-28 98 90)" />
+            </>
+          ) : (
+            <>
+              <circle cx="128" cy="128" r="84" fill={`url(#${body})`} />
+              <ellipse cx="100" cy="92" rx="26" ry="15" fill="#ffffff" fillOpacity="0.35" transform="rotate(-24 100 92)" />
+            </>
+          )}
           <g clipPath={`url(#${clip})`}>
             <rect className="lumi-shimmer" x="-60" y="30" width="70" height="200" fill={`url(#${shine})`} transform="rotate(18 128 128)" />
           </g>

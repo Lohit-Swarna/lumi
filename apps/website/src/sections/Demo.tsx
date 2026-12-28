@@ -16,9 +16,9 @@ function Placeholder() {
 
 export function Demo() {
   return (
-    <Section id="demo" className="border-t border-line">
+    <Section id="demo" className="bg-paper">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-        <SectionHeader id="demo" eyebrow="Try it" title="Sit in on a meeting with Lumi.">
+        <SectionHeader id="demo" eyebrow="Try it" title="Sit in on a pretend meeting.">
           A short scripted call, right here in your browser. Pick a question for Lumi and press Play.
         </SectionHeader>
         <Reveal className="shrink-0">

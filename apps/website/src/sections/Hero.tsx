@@ -7,14 +7,30 @@ import { OS_LABEL, PRIMARY_DOWNLOAD } from "../lib/os";
 import { useRelease } from "../lib/release";
 import { useOS } from "../lib/useOS";
 import { useReducedMotion } from "../lib/useReducedMotion";
-import { ProductShot } from "./ProductShot";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
 type Answer = "asking" | "joined" | "declined";
 
-/** The hero's orb. It follows the pointer with its eyes and really answers Join and Not now. */
-function AskingOrb() {
+/** A four-point sparkle: Lumi is a little light. */
+export function Spark({ size = 22, className, delay = 0 }: { size?: number; className?: string; delay?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className={className}>
+      <path
+        className="spark"
+        style={{ animationDelay: `${delay}s` }}
+        d="M12 0c.9 6.4 2.6 8.9 12 12-9.4 3.1-11.1 5.6-12 12-.9-6.4-2.6-8.9-12-12C9.4 8.9 11.1 6.4 12 0Z"
+        fill="#ffd23f"
+        stroke="#15121f"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** The hero's Lumi. Its eyes follow the pointer, and it really answers Join and Not now. */
+function AskingLumi() {
   const reduced = useReducedMotion();
   const [answer, setAnswer] = useState<Answer>("asking");
   const [look, setLook] = useState({ x: 0, y: 0 });
@@ -28,10 +44,8 @@ function AskingOrb() {
       frame = requestAnimationFrame(() => {
         const r = box.current?.getBoundingClientRect();
         if (!r) return;
-        const dx = e.clientX - (r.left + r.width / 2);
-        const dy = e.clientY - (r.top + r.height / 2);
         const clamp = (v: number) => Math.max(-1, Math.min(1, v));
-        setLook({ x: clamp(dx / 420), y: clamp(dy / 320) });
+        setLook({ x: clamp((e.clientX - (r.left + r.width / 2)) / 420), y: clamp((e.clientY - (r.top + r.height / 2)) / 320) });
       });
     };
     window.addEventListener("pointermove", onMove, { passive: true });
@@ -41,42 +55,34 @@ function AskingOrb() {
     };
   }, [reduced]);
 
-  const state: MascotState = answer === "joined" ? "listening" : answer === "declined" ? "paused" : look.x === 0 && look.y === 0 ? "asking" : "idle";
+  const moved = look.x !== 0 || look.y !== 0;
+  const state: MascotState = answer === "joined" ? "listening" : answer === "declined" ? "paused" : moved ? "idle" : "asking";
 
   return (
-    <div className="relative flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-6">
-      <div ref={box} className="relative">
-        <div aria-hidden className="lumi-aura absolute inset-[-40%] -z-10 rounded-full" />
-        <Mascot size={148} state={state} look={look} label="Lumi, a glowing violet orb with eyes" />
-      </div>
+    <div className="relative mx-auto w-full max-w-[520px]">
+      <Spark size={34} className="absolute left-[6%] top-[8%]" />
+      <Spark size={20} className="absolute right-[12%] top-[2%]" delay={0.8} />
+      <Spark size={26} className="absolute bottom-[14%] left-[2%]" delay={1.6} />
 
-      <div className="relative w-[290px]" aria-live="polite">
+      <div className="relative z-10 ml-auto w-[min(300px,82%)]" aria-live="polite">
         <AnimatePresence mode="wait" initial={false}>
           <m.div
             key={answer}
-            initial={reduced ? false : { opacity: 0, y: 6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduced ? undefined : { opacity: 0, y: -4, transition: { duration: 0.15 } }}
+            initial={reduced ? false : { opacity: 0, y: 8, rotate: -1 }}
+            animate={{ opacity: 1, y: 0, rotate: 0 }}
+            exit={reduced ? undefined : { opacity: 0, y: -6, transition: { duration: 0.14 } }}
             transition={{ duration: 0.3, ease }}
-            className="bubble rounded-xl border border-line-strong bg-surface-1/95 p-4 text-left shadow-[0_18px_40px_-18px_rgba(0,0,0,0.55)] backdrop-blur light:shadow-[0_18px_40px_-20px_rgba(23,22,27,0.3)]"
+            className="sticker relative p-5"
           >
             {answer === "asking" && (
               <>
-                <p className="text-[15px] font-medium text-fg">Hey, can I join in?</p>
-                <p className="mt-1 text-[13px] text-muted">Weekly launch sync · Google Meet</p>
-                <div className="mt-3.5 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAnswer("joined")}
-                    className="h-8 rounded-md bg-violet-strong px-3.5 text-[13.5px] font-medium text-white transition-colors hover:bg-violet-strong/90"
-                  >
+                <p className="text-[20px] font-bold leading-tight">Hey, can I join in?</p>
+                <p className="mt-1 text-[14px] text-muted">Weekly launch sync · Google Meet</p>
+                <div className="mt-4 flex gap-2">
+                  <button type="button" onClick={() => setAnswer("joined")} className="press h-10 rounded-full border-2 border-ink bg-sun px-5 text-[15px] font-semibold">
                     Join
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setAnswer("declined")}
-                    className="h-8 rounded-md border border-line-strong px-3.5 text-[13.5px] text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-                  >
+                  <button type="button" onClick={() => setAnswer("declined")} className="press h-10 rounded-full border-2 border-ink bg-white px-4 text-[15px] font-semibold">
                     Not now
                   </button>
                 </div>
@@ -84,36 +90,39 @@ function AskingOrb() {
             )}
             {answer === "joined" && (
               <>
-                <p className="flex items-center gap-2 text-[15px] font-medium text-fg">
-                  <span className="relative flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ok opacity-60" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-ok" />
-                  </span>
-                  I'm in. Taking notes.
-                </p>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-muted">Say "Hey Lumi" if you need anything. You'll get a recap before the call ends.</p>
-                <button type="button" onClick={() => setAnswer("asking")} className="mt-3 text-[13px] text-violet hover:underline">
+                <p className="text-[20px] font-bold leading-tight">I'm in. Taking notes.</p>
+                <p className="mt-1.5 text-[14px] leading-snug text-muted">Say "Hey Lumi" if you need me. You'll get a recap before the call ends.</p>
+                <button type="button" onClick={() => setAnswer("asking")} className="mt-3 text-[14px] font-semibold underline underline-offset-4">
                   Start over
                 </button>
               </>
             )}
             {answer === "declined" && (
               <>
-                <p className="text-[15px] font-medium text-fg">No problem. I'll stay out.</p>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-muted">Nothing is heard, nothing is kept. I'll ask again next meeting.</p>
-                <button type="button" onClick={() => setAnswer("asking")} className="mt-3 text-[13px] text-violet hover:underline">
+                <p className="text-[20px] font-bold leading-tight">No problem. I'll stay out.</p>
+                <p className="mt-1.5 text-[14px] leading-snug text-muted">Nothing heard, nothing kept. I'll ask again next meeting.</p>
+                <button type="button" onClick={() => setAnswer("asking")} className="mt-3 text-[14px] font-semibold underline underline-offset-4">
                   Ask me again
                 </button>
               </>
             )}
+            {/* balloon tail pointing down-left at Lumi */}
+            <svg aria-hidden width="34" height="26" viewBox="0 0 34 26" className="absolute -bottom-[24px] left-10">
+              <path d="M2 0 L10 24 L28 0" fill="#fff" stroke="#15121f" strokeWidth="2" strokeLinejoin="round" />
+              <rect x="0" y="0" width="34" height="2.5" fill="#fff" />
+            </svg>
           </m.div>
         </AnimatePresence>
+      </div>
+
+      <div ref={box} className="relative -mt-2 w-fit">
+        <Mascot size={250} state={state} look={look} label="Lumi, a round lilac character with two eyes" className="drop-shadow-[6px_8px_0_rgba(21,18,31,0.9)]" />
       </div>
     </div>
   );
 }
 
-export function HeroCTA({ center = false }: { center?: boolean }) {
+export function HeroCTA({ center = false, dark = false }: { center?: boolean; dark?: boolean }) {
   const os = useOS();
   const release = useRelease();
   const key = PRIMARY_DOWNLOAD[os];
@@ -121,72 +130,74 @@ export function HeroCTA({ center = false }: { center?: boolean }) {
   return (
     <div className={"flex flex-col gap-3 sm:flex-row " + (center ? "sm:justify-center" : "")}>
       {file ? (
-        <ButtonLink href={file} size="lg" className="cta-glow">
-          <Download size={16} strokeWidth={1.75} /> Download for {OS_LABEL[os]}
+        <ButtonLink href={file} size="lg" variant={dark ? "ink" : "primary"}>
+          <Download size={18} strokeWidth={2.25} /> Download for {OS_LABEL[os]}
         </ButtonLink>
       ) : (
-        <ButtonLink href="#download" size="lg" className="cta-glow">
-          Get Lumi <ArrowRight size={16} strokeWidth={1.75} />
+        <ButtonLink href="#download" size="lg" variant={dark ? "ink" : "primary"}>
+          Get Lumi <ArrowRight size={18} strokeWidth={2.25} />
         </ButtonLink>
       )}
       <ButtonLink href="#demo" variant="secondary" size="lg">
-        <Play size={15} strokeWidth={1.75} /> See it in a call
+        <Play size={16} strokeWidth={2.25} /> Watch a meeting
       </ButtonLink>
     </div>
   );
 }
 
+const TICKER = ["Asks before it joins", "Writes the notes", "Answers with sources", "Recap before you leave", "Runs on your computer", "Free and open source"];
+
 export function Hero() {
   const reduced = useReducedMotion();
   const release = useRelease();
   const fade = (delay: number) =>
-    reduced ? {} : { initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.7, delay, ease } };
+    reduced ? {} : { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.6, delay, ease } };
 
   return (
-    <section id="top" aria-labelledby="hero-title" className="hero relative overflow-hidden pt-10 sm:pt-16">
-      <div aria-hidden className="hero-bg pointer-events-none absolute inset-0 -z-10" />
-      <div className="page text-center">
-        <m.a
-          {...fade(0)}
-          href="#download"
-          className="group inline-flex items-center gap-2 rounded-full border border-line bg-surface-1/70 py-1 pl-1.5 pr-3 text-[13px] text-muted backdrop-blur transition-colors hover:border-line-strong hover:text-fg"
-        >
-          <span className="rounded-full bg-violet-soft px-2 py-0.5 text-[12px] font-medium text-violet">
-            {release.status === "ready" ? `New · ${release.version}` : "Free"}
-          </span>
-          {release.status === "ready" ? "Lumi is out for Mac, Windows and Linux" : "Open source. First release coming soon"}
-          <ArrowRight size={13} strokeWidth={1.75} className="transition-transform group-hover:translate-x-0.5" />
-        </m.a>
+    <>
+      <section id="top" aria-labelledby="hero-title" className="relative overflow-hidden bg-lilac">
+        <div className="page grid items-center gap-10 pb-16 pt-12 sm:pt-16 lg:grid-cols-[1.25fr_1fr] lg:gap-6 lg:pb-24 lg:pt-20">
+          <div>
+            <m.a
+              {...fade(0)}
+              href="#download"
+              className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-white px-3.5 py-1.5 text-[14px] font-semibold"
+            >
+              <span className="h-2.5 w-2.5 rounded-full border-2 border-ink bg-sun" aria-hidden />
+              {release.status === "ready" ? `Lumi ${release.version} is out` : "Free and open source. First release soon"}
+            </m.a>
+            <m.h1 {...fade(0.05)} id="hero-title" className="mt-7 text-[clamp(2.7rem,1rem+4.4vw,5rem)] leading-[0.95] tracking-[-0.035em] text-ink text-balance">
+              Your meetings, minus the note‑taking.
+            </m.h1>
+            <m.p {...fade(0.12)} className="mt-7 max-w-[560px] text-[19px] leading-relaxed text-ink/80 sm:text-[20px]">
+              Lumi is a small friend at the edge of your screen. When a call starts, it asks to join, then writes the notes,
+              answers questions and shares a recap. It runs on your computer, and it's free.
+            </m.p>
+            <m.div {...fade(0.18)} className="mt-9">
+              <HeroCTA />
+              <p className="mt-6 text-[14.5px] font-medium text-ink/75">Works with Google Meet, Microsoft Teams and Zoom.</p>
+            </m.div>
+          </div>
+          <m.div {...(reduced ? {} : { initial: { opacity: 0, scale: 0.92 }, animate: { opacity: 1, scale: 1 }, transition: { duration: 0.7, delay: 0.15, ease } })}>
+            <AskingLumi />
+          </m.div>
+        </div>
+      </section>
 
-        <m.div {...fade(0.05)} className="mt-10 flex justify-center">
-          <AskingOrb />
-        </m.div>
-
-        <m.h1
-          {...fade(0.1)}
-          id="hero-title"
-          className="mx-auto mt-10 max-w-[900px] text-display font-semibold text-fg text-balance"
-        >
-          Meet Lumi. <span className="text-gradient">It asks before it joins.</span>
-        </m.h1>
-
-        <m.p {...fade(0.16)} className="mx-auto mt-6 max-w-[620px] text-[18px] leading-relaxed text-muted text-pretty sm:text-[19px]">
-          A small companion at the edge of your screen. When a call starts, Lumi asks to join, then takes the notes, answers
-          questions and shares a recap. It runs on your computer, and it's free.
-        </m.p>
-
-        <m.div {...fade(0.22)} className="mt-9">
-          <HeroCTA center />
-          <p className="mt-5 text-[13.5px] text-faint">Works with Google Meet, Microsoft Teams and Zoom</p>
-        </m.div>
+      <div className="overflow-hidden border-y-2 border-ink bg-ink py-3.5 text-paper" aria-hidden>
+        <div className="ticker">
+          {[0, 1].map((k) => (
+            <div key={k} className="flex shrink-0 items-center">
+              {TICKER.map((t) => (
+                <span key={t} className="flex items-center gap-6 px-6 text-[17px] font-bold tracking-[-0.01em] [font-stretch:115%]">
+                  {t}
+                  <span className="text-sun">✦</span>
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
-
-      <m.div
-        {...(reduced ? {} : { initial: { opacity: 0, y: 40 }, animate: { opacity: 1, y: 0 }, transition: { duration: 1, delay: 0.3, ease } })}
-        className="page mt-16 sm:mt-20"
-      >
-        <ProductShot />
-      </m.div>
-    </section>
+    </>
   );
 }

@@ -7,29 +7,50 @@
  * The shared "faint" gray (and the light theme's accents on their soft tints) measure below 4.5:1,
  * so the website nudges them here instead of editing packages/ui. Candidates to upstream.
  */
-:root {
-  --mm-text-faint: #807e8a; /* was #5f5d68: 3.0:1 -> 4.9:1 on bg */
-}
+:root,
 :root.light {
-  --mm-text-muted: #5f5d69; /* keeps a step between muted and faint */
-  --mm-text-faint: #706e7a; /* was #9a98a3: 2.7:1 -> 4.8:1 */
-  --mm-violet: #6a45e6; /* was #7c5cf0: 4.1:1 -> 5.0:1 on violet-soft */
-  --mm-blue: #3563cf;
-  --mm-green: #0f7a4a;
+  /* Lumi's own palette: paper, ink, lilac (the orb) and one sharp sun yellow. One look, day and night. */
+  --paper: #faf8f3;
+  --ink: #15121f;
+  --lilac: #c9b8ff;
+  --lilac-deep: #b39cff;
+  --sun: #ffd23f;
+  --mm-font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --mm-bg: var(--paper);
+  --mm-surface-1: #ffffff;
+  --mm-surface-2: #f3f0e8;
+  --mm-surface-3: #e9e5da;
+  --mm-border: #ddd8cc;
+  --mm-border-strong: var(--ink);
+  --mm-text: var(--ink);
+  --mm-text-muted: #514c63;
+  --mm-text-faint: #645f75;
+  --mm-violet: #5530e8;
+  --mm-violet-strong: #5530e8;
+  --mm-violet-soft: rgba(85, 48, 232, 0.1);
+  --mm-blue: #2f5bd0;
+  --mm-blue-soft: rgba(47, 91, 208, 0.1);
+  --mm-green: #12804e;
   --mm-amber: #8f5d12;
   --mm-red: #c42f2f;
+  --mm-ring: rgba(85, 48, 232, 0.35);
+  --mm-shadow: 4px 4px 0 var(--ink);
 }
 
 /* Theme switching is class based (".light" on <html>), not media-query based. */
 @custom-variant light (&:where(.light, .light *));
 
 @theme {
-  --text-display: clamp(2.5rem, 1.1rem + 4.6vw, 4.6rem);
-  --text-display--line-height: 1.02;
-  --text-display--letter-spacing: -0.045em;
-  --text-title: clamp(2rem, 1.25rem + 2.6vw, 3.25rem);
-  --text-title--line-height: 1.06;
-  --text-title--letter-spacing: -0.035em;
+  --text-display: clamp(2.75rem, 1.2rem + 5.2vw, 5.75rem);
+  --text-display--line-height: 0.92;
+  --text-display--letter-spacing: -0.035em;
+  --text-title: clamp(2.1rem, 1.2rem + 3vw, 3.75rem);
+  --text-title--line-height: 0.96;
+  --text-title--letter-spacing: -0.03em;
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-lilac: var(--lilac);
+  --color-sun: var(--sun);
   --container-page: 1180px;
   --animate-blink: blink 1s steps(2, start) infinite;
   --animate-pulse-soft: pulse-soft 1.6s var(--mm-ease) infinite;
@@ -54,18 +75,15 @@
   html {
     background: var(--mm-bg);
     color: var(--mm-text);
-    color-scheme: dark;
+    color-scheme: light;
     scroll-behavior: smooth;
     scroll-padding-top: 5rem;
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
   }
-  html.light {
-    color-scheme: light;
-  }
+
   body {
     font-family: var(--mm-font-sans);
-    font-feature-settings: "cv11", "ss01", "ss03";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     min-width: 320px;
@@ -116,6 +134,17 @@
     background: var(--mm-surface-1);
     border: 1px solid var(--mm-border);
     border-radius: var(--mm-radius-lg);
+  }
+  /* Lumi's look: white stickers with an ink outline and a hard ink shadow. */
+  .sticker {
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    box-shadow: 5px 5px 0 var(--ink);
+  }
+  .display {
+    font-stretch: 125%;
+    font-weight: 800;
   }
   .eyebrow {
     font-family: var(--mm-font-mono);
@@ -334,79 +363,54 @@
   }
 }
 
+
 /* ------------------------------------------------------------------------------------------------ */
-/* 2026 redesign: the glow, the gradient words and a few form controls.                              */
+/* The 2026 look                                                                                     */
 /* ------------------------------------------------------------------------------------------------ */
-.text-gradient {
-  background: linear-gradient(100deg, #c4b5fd 0%, var(--mm-violet) 45%, #7aa2f7 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+h1,
+h2 {
+  font-stretch: 125%;
+  font-weight: 800;
 }
-:root.light .text-gradient {
-  background-image: linear-gradient(100deg, #7c3aed 0%, #6a45e6 45%, #3563cf 100%);
+.ticker {
+  display: flex;
+  width: max-content;
+  animation: ticker 38s linear infinite;
 }
-.hero-bg {
-  background:
-    radial-gradient(50% 38% at 50% 18%, color-mix(in oklab, var(--mm-violet) 22%, transparent), transparent 70%),
-    radial-gradient(40% 30% at 20% 60%, color-mix(in oklab, var(--mm-blue) 10%, transparent), transparent 70%),
-    radial-gradient(40% 30% at 80% 60%, color-mix(in oklab, var(--mm-violet) 10%, transparent), transparent 70%);
+@keyframes ticker {
+  to {
+    transform: translateX(-50%);
+  }
 }
-.hero-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(color-mix(in oklab, var(--mm-text) 7%, transparent) 1px, transparent 1px);
-  background-size: 22px 22px;
-  mask-image: radial-gradient(60% 50% at 50% 30%, #000 30%, transparent 80%);
+@media (prefers-reduced-motion: reduce) {
+  .ticker {
+    animation: none;
+  }
 }
-:root.light .hero-bg {
-  opacity: 0.75;
+.spark {
+  animation: spark 3.2s ease-in-out infinite;
+  transform-origin: center;
+  transform-box: fill-box;
 }
-.lumi-aura {
-  background: radial-gradient(closest-side, color-mix(in oklab, var(--mm-violet) 30%, transparent), transparent);
-  filter: blur(18px);
-  animation: aura 5s ease-in-out infinite;
-}
-@keyframes aura {
+@keyframes spark {
   0%,
   100% {
-    opacity: 0.75;
-    transform: scale(1);
+    transform: scale(1) rotate(0deg);
   }
   50% {
-    opacity: 1;
-    transform: scale(1.08);
+    transform: scale(0.72) rotate(20deg);
   }
 }
-.shot-glow {
-  background: radial-gradient(50% 40% at 50% 0%, color-mix(in oklab, var(--mm-violet) 26%, transparent), transparent 75%);
-  filter: blur(10px);
+.press {
+  transition: transform 120ms var(--mm-ease), box-shadow 120ms var(--mm-ease);
 }
-.cta-bg {
-  background: radial-gradient(45% 55% at 50% 30%, color-mix(in oklab, var(--mm-violet) 18%, transparent), transparent 75%);
+.press:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
 }
-.cta-glow {
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--mm-violet) 40%, transparent),
-    0 8px 30px -6px color-mix(in oklab, var(--mm-violet) 55%, transparent);
-}
-.feature-visual {
-  background:
-    radial-gradient(70% 80% at 50% 100%, color-mix(in oklab, var(--mm-violet) 9%, transparent), transparent 70%),
-    var(--mm-surface-2);
-}
-.feature-visual::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(color-mix(in oklab, var(--mm-text) 7%, transparent) 1px, transparent 1px);
-  background-size: 18px 18px;
-  opacity: 0.6;
-  pointer-events: none;
-}
-.feature-visual > * {
-  position: relative;
+.press:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--ink);
 }
 
 /* native dialog */
@@ -414,75 +418,47 @@
   margin: auto;
   max-height: calc(100dvh - 2rem);
   overflow: auto;
+  border: 2px solid var(--ink) !important;
+  box-shadow: 6px 6px 0 var(--ink) !important;
 }
 .lumi-modal::backdrop {
-  background: rgba(5, 5, 8, 0.62);
-  backdrop-filter: blur(4px);
+  background: rgba(21, 18, 31, 0.55);
 }
 .lumi-modal[open] {
-  animation: modal-in 220ms var(--mm-ease);
+  animation: modal-in 200ms var(--mm-ease);
 }
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(8px);
   }
 }
-
-/* a switch built on a real checkbox */
 .lumi-switch {
   appearance: none;
   position: relative;
-  width: 38px;
-  height: 22px;
+  width: 40px;
+  height: 24px;
   flex-shrink: 0;
   border-radius: 999px;
-  background: var(--mm-border-strong);
+  border: 2px solid var(--ink);
+  background: #fff;
   cursor: pointer;
-  transition: background 180ms var(--mm-ease);
+  transition: background 160ms var(--mm-ease);
 }
 .lumi-switch::after {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 3px;
+  top: 2px;
+  left: 2px;
   width: 16px;
   height: 16px;
   border-radius: 999px;
-  background: #fff;
-  transition: transform 180ms var(--mm-ease);
+  background: var(--ink);
+  transition: transform 160ms var(--mm-ease);
 }
 .lumi-switch:checked {
-  background: var(--mm-violet-strong);
+  background: var(--sun);
 }
 .lumi-switch:checked::after {
   transform: translateX(16px);
-}
-
-/* radio */
-.lumi-radio {
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  border: 1.5px solid var(--mm-border-strong);
-  display: grid;
-  place-content: center;
-  cursor: pointer;
-}
-.lumi-radio::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--mm-violet);
-  transform: scale(0);
-  transition: transform 160ms var(--mm-ease);
-}
-.lumi-radio:checked {
-  border-color: var(--mm-violet);
-}
-.lumi-radio:checked::before {
-  transform: scale(1);
 }

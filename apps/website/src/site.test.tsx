@@ -85,10 +85,10 @@ describe("downloads section", () => {
     mockFetch(null);
     render(<Downloads />);
     await act(async () => {});
-    expect(screen.getByText("The first release is on its way.")).toBeTruthy();
+    expect(screen.getByText("The first release is almost here.")).toBeTruthy();
     for (const id of ["mac", "windows", "linux"]) {
       const card = document.querySelector(`[data-platform="${id}"]`) as HTMLElement;
-      expect(within(card).getByText("Not out yet")).toBeTruthy();
+      expect(within(card).getByText("Coming soon")).toBeTruthy();
       expect(within(card).queryAllByRole("link")).toHaveLength(0);
     }
   });
@@ -99,7 +99,7 @@ describe("downloads section", () => {
     await act(async () => {});
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     for (const name of Object.values(RELEASE_ASSETS)) expect(hrefs).toContain(GH + name);
-    expect(screen.queryByText("The first release is on its way.")).toBeNull();
+    expect(screen.queryByText("The first release is almost here.")).toBeNull();
   });
 });
 
@@ -128,7 +128,7 @@ describe("website sign-in", () => {
     await act(async () => {});
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
-    expect(screen.getAllByText(/Meet Lumi/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/minus the note/).length).toBeGreaterThan(0);
   });
 });
 

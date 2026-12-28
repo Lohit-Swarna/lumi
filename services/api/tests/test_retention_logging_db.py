@@ -129,6 +129,8 @@ def test_main_api_flow_on_postgresql(pg_url, settings):
     svc = Services(settings=settings, db=db, bus=EventBus(), llm=FakeLLM(),
                    search=SearxngClient("http://searx.test", transport=searx_transport()),
                    reader=PageReader(transport=page_transport(), allow_private=True), stt=FakeSTT(), tts=FakeTTS())
+    # as the shared `services` fixture does: web search runs without waiting for an approval (v3 tool approvals)
+    svc.runtime.update({"tools": {"web_search": "allow"}})
     FakeBot.instances.clear()
     with TestClient(create_app(services=svc, bot_factory=factory())) as c:
         assert c.get("/api/health").json()["db"] == {"ok": True, "dialect": "postgresql", "pgvector": db.pgvector}

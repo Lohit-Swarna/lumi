@@ -80,7 +80,8 @@ async def test_pgvector_store(pg_url):
     from sqlalchemy import text
     with db.engine.connect() as c:
         n = c.execute(text("SELECT count(*) FROM memory_chunks WHERE embedding_vec IS NOT NULL")).scalar()
-    assert n == len(db.memory_chunks("m1"))
+    # every passage of both meetings (m1, and m2 from the cross-meeting part) has its vector
+    assert n == len(db.memory_chunks("m1")) + len(db.memory_chunks("m2"))
     db.engine.dispose()
 
 

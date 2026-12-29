@@ -201,3 +201,21 @@ describe("copy rules", () => {
     }
   });
 });
+
+describe("menu bar", () => {
+  it("shows each page as an icon with its name, and switches between light and dark", async () => {
+    document.documentElement.classList.remove("light");
+    document.body.dataset.page = "privacy";
+    render(<App page="privacy" />);
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    for (const name of ["Home", "Use cases", "Privacy", "Lumi on GitHub"]) {
+      expect(within(nav).getByRole("link", { name })).toBeTruthy();
+    }
+    expect(within(nav).getByRole("link", { name: "Privacy" }).getAttribute("aria-current")).toBe("page");
+    await act(async () => screen.getByRole("button", { name: "Light mode" }).click());
+    expect(document.documentElement.classList.contains("light")).toBe(true);
+    await act(async () => screen.getByRole("button", { name: "Dark mode" }).click());
+    expect(document.documentElement.classList.contains("light")).toBe(false);
+    delete document.body.dataset.page;
+  });
+});

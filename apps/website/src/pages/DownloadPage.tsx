@@ -36,7 +36,7 @@ export function DownloadPage() {
           <ol className="mt-12 grid gap-4 md:grid-cols-3">
             {STEPS.map(([t, d], i) => (
               <Reveal as="li" key={t} delay={i * 0.06} className="frame-light">
-                <div className="h-full rounded-[21px] bg-[#0c0b11] p-7">
+                <div className="h-full rounded-[21px] bg-[var(--card-bg)] p-7">
                   <span className="font-[family-name:var(--font-serif)] text-[44px] italic leading-none text-lilac">{i + 1}</span>
                   <h3 className="mt-8 text-[20px] tracking-[-0.025em]">{t}</h3>
                   <p className="mt-2 text-[15px] leading-relaxed text-muted">{d}</p>

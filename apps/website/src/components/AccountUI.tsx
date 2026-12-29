@@ -1,4 +1,4 @@
-import { Bell, Download, LogOut, Trash2 } from "lucide-react";
+import { Bell, Download, LogOut, Trash2, UserRound } from "lucide-react";
 import { useState } from "react";
 import { useAccount, type Provider } from "../lib/account/AccountProvider";
 import { useRelease } from "../lib/release";
@@ -8,6 +8,7 @@ import { GitHubIcon } from "./GitHubIcon";
 import { GoogleIcon } from "./GoogleIcon";
 import { Mascot } from "./Mascot";
 import { Modal } from "./Modal";
+import { Tip } from "./Tip";
 import { Button, ButtonLink } from "./ui/Button";
 
 function Avatar({ src, name, size = 28 }: { src: string | null; name: string; size?: number }) {
@@ -39,7 +40,7 @@ function Avatar({ src, name, size = 28 }: { src: string | null; name: string; si
 }
 
 /** Header control: nothing while accounts are off, "Sign in" when signed out, the person's picture when in. */
-export function AccountButton({ className }: { className?: string }) {
+export function AccountButton({ className, compact = false }: { className?: string; compact?: boolean }) {
   const { status, account, openDialog } = useAccount();
   if (status === "off" || status === "loading") return null;
   if (status === "signed-in" && account) {
@@ -51,6 +52,19 @@ export function AccountButton({ className }: { className?: string }) {
         className={"inline-flex h-8 w-8 items-center justify-center rounded-full transition-shadow hover:ring-2 hover:ring-violet/50 " + (className ?? "")}
       >
         <Avatar src={account.avatar} name={account.name} />
+      </button>
+    );
+  }
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={() => openDialog("sign-in")}
+        aria-label="Sign in"
+        className={"group relative flex h-9 min-w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-fx/[0.06] hover:text-ink sm:h-10 sm:min-w-10 " + (className ?? "")}
+      >
+        <UserRound size={18} strokeWidth={1.75} />
+        <Tip>Sign in</Tip>
       </button>
     );
   }
@@ -67,7 +81,7 @@ function ProviderButton({ provider, onClick, busy }: { provider: Provider; onCli
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="flex h-11 w-full items-center justify-center gap-3 rounded-full border border-white/12 bg-white/[0.05] text-[15px] font-medium text-ink transition-colors duration-150 hover:bg-white/10 disabled:opacity-60"
+      className="flex h-11 w-full items-center justify-center gap-3 rounded-full border border-fx/12 bg-fx/[0.05] text-[15px] font-medium text-ink transition-colors duration-150 hover:bg-fx/10 disabled:opacity-60"
     >
       {provider === "google" ? <GoogleIcon size={18} /> : <GitHubIcon size={18} />}
       Continue with {provider === "google" ? "Google" : "GitHub"}

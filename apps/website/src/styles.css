@@ -7,27 +7,42 @@
  * The shared "faint" gray (and the light theme's accents on their soft tints) measure below 4.5:1,
  * so the website nudges them here instead of editing packages/ui. Candidates to upstream.
  */
-:root,
-:root.light {
-  /* Lumi at night: a deep ink page, warm white type, and Lumi as the one source of light. */
+:root {
+  /* Night: a deep ink page, warm white type, and Lumi as the one source of light. */
   --paper: #09080d;
   --ink: #f4f1ea;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-dark: rgba(255, 255, 255, 0.08);
-  --card: rgba(255, 255, 255, 0.035);
-  --card-strong: rgba(255, 255, 255, 0.06);
+  --fx: 255 255 255; /* hairlines and soft fills are this colour at low strength */
+  --line: rgb(var(--fx) / 0.08);
+  --line-dark: rgb(var(--fx) / 0.08);
+  --card: rgb(var(--fx) / 0.035);
+  --card-strong: rgb(var(--fx) / 0.06);
+  --card-bg: #0c0b11;
+  --card-hover: #100f16;
+  --panel: #0b0a10;
+  --well: #121119;
+  --board: #0f0e15;
+  --header-bg: rgba(13, 12, 18, 0.75);
+  --note: #1a1922;
+  --note-violet: #2a2442;
+  --note-amber: #33291b;
+  --note-green: #1c3027;
   --violet: #8b6dff;
   --lilac: #d6ccff;
   --sun: #ffc56b;
   --mint: #8fe3b8;
+  --glow: rgba(214, 204, 255, 0.22);
+  --glow-2: rgba(139, 109, 255, 0.09);
+  --frame-shadow: 0 50px 120px -40px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.4);
+  --fade-from: #ffffff;
+  --fade-to: rgba(244, 241, 234, 0.62);
   --mm-font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
   --mm-bg: var(--paper);
   --mm-surface-1: #121118;
   --mm-surface-2: #18171f;
   --mm-surface-3: #201f28;
-  --mm-border: rgba(255, 255, 255, 0.09);
-  --mm-border-strong: rgba(255, 255, 255, 0.2);
+  --mm-border: rgb(var(--fx) / 0.09);
+  --mm-border-strong: rgb(var(--fx) / 0.2);
   --mm-text: var(--ink);
   --mm-text-muted: #a7a2b3;
   --mm-text-faint: #8f8a9c;
@@ -41,6 +56,46 @@
   --mm-red: #f87171;
   --mm-ring: rgba(183, 164, 255, 0.45);
   --mm-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 60px -30px rgba(0, 0, 0, 0.8);
+  color-scheme: dark;
+}
+:root.light {
+  /* Day: warm paper, ink type, and Lumi's violet as the accent. */
+  --paper: #f8f7f3;
+  --ink: #131118;
+  --fx: 19 17 24;
+  --card-bg: #ffffff;
+  --card-hover: #fdfcfa;
+  --panel: #ffffff;
+  --well: #f4f2ee;
+  --board: #faf9f6;
+  --header-bg: rgba(255, 255, 255, 0.78);
+  --note: #ffffff;
+  --note-violet: #eee9ff;
+  --note-amber: #fff2db;
+  --note-green: #e1f4e9;
+  --violet: #6d4ff0;
+  --lilac: #5b3df0;
+  --glow: rgba(139, 109, 255, 0.16);
+  --glow-2: rgba(139, 109, 255, 0.06);
+  --frame-shadow: 0 40px 90px -45px rgba(40, 30, 80, 0.35), 0 0 0 1px rgba(19, 17, 24, 0.04);
+  --fade-from: #131118;
+  --fade-to: rgba(19, 17, 24, 0.7);
+  --mm-surface-1: #ffffff;
+  --mm-surface-2: #f6f5f1;
+  --mm-surface-3: #eeece6;
+  --mm-text-muted: #5d5a66;
+  --mm-text-faint: #6c6975;
+  --mm-violet: #5b3df0;
+  --mm-violet-strong: #5b3df0;
+  --mm-violet-soft: rgba(91, 61, 240, 0.1);
+  --mm-blue: #2f5bd0;
+  --mm-blue-soft: rgba(47, 91, 208, 0.1);
+  --mm-green: #12804e;
+  --mm-amber: #8f5d12;
+  --mm-red: #c42f2f;
+  --mm-ring: rgba(91, 61, 240, 0.35);
+  --mm-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 20px 50px -30px rgba(40, 30, 80, 0.3);
+  color-scheme: light;
 }
 
 /* Theme switching is class based (".light" on <html>), not media-query based. */
@@ -62,6 +117,7 @@
   --color-card-strong: var(--card-strong);
   --color-violet-brand: var(--violet);
   --color-mint: var(--mint);
+  --color-fx: rgb(var(--fx));
   --container-page: 1312px;
   --animate-blink: blink 1s steps(2, start) infinite;
   --animate-pulse-soft: pulse-soft 1.6s var(--mm-ease) infinite;
@@ -86,7 +142,6 @@
   html {
     background: var(--mm-bg);
     color: var(--mm-text);
-    color-scheme: dark;
     scroll-behavior: smooth;
     scroll-padding-top: 5rem;
     -webkit-text-size-adjust: 100%;
@@ -421,7 +476,7 @@ h2 em {
 }
 /* text that fades from bright at the top to soft at the bottom, for big headlines */
 .ink-fade {
-  background: linear-gradient(180deg, #ffffff 30%, rgba(244, 241, 234, 0.62));
+  background: linear-gradient(180deg, var(--fade-from) 30%, var(--fade-to));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -430,9 +485,9 @@ h2 em {
 .frame-light {
   position: relative;
   border-radius: 22px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 30%, rgba(255, 255, 255, 0.02));
+  background: linear-gradient(180deg, rgb(var(--fx) / 0.14), rgb(var(--fx) / 0.05) 30%, rgb(var(--fx) / 0.04));
   padding: 1px;
-  box-shadow: 0 50px 120px -40px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--frame-shadow);
 }
 .caption-in {
   animation: caption-in 400ms var(--mm-ease) both;
@@ -459,12 +514,15 @@ h2 em {
 .lumi-glow {
   filter: drop-shadow(0 0 28px rgba(214, 204, 255, 0.55)) drop-shadow(0 0 90px rgba(139, 109, 255, 0.45));
 }
+:root.light .lumi-glow {
+  filter: drop-shadow(0 10px 24px rgba(109, 79, 240, 0.35)) drop-shadow(0 0 60px rgba(139, 109, 255, 0.25));
+}
 .spotlight {
-  background: radial-gradient(closest-side, rgba(214, 204, 255, 0.22), rgba(139, 109, 255, 0.09) 45%, transparent 75%);
+  background: radial-gradient(closest-side, var(--glow), var(--glow-2) 45%, transparent 75%);
 }
 .glass {
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgb(var(--fx) / 0.045);
+  border: 1px solid rgb(var(--fx) / 0.1);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -475,7 +533,7 @@ h2 em {
   inset: 0;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.03) 40%, rgba(255, 255, 255, 0));
+  background: linear-gradient(180deg, rgb(var(--fx) / 0.18), rgb(var(--fx) / 0.03) 40%, rgb(var(--fx) / 0));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -594,7 +652,7 @@ h2 em {
   box-shadow: 0 30px 80px -30px rgba(17, 16, 20, 0.5) !important;
 }
 .lumi-modal::backdrop {
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(10, 8, 16, 0.55);
   backdrop-filter: blur(4px);
 }
 .lumi-modal[open] {

@@ -12,10 +12,10 @@ const base =
 
 /* Soft pills: a warm white one for the main action, a glass one beside it. */
 const variants: Record<Variant, string> = {
-  primary: "bg-ink text-paper shadow-[0_0_0_1px_rgba(255,255,255,0.1),0_10px_30px_-10px_rgba(214,204,255,0.45)] hover:bg-white",
-  secondary: "glass text-ink hover:bg-white/10",
-  ink: "bg-ink text-paper hover:bg-white",
-  ghost: "text-ink/80 hover:text-ink hover:bg-white/5",
+  primary: "bg-ink text-paper shadow-[0_0_0_1px_rgb(var(--fx)/0.1),0_10px_30px_-10px_rgba(214,204,255,0.45)] hover:bg-ink/90",
+  secondary: "glass text-ink hover:bg-fx/10",
+  ink: "bg-ink text-paper hover:bg-ink/90",
+  ghost: "text-ink/80 hover:text-ink hover:bg-fx/5",
 };
 
 const sizes: Record<Size, string> = {

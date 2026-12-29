@@ -43,14 +43,14 @@ export function GetTeaser() {
           {cards.map((c, i) => (
             <Reveal key={c.name} delay={i * 0.06}>
               <a href={link("download")} className="frame-light group block">
-                <div className="flex h-[260px] flex-col justify-between overflow-hidden rounded-[21px] bg-[#0c0b11] p-7 transition-colors group-hover:bg-[#100f16] sm:p-9">
+                <div className="flex h-[260px] flex-col justify-between overflow-hidden rounded-[21px] bg-[var(--card-bg)] p-7 transition-colors group-hover:bg-[var(--card-hover)] sm:p-9">
                   <c.icon size={26} strokeWidth={1.25} className="text-ink/80" />
                   <div className="flex items-end justify-between gap-4">
                     <div>
                       <p className="text-[clamp(2.4rem,1.6rem+2vw,3.6rem)] font-medium leading-none tracking-[-0.05em]">{c.name}</p>
                       <p className="mt-3 text-[15px] text-muted">{c.detail}</p>
                     </div>
-                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] transition-colors group-hover:bg-ink group-hover:text-paper">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-fx/[0.06] transition-colors group-hover:bg-ink group-hover:text-paper">
                       <ArrowRight size={18} />
                     </span>
                   </div>

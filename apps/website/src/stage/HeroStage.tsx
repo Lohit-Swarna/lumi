@@ -48,30 +48,31 @@ function Tile({ p, speaking }: { p: (typeof PEOPLE)[number]; speaking: boolean }
 }
 
 const BOARD = [
-  { t: "Team offsite in May", x: 36, y: 38, c: "#2a2442", at: 5 },
-  { t: "Lisbon or Porto?", x: 6, y: 10, c: "#1a1922", at: 5 },
-  { t: "Budget: 40 people", x: 66, y: 12, c: "#33291b", at: 5 },
-  { t: "Book venue by Friday", x: 8, y: 70, c: "#1c3027", at: 5 },
-  { t: "Workshop on day two", x: 64, y: 70, c: "#1a1922", at: 5 },
+  { t: "Team offsite in May", x: 36, y: 38, c: "var(--note-violet)", at: 5 },
+  { t: "Lisbon or Porto?", x: 6, y: 10, c: "var(--note)", at: 5 },
+  { t: "Budget: 40 people", x: 66, y: 12, c: "var(--note-amber)", at: 5 },
+  { t: "Book venue by Friday", x: 8, y: 70, c: "var(--note-green)", at: 5 },
+  { t: "Workshop on day two", x: 64, y: 70, c: "var(--note)", at: 5 },
 ];
 
 function Whiteboard({ on }: { on: boolean }) {
   return (
-    <div className={cn("absolute inset-0 overflow-hidden rounded-xl bg-[#0f0e15]", on && "wb-on")}
-      style={{ backgroundImage: "radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px)", backgroundSize: "16px 16px" }}>
-      <div className="flex h-8 items-center gap-2 border-b border-white/[0.07] bg-[#0f0e15]/80 px-3 text-[11.5px] text-muted">
+    <div className={cn("absolute inset-0 overflow-hidden rounded-xl bg-[var(--board)]", on && "wb-on")}
+      style={{ backgroundImage: "radial-gradient(rgb(var(--fx) / 0.1) 1px, transparent 1px)", backgroundSize: "16px 16px" }}>
+      <div className="flex h-8 items-center gap-2 border-b border-fx/[0.07] bg-[var(--board)]/80 px-3 text-[11.5px] text-muted">
         <span className="font-medium text-ink">Whiteboard</span> · Offsite planning
-        <span className="ml-auto flex items-center gap-1.5"><Mascot size={12} state="listening" /> Lumi is adding notes</span>
+        <span className="ml-auto flex items-center gap-1.5"><Mascot size={12} state="listening" /> <span className="hidden sm:inline">Lumi is adding notes</span></span>
       </div>
-      <svg className="absolute inset-0 top-8 h-[calc(100%-2rem)] w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+      <svg className="absolute inset-0 top-8 hidden h-[calc(100%-2rem)] w-full sm:block" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
         {[[1, 0], [2, 0], [0, 3], [0, 4]].map(([a, b], i) => (
           <line key={i} className="wb-line" x1={BOARD[a!]!.x + 12} y1={BOARD[a!]!.y + 8} x2={BOARD[b!]!.x + 12} y2={BOARD[b!]!.y + 8}
             stroke="rgba(214,204,255,0.35)" strokeWidth="0.4" vectorEffect="non-scaling-stroke" style={{ transitionDelay: `${900 + i * 300}ms` }} />
         ))}
       </svg>
-      <div className="absolute inset-0 top-8">
+      {/* On a phone the notes sit in a tidy grid; from tablets up they're spread across the board. */}
+      <div className="absolute inset-0 top-8 grid grid-cols-2 content-center items-center gap-2 p-3 sm:block sm:p-0">
         {BOARD.map((n, i) => (
-          <span key={n.t} className="wb-note absolute rounded-lg border border-white/10 px-2.5 py-1.5 text-[11.5px] font-medium shadow-[0_12px_30px_-14px_rgba(0,0,0,0.9)] sm:text-[12.5px]"
+          <span key={n.t} className="wb-note static rounded-lg text-center first:col-span-2 first:justify-self-center sm:absolute sm:text-left border border-fx/10 px-2.5 py-1.5 text-[11.5px] font-medium shadow-[0_12px_30px_-14px_rgba(0,0,0,0.9)] sm:text-[12.5px]"
             style={{ left: `${n.x}%`, top: `${n.y}%`, background: n.c, transitionDelay: `${200 + i * 380}ms` }}>
             {n.t}
           </span>
@@ -89,7 +90,7 @@ function NotesPanel({ step }: { step: number }) {
   ];
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-white/[0.07] px-3.5 py-2.5">
+      <div className="flex items-center gap-2 border-b border-fx/[0.07] px-3.5 py-2.5">
         <Mascot size={14} state={step === 0 ? "asking" : step >= 8 ? "idle" : "listening"} />
         <span className="text-[12px] font-medium">Lumi</span>
         <span className="ml-auto text-[11px] text-muted">{step === 0 ? "Not in the call" : "Notes · live"}</span>
@@ -98,7 +99,7 @@ function NotesPanel({ step }: { step: number }) {
         {step === 0 && <p className="pt-6 text-center text-[11.5px] leading-relaxed text-muted">Lumi waits until you say yes.</p>}
         <AnimatePresence initial={false}>
           {items.filter((i) => step >= i.at).map((i) => (
-            <m.div key={i.t} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }} className="rounded-lg border border-white/[0.07] bg-white/[0.03] px-2.5 py-2">
+            <m.div key={i.t} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }} className="rounded-lg border border-fx/[0.07] bg-fx/[0.03] px-2.5 py-2">
               <p className="text-[10px] uppercase tracking-[0.12em] text-muted">{i.k}</p>
               <p className="mt-0.5 flex items-start gap-1.5 text-[12px] leading-snug">
                 {i.k === "Action" && <Check size={12} className="mt-[2px] shrink-0 text-lilac" />} {i.t}
@@ -136,20 +137,20 @@ export function HeroStage() {
   return (
     <div ref={ref} className="relative mx-auto w-full max-w-[1120px]">
       <div className="frame-light">
-        <div className="overflow-hidden rounded-[21px] bg-[#0b0a10]">
+        <div className="overflow-hidden rounded-[21px] bg-[var(--panel)]">
           {/* window bar */}
-          <div className="flex h-10 items-center gap-3 border-b border-white/[0.07] px-4">
+          <div className="flex h-10 items-center gap-3 border-b border-fx/[0.07] px-4">
             <span className="flex gap-1.5" aria-hidden>
-              <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-              <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-              <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
+              <span className="h-2.5 w-2.5 rounded-full bg-fx/15" />
+              <span className="h-2.5 w-2.5 rounded-full bg-fx/15" />
+              <span className="h-2.5 w-2.5 rounded-full bg-fx/15" />
             </span>
             <span className="truncate text-[12.5px] text-muted">
               <span className="text-ink">Weekly launch sync</span> · Google Meet
             </span>
             <AnimatePresence>
               {step >= 1 && (
-                <m.span initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px]">
+                <m.span initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-fx/10 bg-fx/[0.05] px-2 py-0.5 text-[11px]">
                   <span className="h-1.5 w-1.5 rounded-full bg-mint shadow-[0_0_8px_rgba(143,227,184,0.9)]" /> Lumi joined
                 </m.span>
               )}
@@ -173,23 +174,36 @@ export function HeroStage() {
               </div>
               {/* captions + controls */}
               <div className="flex h-9 items-center gap-2">
+                <Mascot size={26} state={lumi} className="shrink-0 sm:hidden" />
                 <div className="min-w-0 flex-1">
+                  {step === 0 && (
+                    <p className="caption-in flex items-center gap-2 text-[12px] sm:hidden">
+                      <span className="truncate">Hey, can I join in?</span>
+                      <span className="shrink-0 rounded-full bg-ink px-2.5 py-0.5 text-paper">Join</span>
+                      <span className="shrink-0 rounded-full border border-fx/15 px-2 py-0.5">Not now</span>
+                    </p>
+                  )}
+                  {step === 7 && (
+                    <p className="caption-in truncate text-[12px] sm:hidden">
+                      <span className="text-muted">Lumi:</span> The hall fits 120 people.
+                    </p>
+                  )}
                   {caption && (
-                    <p key={caption.text} className="caption-in truncate text-[12px] sm:text-[12.5px]">
+                    <p key={caption.text} className={cn("caption-in truncate text-[12px] sm:text-[12.5px]", step === 7 && "hidden sm:block")}>
                       <span className="text-muted">{caption.who}:</span> {caption.text}
                     </p>
                   )}
                 </div>
                 <span className="hidden items-center gap-1.5 sm:flex" aria-hidden>
                   {[Mic, Video, MonitorUp].map((I, i) => (
-                    <span key={i} className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06]"><I size={13} className="text-ink/70" /></span>
+                    <span key={i} className="flex h-7 w-7 items-center justify-center rounded-full bg-fx/[0.06]"><I size={13} className="text-ink/70" /></span>
                   ))}
-                  <span className="flex h-7 w-9 items-center justify-center rounded-full bg-[#e5484d]/80"><PhoneOff size={13} /></span>
+                  <span className="flex h-7 w-9 items-center justify-center rounded-full bg-[#e5484d]/80 text-white"><PhoneOff size={13} /></span>
                 </span>
               </div>
             </div>
             {/* Lumi's panel */}
-            <div className="hidden border-l border-white/[0.07] bg-white/[0.015] sm:block">
+            <div className="hidden border-l border-fx/[0.07] bg-fx/[0.015] sm:block">
               <NotesPanel step={step} />
             </div>
           </div>
@@ -197,14 +211,14 @@ export function HeroStage() {
       </div>
 
       {/* Lumi at the edge of the screen */}
-      <div className="absolute -right-1 bottom-[72px] z-10 flex items-end gap-3 sm:-right-8 sm:bottom-14 lg:-right-14" aria-hidden>
+      <div className="absolute -right-1 bottom-[72px] z-10 hidden items-end gap-3 sm:flex sm:-right-8 sm:bottom-14 lg:-right-14" aria-hidden>
         <AnimatePresence mode="wait">
           {step === 0 && (
             <m.div key="ask" initial={{ opacity: 0, y: 8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.35, ease }} className="glass edge relative mb-8 rounded-2xl px-3.5 py-3 text-left">
               <p className="text-[13.5px]">Hey, can I join in?</p>
               <div className="mt-2 flex gap-1.5 text-[12px]">
                 <span className={cn("rounded-full px-3 py-1 transition-colors", "bg-ink text-paper")}>Join</span>
-                <span className="rounded-full border border-white/15 px-2.5 py-1">Not now</span>
+                <span className="rounded-full border border-fx/15 px-2.5 py-1">Not now</span>
               </div>
             </m.div>
           )}
@@ -227,7 +241,7 @@ export function HeroStage() {
             type="button"
             onClick={() => setStep(c.from)}
             aria-pressed={i === chapter}
-            className={cn("relative overflow-hidden rounded-full px-3.5 py-1.5 text-[13px] transition-colors", i === chapter ? "bg-white/[0.08] text-ink" : "text-muted hover:text-ink")}
+            className={cn("relative overflow-hidden rounded-full px-3.5 py-1.5 text-[13px] transition-colors", i === chapter ? "bg-fx/[0.08] text-ink" : "text-muted hover:text-ink")}
           >
             {c.label}
           </button>

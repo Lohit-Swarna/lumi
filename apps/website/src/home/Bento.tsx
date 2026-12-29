@@ -18,7 +18,7 @@ const SAYS: Record<JoinPolicy, string> = {
 function Tile({ title, body, children, className, delay = 0 }: { title: string; body: string; children: ReactNode; className?: string; delay?: number }) {
   return (
     <Reveal delay={delay} className={cn("frame-light", className)}>
-      <div className="flex h-full flex-col overflow-hidden rounded-[21px] bg-[#0c0b11]">
+      <div className="flex h-full flex-col overflow-hidden rounded-[21px] bg-[var(--card-bg)]">
         <div className="relative flex-1 overflow-hidden">{children}</div>
         <div className="p-6 pt-5 sm:p-7 sm:pt-5">
           <h3 className="text-[20px] tracking-[-0.025em]">{title}</h3>
@@ -48,7 +48,7 @@ export function AskFirst() {
       <fieldset className="flex flex-wrap justify-center gap-1.5 sm:max-w-[300px] sm:flex-col sm:items-stretch">
         <legend className="sr-only">When Lumi joins</legend>
         {LEVELS.map((l) => (
-          <label key={l.id} className={cn("cursor-pointer rounded-full border px-3.5 py-1.5 text-[13.5px] transition-colors sm:rounded-xl", level === l.id ? "border-lilac/50 bg-lilac/10 text-ink" : "border-white/10 text-muted hover:text-ink")}>
+          <label key={l.id} className={cn("cursor-pointer rounded-full border px-3.5 py-1.5 text-[13.5px] transition-colors sm:rounded-xl", level === l.id ? "border-lilac/50 bg-lilac/10 text-ink" : "border-fx/10 text-muted hover:text-ink")}>
             <input type="radio" name="bento-level" className="sr-only" checked={level === l.id} onChange={() => setLevel(l.id)} />
             {l.title}
           </label>
@@ -75,7 +75,7 @@ export function Bento() {
           <Tile delay={0.05} title="Notes with names and dates." body="Decisions and action items appear while people talk, each with who and when.">
             <div className="space-y-2 p-6 pb-0">
               {[["Decided", "Launch moves to the 14th"], ["Action", "Dev fixes sign-up · Tue"], ["Action", "Sam books the venue · Fri"]].map(([k, t], i) => (
-                <div key={t} className="flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5 text-[13.5px]" style={{ opacity: 1 - i * 0.18 }}>
+                <div key={t} className="flex items-center gap-2.5 rounded-xl border border-fx/[0.07] bg-fx/[0.03] px-3 py-2.5 text-[13.5px]" style={{ opacity: 1 - i * 0.18 }}>
                   {k === "Action" ? <Check size={14} className="text-lilac" /> : <span className="h-1.5 w-1.5 rounded-full bg-lilac" />}
                   {t}
                 </div>
@@ -85,7 +85,7 @@ export function Bento() {
           <Tile delay={0.05} title="Answers you can check." body="Ask anything mid-call. The answer lands in the chat with where it came from.">
             <div className="space-y-2 p-6 pb-0 text-[13.5px]">
               <p className="ml-auto w-fit rounded-2xl rounded-br-md bg-ink px-3 py-1.5 text-paper">How many fit in the hall?</p>
-              <div className="w-fit rounded-2xl rounded-bl-md border border-white/10 bg-white/[0.04] px-3 py-2">
+              <div className="w-fit rounded-2xl rounded-bl-md border border-fx/10 bg-fx/[0.04] px-3 py-2">
                 120 people.
                 <p className="mt-1 flex items-center gap-1 text-[11.5px] text-muted"><Globe size={11} /> venue website</p>
               </div>
@@ -102,7 +102,7 @@ export function Bento() {
           </Tile>
           <Tile delay={0.15} title="It all stays on your computer." body="Listening, notes and answers happen on your own machine. No cloud copy, and the audio is never kept.">
             <div className="flex items-center gap-4 p-6 pb-0">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04]"><HardDrive size={20} strokeWidth={1.5} /></span>
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-fx/10 bg-fx/[0.04]"><HardDrive size={20} strokeWidth={1.5} /></span>
               <div className="space-y-1 text-[13px]">
                 <p><span className="text-muted">Audio</span> · never kept</p>
                 <p><span className="text-muted">Notes</span> · on this computer</p>

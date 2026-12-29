@@ -75,7 +75,7 @@ export function UseCasesPage() {
                   <p className="mt-6 max-w-[480px] text-[17px] leading-relaxed text-muted">{story.body}</p>
                 </div>
                 <div className="frame-light h-[380px] sm:h-[420px]">
-                  <div className="h-full overflow-hidden rounded-[21px] bg-[#0b0a10]">{c.view()}</div>
+                  <div className="h-full overflow-hidden rounded-[21px] bg-[var(--panel)]">{c.view()}</div>
                 </div>
               </Reveal>
             );
@@ -96,16 +96,16 @@ export function UseCasesPage() {
           </div>
           <div className="mt-14 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
             <div className="frame-light">
-              <div className="h-full rounded-[21px] bg-[#0c0b11]">
+              <div className="h-full rounded-[21px] bg-[var(--card-bg)]">
                 <AskFirst />
               </div>
             </div>
             <div className="frame-light">
-              <ul className="h-full divide-y divide-white/[0.07] rounded-[21px] bg-[#0c0b11]">
+              <ul className="h-full divide-y divide-fx/[0.07] rounded-[21px] bg-[var(--card-bg)]">
                 {LEVELS.map((l) => (
                   <li key={l.id} className="px-6 py-4">
                     <p className="text-[15.5px]">
-                      {l.title} {l.tag && <span className="ml-1.5 rounded-full border border-white/10 px-2 py-0.5 text-[11.5px] text-muted">{l.tag}</span>}
+                      {l.title} {l.tag && <span className="ml-1.5 rounded-full border border-fx/10 px-2 py-0.5 text-[11.5px] text-muted">{l.tag}</span>}
                     </p>
                     <p className="mt-1 text-[14px] text-muted">{l.short}</p>
                   </li>

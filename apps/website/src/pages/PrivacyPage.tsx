@@ -49,7 +49,7 @@ export function PrivacyPage() {
         <div className="mx-auto grid max-w-[1120px] gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {POINTS.map((p, i) => (
             <Reveal key={p.t} delay={(i % 3) * 0.05} className="frame-light">
-              <div className="h-full rounded-[21px] bg-[#0c0b11] p-7">
+              <div className="h-full rounded-[21px] bg-[var(--card-bg)] p-7">
                 <p.icon size={20} strokeWidth={1.5} className="text-lilac" />
                 <h2 className="mt-8 text-[20px] tracking-[-0.025em]">{p.t}</h2>
                 <p className="mt-2 text-[15px] leading-relaxed text-muted">{p.d}</p>
@@ -81,7 +81,7 @@ export function PrivacyPage() {
       <section className="relative overflow-hidden px-5 pb-36">
         <div className="relative mx-auto max-w-[1000px] text-center">
           <LitText text="Don't take our word for it. Lumi is *open *source, so anyone can read exactly what it does." className="text-[clamp(2rem,1rem+3vw,3.8rem)] leading-[1.08] tracking-[-0.04em] text-ink" />
-          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="glass mt-12 inline-flex h-12 items-center gap-2 rounded-full px-6 text-[15px] font-medium hover:bg-white/10">
+          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="glass mt-12 inline-flex h-12 items-center gap-2 rounded-full px-6 text-[15px] font-medium hover:bg-fx/10">
             <GitHubIcon size={16} /> Read Lumi's code
           </a>
         </div>

@@ -26,16 +26,16 @@ export function HeroCTA({ center = false }: { center?: boolean; dark?: boolean }
     <div className={cn("flex flex-col gap-4", center && "items-center")}>
       <div className={cn("flex flex-col gap-3 sm:flex-row", center && "items-center")}>
         {phone ? (
-          <a href={link("download")} className={cn(pill, "bg-ink text-paper shadow-[0_10px_30px_-10px_rgba(214,204,255,0.5)] hover:bg-white")}>
+          <a href={link("download")} className={cn(pill, "bg-ink text-paper shadow-[0_10px_30px_-10px_rgba(214,204,255,0.5)] hover:bg-ink/90")}>
             Get Lumi for your computer <ArrowRight size={17} strokeWidth={2} />
           </a>
         ) : (
           <>
-            <DownloadLink href={first ?? link("download")} className={cn(pill, "bg-ink text-paper shadow-[0_10px_30px_-10px_rgba(214,204,255,0.5)] hover:bg-white")}>
+            <DownloadLink href={first ?? link("download")} className={cn(pill, "bg-ink text-paper shadow-[0_10px_30px_-10px_rgba(214,204,255,0.5)] hover:bg-ink/90")}>
               {first ? <Download size={17} strokeWidth={2} /> : null}
               Download for {label(desktop)}
             </DownloadLink>
-            <DownloadLink href={second ?? link("download")} className={cn(pill, "glass text-ink hover:bg-white/10")}>
+            <DownloadLink href={second ?? link("download")} className={cn(pill, "glass text-ink hover:bg-fx/10")}>
               Get it for {label(other)}
             </DownloadLink>
           </>

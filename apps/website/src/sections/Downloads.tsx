@@ -51,7 +51,7 @@ function filesFor(p: Platform, release: ReleaseState) {
 }
 
 function Status({ children }: { children: string }) {
-  return <span className="inline-flex h-11 w-fit items-center rounded-full border border-dashed border-white/20 px-5 text-[14px] text-muted">{children}</span>;
+  return <span className="inline-flex h-11 w-fit items-center rounded-full border border-dashed border-fx/20 px-5 text-[14px] text-muted">{children}</span>;
 }
 
 function FileLinks({ files, yours }: { files: { key: string; label: string; href: string }[]; yours: boolean }) {
@@ -63,7 +63,7 @@ function FileLinks({ files, yours }: { files: { key: string; label: string; href
           href={f.href}
           className={cn(
             "inline-flex h-11 items-center gap-2 rounded-full px-5 text-[14.5px] font-medium transition-colors",
-            i === 0 && yours ? "bg-ink text-paper hover:bg-white" : "glass hover:bg-white/10",
+            i === 0 && yours ? "bg-ink text-paper hover:bg-ink/90" : "glass hover:bg-fx/10",
           )}
         >
           <Download size={15} strokeWidth={2} /> {f.label}
@@ -77,7 +77,7 @@ function ComingSoon() {
   const { status, openDialog } = useAccount();
   return (
     <Reveal className="frame-light">
-      <div className="relative flex flex-col items-start gap-6 overflow-hidden rounded-[21px] bg-[#0c0b11] p-7 sm:flex-row sm:items-center sm:p-9">
+      <div className="relative flex flex-col items-start gap-6 overflow-hidden rounded-[21px] bg-[var(--card-bg)] p-7 sm:flex-row sm:items-center sm:p-9">
         <div aria-hidden className="spotlight pointer-events-none absolute -left-40 top-1/2 h-[520px] w-[520px] -translate-y-1/2" />
         <div className="lumi-glow relative shrink-0">
           <Mascot size={64} state="idle" />
@@ -147,7 +147,7 @@ export function Downloads() {
             const Icon = ICON[p.os as "windows" | "mac"];
             return (
               <Reveal key={p.id} delay={i * 0.06} className="frame-light">
-                <div data-platform={p.id} className="flex h-[300px] flex-col justify-between rounded-[21px] bg-[#0c0b11] p-7 sm:p-9">
+                <div data-platform={p.id} className="flex h-[300px] flex-col justify-between rounded-[21px] bg-[var(--card-bg)] p-7 sm:p-9">
                   <div className="flex items-center justify-between">
                     <Icon size={26} strokeWidth={1.25} className="text-ink/80" />
                     {yours && <span className="rounded-full bg-lilac px-2.5 py-0.5 text-[12.5px] font-medium text-paper">Your computer</span>}
@@ -166,7 +166,7 @@ export function Downloads() {
         </div>
 
         <div className="frame-light">
-          <div className="divide-y divide-white/[0.07] rounded-[21px] bg-[#0c0b11]">
+          <div className="divide-y divide-fx/[0.07] rounded-[21px] bg-[var(--card-bg)]">
             {extra.map((p) => {
               const files = filesFor(p, release);
               return (

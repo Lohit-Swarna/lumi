@@ -12,7 +12,7 @@ type Cmd = { id: string; say: string; icon: ComponentType<{ size?: number; strok
 
 const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="flex h-full flex-col">
-    <div className="flex items-center gap-2 border-b border-white/[0.07] px-4 py-3 text-[12.5px] text-muted">
+    <div className="flex items-center gap-2 border-b border-fx/[0.07] px-4 py-3 text-[12.5px] text-muted">
       <Mascot size={14} state="listening" /> <span className="text-ink">Lumi</span> · {title}
     </div>
     <div className="relative flex-1 overflow-hidden p-5">{children}</div>
@@ -20,7 +20,7 @@ const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 const Note = ({ c, children, className, style }: { c?: string; children: ReactNode; className?: string; style?: React.CSSProperties }) => (
-  <span className={cn("absolute rounded-lg border border-white/10 px-3 py-2 text-[13px] font-medium shadow-[0_14px_30px_-16px_rgba(0,0,0,0.9)]", className)} style={{ background: c ?? "#1a1922", ...style }}>
+  <span className={cn("absolute rounded-lg border border-fx/10 px-3 py-2 text-[13px] font-medium shadow-[0_14px_30px_-16px_rgba(0,0,0,0.9)]", className)} style={{ background: c ?? "var(--note)", ...style }}>
     {children}
   </span>
 );
@@ -32,7 +32,7 @@ export const COMMANDS: Cmd[] = [
     icon: PenLine,
     view: () => (
       <Panel title="Whiteboard · Offsite planning">
-        <div className="absolute inset-0" style={{ backgroundImage: "radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px)", backgroundSize: "18px 18px" }} />
+        <div className="absolute inset-0" style={{ backgroundImage: "radial-gradient(rgb(var(--fx) / 0.1) 1px, transparent 1px)", backgroundSize: "18px 18px" }} />
         <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <g stroke="rgba(214,204,255,0.35)" strokeWidth="0.4" vectorEffect="non-scaling-stroke" fill="none">
             <line x1="22" y1="18" x2="48" y2="48" vectorEffect="non-scaling-stroke" />
@@ -42,9 +42,9 @@ export const COMMANDS: Cmd[] = [
           </g>
         </svg>
         <Note style={{ left: "6%", top: "10%" }}>Lisbon or Porto?</Note>
-        <Note c="#33291b" style={{ right: "6%", top: "12%" }}>Budget: 40 people</Note>
-        <Note c="#2a2442" style={{ left: "50%", top: "44%", transform: "translateX(-50%)" }}>Team offsite in May</Note>
-        <Note c="#1c3027" style={{ left: "6%", bottom: "10%" }}>Book venue by Friday</Note>
+        <Note c="var(--note-amber)" style={{ right: "6%", top: "12%" }}>Budget: 40 people</Note>
+        <Note c="var(--note-violet)" style={{ left: "50%", top: "44%", transform: "translateX(-50%)" }}>Team offsite in May</Note>
+        <Note c="var(--note-green)" style={{ left: "6%", bottom: "10%" }}>Book venue by Friday</Note>
         <Note style={{ right: "6%", bottom: "10%" }}>Workshop on day two</Note>
       </Panel>
     ),
@@ -57,11 +57,11 @@ export const COMMANDS: Cmd[] = [
       <Panel title="Looking back">
         <div className="space-y-3">
           <p className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-[13.5px] text-paper">What did we decide last week?</p>
-          <div className="max-w-[88%] rounded-2xl rounded-bl-md border border-white/10 bg-white/[0.04] px-3.5 py-3 text-[13.5px] leading-relaxed">
+          <div className="max-w-[88%] rounded-2xl rounded-bl-md border border-fx/10 bg-fx/[0.04] px-3.5 py-3 text-[13.5px] leading-relaxed">
             Two things. The launch moved to the 14th, and Sam is booking the venue for the offsite.
             <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11.5px] text-muted">
-              <span className="rounded-full border border-white/10 px-2 py-0.5">Launch review · Tue</span>
-              <span className="rounded-full border border-white/10 px-2 py-0.5">Weekly sync · Thu</span>
+              <span className="rounded-full border border-fx/10 px-2 py-0.5">Launch review · Tue</span>
+              <span className="rounded-full border border-fx/10 px-2 py-0.5">Weekly sync · Thu</span>
             </div>
           </div>
         </div>
@@ -74,15 +74,15 @@ export const COMMANDS: Cmd[] = [
     icon: MonitorUp,
     view: () => (
       <Panel title="Reading the shared screen">
-        <div className="rounded-xl border border-white/10 bg-[#121119] p-4">
+        <div className="rounded-xl border border-fx/10 bg-[var(--well)] p-4">
           <p className="text-[12px] text-muted">Shared by Priya · Sign-ups by month</p>
           <div className="mt-3 flex h-24 items-end gap-2">
             {[38, 44, 41, 52, 61, 74].map((h, i) => (
-              <span key={i} className={cn("flex-1 rounded-t-md", i === 5 ? "bg-lilac" : "bg-white/15")} style={{ height: `${h}%` }} />
+              <span key={i} className={cn("flex-1 rounded-t-md", i === 5 ? "bg-lilac" : "bg-fx/15")} style={{ height: `${h}%` }} />
             ))}
           </div>
         </div>
-        <p className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-[13.5px] leading-relaxed">
+        <p className="mt-4 rounded-2xl border border-fx/10 bg-fx/[0.04] px-3.5 py-3 text-[13.5px] leading-relaxed">
           A bar chart of sign-ups by month. They rise steadily, and the last month is the highest.
         </p>
       </Panel>
@@ -99,7 +99,7 @@ export const COMMANDS: Cmd[] = [
             ["Marta", "¿Podemos mover la reunión al jueves?", "Can we move the meeting to Thursday?"],
             ["Marta", "El viernes tengo el día libre.", "I'm off on Friday."],
           ].map(([who, a, b]) => (
-            <div key={a} className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+            <div key={a} className="rounded-xl border border-fx/10 bg-fx/[0.03] px-3.5 py-2.5">
               <p className="text-[11.5px] text-muted">{who}</p>
               <p className="mt-0.5 text-muted">{a}</p>
               <p className="mt-1">{b}</p>
@@ -115,13 +115,13 @@ export const COMMANDS: Cmd[] = [
     icon: FileText,
     view: () => (
       <Panel title="Drafting a doc">
-        <div className="rounded-xl border border-white/10 bg-[#121119] p-5">
+        <div className="rounded-xl border border-fx/10 bg-[var(--well)] p-5">
           <p className="text-[17px] font-medium tracking-[-0.02em]">Offsite plan</p>
           <p className="mt-3 text-[11.5px] uppercase tracking-[0.12em] text-muted">Where and when</p>
           <p className="mt-1 text-[13.5px] text-ink/85">May, in Lisbon or Porto. 40 people.</p>
           <p className="mt-3 text-[11.5px] uppercase tracking-[0.12em] text-muted">Next steps</p>
           <p className="mt-1 flex items-center gap-1.5 text-[13.5px] text-ink/85"><Check size={13} className="text-lilac" /> Sam books the venue by Friday</p>
-          <span className="mt-2 inline-block h-3 w-2/3 animate-[pulse-soft_1.4s_ease-in-out_infinite] rounded bg-white/10" />
+          <span className="mt-2 inline-block h-3 w-2/3 animate-[pulse-soft_1.4s_ease-in-out_infinite] rounded bg-fx/10" />
         </div>
       </Panel>
     ),
@@ -132,9 +132,9 @@ export const COMMANDS: Cmd[] = [
     icon: Mail,
     view: () => (
       <Panel title="Recap in your mail">
-        <div className="rounded-xl border border-white/10 bg-[#121119] text-[13.5px]">
-          <div className="border-b border-white/[0.07] px-4 py-2.5 text-muted">To: the people in the call</div>
-          <div className="border-b border-white/[0.07] px-4 py-2.5">Weekly launch sync: recap</div>
+        <div className="rounded-xl border border-fx/10 bg-[var(--well)] text-[13.5px]">
+          <div className="border-b border-fx/[0.07] px-4 py-2.5 text-muted">To: the people in the call</div>
+          <div className="border-b border-fx/[0.07] px-4 py-2.5">Weekly launch sync: recap</div>
           <div className="space-y-1.5 px-4 py-3 text-ink/85">
             <p>3 decisions, 4 action items. The launch moves to the 14th, and Sam books the venue by Friday.</p>
           </div>
@@ -214,7 +214,7 @@ export function Commands() {
                     }}
                     className={cn(
                       "group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl px-4 py-3.5 text-left transition-colors",
-                      on ? "bg-white/[0.06]" : "hover:bg-white/[0.03]",
+                      on ? "bg-fx/[0.06]" : "hover:bg-fx/[0.03]",
                     )}
                   >
                     <c.icon size={18} strokeWidth={1.5} className={on ? "text-lilac" : "text-muted"} />
@@ -232,7 +232,7 @@ export function Commands() {
           </ul>
 
           <div id="hey-lumi-view" role="tabpanel" className="frame-light h-[400px] sm:h-[440px]">
-            <div className="h-full overflow-hidden rounded-[21px] bg-[#0b0a10]">
+            <div className="h-full overflow-hidden rounded-[21px] bg-[var(--panel)]">
               <AnimatePresence mode="wait" initial={false}>
                 <m.div
                   key={cmd.id}

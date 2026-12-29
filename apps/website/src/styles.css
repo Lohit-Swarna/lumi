@@ -9,52 +9,57 @@
  */
 :root,
 :root.light {
-  /* Lumi's Grid look: warm paper, hairline lines, ink type, Lumi's violet and lilac, and one warm sun. */
-  --paper: #fbfaf7;
-  --ink: #111014;
-  --line: #e4e1d8;
-  --line-dark: rgba(255, 255, 255, 0.14);
-  --violet: #7b5cff;
-  --lilac: #cfc3ff;
-  --sun: #ffb23f;
-  --mint: #bfe8d2;
+  /* Lumi at night: a deep ink page, warm white type, and Lumi as the one source of light. */
+  --paper: #09080d;
+  --ink: #f4f1ea;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-dark: rgba(255, 255, 255, 0.08);
+  --card: rgba(255, 255, 255, 0.035);
+  --card-strong: rgba(255, 255, 255, 0.06);
+  --violet: #8b6dff;
+  --lilac: #d6ccff;
+  --sun: #ffc56b;
+  --mint: #8fe3b8;
   --mm-font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
   --mm-bg: var(--paper);
-  --mm-surface-1: #ffffff;
-  --mm-surface-2: #f4f2ec;
-  --mm-surface-3: #ebe8df;
-  --mm-border: var(--line);
-  --mm-border-strong: var(--ink);
+  --mm-surface-1: #121118;
+  --mm-surface-2: #18171f;
+  --mm-surface-3: #201f28;
+  --mm-border: rgba(255, 255, 255, 0.09);
+  --mm-border-strong: rgba(255, 255, 255, 0.2);
   --mm-text: var(--ink);
-  --mm-text-muted: #57545f;
-  --mm-text-faint: #6a6773;
-  --mm-violet: #5b3df0;
-  --mm-violet-strong: #5b3df0;
-  --mm-violet-soft: rgba(91, 61, 240, 0.1);
-  --mm-blue: #2f5bd0;
-  --mm-blue-soft: rgba(47, 91, 208, 0.1);
-  --mm-green: #12804e;
-  --mm-amber: #8f5d12;
-  --mm-red: #c42f2f;
-  --mm-ring: rgba(91, 61, 240, 0.35);
-  --mm-shadow: 0 18px 40px -24px rgba(17, 16, 20, 0.35);
+  --mm-text-muted: #a7a2b3;
+  --mm-text-faint: #8f8a9c;
+  --mm-violet: #b7a4ff;
+  --mm-violet-strong: #9d85ff;
+  --mm-violet-soft: rgba(167, 139, 250, 0.14);
+  --mm-blue: #8fb0ff;
+  --mm-blue-soft: rgba(122, 162, 247, 0.14);
+  --mm-green: #6ee7a8;
+  --mm-amber: #f5c26b;
+  --mm-red: #f87171;
+  --mm-ring: rgba(183, 164, 255, 0.45);
+  --mm-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 60px -30px rgba(0, 0, 0, 0.8);
 }
 
 /* Theme switching is class based (".light" on <html>), not media-query based. */
 @custom-variant light (&:where(.light, .light *));
 
 @theme {
-  --text-display: clamp(3rem, 0.9rem + 6.6vw, 7rem);
-  --text-display--line-height: 0.96;
-  --text-display--letter-spacing: -0.055em;
-  --text-title: clamp(2.3rem, 1.2rem + 3.4vw, 4.25rem);
+  --text-display: clamp(3.4rem, 1rem + 7.4vw, 8rem);
+  --text-display--line-height: 0.94;
+  --text-display--letter-spacing: -0.025em;
+  --text-title: clamp(2.6rem, 1.3rem + 3.8vw, 4.75rem);
   --text-title--line-height: 1;
-  --text-title--letter-spacing: -0.045em;
+  --text-title--letter-spacing: -0.02em;
   --color-ink: var(--ink);
   --color-paper: var(--paper);
   --color-lilac: var(--lilac);
   --color-sun: var(--sun);
   --color-line: var(--line);
+  --color-card: var(--card);
+  --color-card-strong: var(--card-strong);
   --color-violet-brand: var(--violet);
   --color-mint: var(--mint);
   --container-page: 1312px;
@@ -81,7 +86,7 @@
   html {
     background: var(--mm-bg);
     color: var(--mm-text);
-    color-scheme: light;
+    color-scheme: dark;
     scroll-behavior: smooth;
     scroll-padding-top: 5rem;
     -webkit-text-size-adjust: 100%;
@@ -168,7 +173,7 @@
   }
   /* Lumi's look: white stickers with an ink outline and a hard ink shadow. */
   .sticker {
-    background: #fff;
+    background: var(--mm-surface-1);
     border: 1px solid var(--line);
     border-radius: 14px;
     box-shadow: var(--mm-shadow);
@@ -210,7 +215,7 @@
 .lumi .lumi-eyes,
 .lumi .lumi-ring,
 .lumi .lumi-glow {
-  transform-origin: 100px 120px;
+  transform-origin: 100px 100px;
 }
 .lumi .lumi-orb {
   animation: lumi-breathe 4s ease-in-out infinite;
@@ -399,9 +404,69 @@
 /* The Grid look                                                                                     */
 /* ------------------------------------------------------------------------------------------------ */
 h1,
-h2,
+h2 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+}
 h3 {
   font-weight: 500;
+}
+h1 em,
+h2 em {
+  font-style: italic;
+  color: var(--lilac);
+}
+.serif {
+  font-family: var(--font-serif);
+  font-weight: 400;
+}
+/* Lumi is the light in the room */
+.lumi-glow {
+  filter: drop-shadow(0 0 28px rgba(214, 204, 255, 0.55)) drop-shadow(0 0 90px rgba(139, 109, 255, 0.45));
+}
+.spotlight {
+  background: radial-gradient(closest-side, rgba(214, 204, 255, 0.22), rgba(139, 109, 255, 0.09) 45%, transparent 75%);
+}
+.glass {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+/* a hairline that catches the light along its top edge */
+.edge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.03) 40%, rgba(255, 255, 255, 0));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@keyframes breathe-glow {
+  50% {
+    opacity: 0.75;
+    transform: translateX(-50%) scale(1.06);
+  }
+}
+.breathe {
+  animation: breathe-glow 7s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .breathe {
+    animation: none;
+  }
 }
 .caret {
   display: inline-block;
@@ -494,7 +559,8 @@ h3 {
   box-shadow: 0 30px 80px -30px rgba(17, 16, 20, 0.5) !important;
 }
 .lumi-modal::backdrop {
-  background: rgba(17, 16, 20, 0.5);
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
 }
 .lumi-modal[open] {
   animation: modal-in 200ms var(--mm-ease);
@@ -512,8 +578,8 @@ h3 {
   height: 24px;
   flex-shrink: 0;
   border-radius: 999px;
-  border: 1px solid var(--ink);
-  background: #fff;
+  border: 1px solid var(--mm-border-strong);
+  background: var(--mm-surface-3);
   cursor: pointer;
   transition: background 160ms var(--mm-ease);
 }

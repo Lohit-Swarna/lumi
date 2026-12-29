@@ -51,7 +51,7 @@ function filesFor(p: Platform, release: ReleaseState) {
 }
 
 function Status({ children }: { children: string }) {
-  return <span className="inline-flex h-10 w-fit items-center border border-dashed border-ink/30 px-4 text-[14px] text-muted">{children}</span>;
+  return <span className="inline-flex h-10 w-fit items-center rounded-full border border-dashed border-white/20 px-4 text-[14px] text-muted">{children}</span>;
 }
 
 function FileLinks({ files, yours }: { files: { key: string; label: string; href: string }[]; yours: boolean }) {
@@ -62,8 +62,8 @@ function FileLinks({ files, yours }: { files: { key: string; label: string; href
           key={f.key}
           href={f.href}
           className={cn(
-            "btn-sq inline-flex h-10 items-center gap-1.5 border border-ink px-4 text-[14.5px] font-medium",
-            i === 0 && yours ? "bg-ink text-paper hover:bg-violet-brand" : "bg-white hover:bg-ink hover:text-paper",
+            "inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[14.5px] font-medium transition-colors",
+            i === 0 && yours ? "bg-ink text-paper hover:bg-white" : "glass hover:bg-white/10",
           )}
         >
           <Download size={14} strokeWidth={2} /> {f.label}
@@ -76,15 +76,18 @@ function FileLinks({ files, yours }: { files: { key: string; label: string; href
 function ComingSoon() {
   const { status, openDialog } = useAccount();
   return (
-    <Reveal className="flex flex-col items-start gap-6 border-t border-line bg-[#efeaff] p-5 sm:flex-row sm:items-center sm:p-10">
-      <Mascot size={70} state="thinking" className="shrink-0" />
-      <div className="flex-1">
-        <h3 className="text-[26px] leading-tight tracking-[-0.035em]">The first release is almost here.</h3>
-        <p className="mt-2 max-w-[560px] text-[16px] leading-relaxed text-ink/75">
+    <Reveal className="relative flex flex-col items-start gap-6 overflow-hidden border-t border-line p-5 sm:flex-row sm:items-center sm:p-10">
+      <div aria-hidden className="spotlight pointer-events-none absolute -left-40 top-1/2 h-[520px] w-[520px] -translate-y-1/2" />
+      <div className="lumi-glow relative shrink-0">
+        <Mascot size={70} state="idle" />
+      </div>
+      <div className="relative flex-1">
+        <h3 className="serif text-[34px] leading-tight">The first release is almost here.</h3>
+        <p className="mt-2 max-w-[560px] text-[16px] leading-relaxed text-muted">
           Lumi is being packaged for Windows and Mac, with Linux alongside. The buttons below switch on by themselves the moment it's out.
         </p>
       </div>
-      <div className="flex w-full flex-col gap-2.5 sm:w-auto">
+      <div className="relative flex w-full flex-col gap-2.5 sm:w-auto">
         {(status === "signed-out" || status === "signed-in") && (
           <Button size="md" onClick={() => openDialog(status === "signed-in" ? "account" : "sign-in")}>
             <Bell size={16} strokeWidth={2} /> Email me when it's out
@@ -106,13 +109,13 @@ export function Downloads() {
   const [main, extra] = [PLATFORMS.filter((p) => p.os !== "linux"), PLATFORMS.filter((p) => p.os === "linux")];
   return (
     <Section id="download">
-      <SectionHeader id="download" eyebrow="Download" title="Get Lumi for your computer.">
+      <SectionHeader id="download" eyebrow="Download" title={<>Get Lumi for <em>your computer.</em></>}>
         Made for Windows and Mac. One download, nothing else to install. Sign in with Google or GitHub and Lumi gets itself
         ready the first time you open it.
       </SectionHeader>
 
       {os === "mobile" && (
-        <p className="border-t border-line bg-white px-5 py-5 text-[16px] leading-relaxed sm:px-10">
+        <p className="border-t border-line bg-white/[0.03] px-5 py-5 text-[16px] leading-relaxed sm:px-10">
           You're on a phone or tablet. Lumi runs on Windows and Mac computers, so open this page there to install it.
         </p>
       )}
@@ -146,8 +149,8 @@ export function Downloads() {
               <div data-platform={p.id} className="flex h-full flex-col justify-between gap-10">
                 <div>
                   <div className="flex items-center gap-3">
-                    <h3 className="text-[clamp(2.4rem,1.6rem+2vw,3.5rem)] leading-none tracking-[-0.05em]">{p.name}</h3>
-                    {yours && <span className="bg-sun px-2 py-0.5 text-[12.5px] font-medium">Your computer</span>}
+                    <h3 className="serif text-[clamp(3rem,2rem+2.6vw,4.5rem)] leading-none">{p.name}</h3>
+                    {yours && <span className="rounded-full bg-lilac px-2.5 py-0.5 text-[12.5px] font-medium text-paper">Your computer</span>}
                   </div>
                   <p className="mt-3 text-[15.5px] text-muted">{p.detail}</p>
                 </div>
@@ -164,7 +167,7 @@ export function Downloads() {
           return (
             <div key={p.id} data-platform={p.id} className="grid items-center gap-4 border-b border-line px-5 py-6 sm:grid-cols-[1fr_auto] sm:px-10">
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <h3 className="text-[24px] tracking-[-0.035em]">Also on {p.name}</h3>
+                <h3 className="text-[22px] tracking-[-0.02em]">Also on {p.name}</h3>
                 <p className="text-[15px] text-muted">{p.detail}</p>
               </div>
               {files.length > 0 ? <FileLinks files={files} yours={p.os === os} /> : <Status>{release.status === "loading" ? "Checking…" : "Coming soon"}</Status>}
@@ -173,7 +176,7 @@ export function Downloads() {
         })}
         <div className="grid items-center gap-4 border-b border-line px-5 py-6 sm:grid-cols-[1fr_auto] sm:px-10">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h3 className="text-[24px] tracking-[-0.035em]">Chrome extension</h3>
+            <h3 className="text-[22px] tracking-[-0.02em]">Chrome extension</h3>
             <p className="text-[15px] text-muted">For your Google Meet tab, paired with the app</p>
           </div>
           <div>

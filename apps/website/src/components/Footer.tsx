@@ -44,7 +44,7 @@ export function Footer() {
             <ul className="mt-4 space-y-2.5">
               {g.links.map((l) => (
                 <li key={l.label}>
-                  <a href={l.href} {...(l.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="text-[15.5px] text-ink hover:text-violet">
+                  <a href={l.href} {...(l.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="text-[15.5px] text-ink/85 hover:text-lilac">
                     {l.label}
                   </a>
                 </li>

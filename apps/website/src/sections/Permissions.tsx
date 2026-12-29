@@ -21,7 +21,7 @@ export function Permissions() {
   const current = LEVELS.find((l) => l.id === level)!;
   return (
     <Section id="permissions">
-      <SectionHeader id="permissions" eyebrow="Your rules" title="You decide when it joins.">
+      <SectionHeader id="permissions" eyebrow="Your rules" title={<>You decide <em>when it joins.</em></>}>
         Out of the box Lumi always asks. Pick how forward it should be, give Meet, Teams and Zoom different rules, or pause it
         until tomorrow.
       </SectionHeader>
@@ -35,17 +35,17 @@ export function Permissions() {
                 key={l.id}
                 className={cn(
                   "flex cursor-pointer items-start gap-4 border-b border-line px-5 py-5 transition-colors last:border-b-0 sm:px-10",
-                  on ? "bg-white" : "hover:bg-ink/[0.025]",
+                  on ? "bg-white/[0.045]" : "hover:bg-white/[0.025]",
                 )}
               >
                 <input type="radio" name="join-level" value={l.id} checked={on} onChange={() => setLevel(l.id)} className="sr-only" />
-                <span aria-hidden className={cn("mt-1.5 flex h-4 w-4 shrink-0 items-center justify-center border", on ? "border-ink bg-ink" : "border-ink/40")}>
-                  {on && <span className="h-1.5 w-1.5 bg-paper" />}
+                <span aria-hidden className={cn("mt-1.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border", on ? "border-lilac bg-lilac shadow-[0_0_12px_rgba(214,204,255,0.7)]" : "border-white/30")}>
+                  {on && <span className="h-1.5 w-1.5 rounded-full bg-paper" />}
                 </span>
                 <span>
-                  <span className="flex flex-wrap items-center gap-2 text-[19px] tracking-[-0.02em]">
+                  <span className="flex flex-wrap items-center gap-2 text-[18px] tracking-[-0.015em]">
                     {l.title}
-                    {l.tag && <span className="border border-line px-1.5 text-[12px] text-muted">{l.tag}</span>}
+                    {l.tag && <span className="rounded-full border border-line px-2 text-[12px] text-muted">{l.tag}</span>}
                   </span>
                   <span className="mt-1 block text-[15px] leading-relaxed text-muted">{l.short}</span>
                 </span>
@@ -54,9 +54,8 @@ export function Permissions() {
           })}
         </fieldset>
 
-        <div className="relative flex min-h-[460px] flex-col items-center justify-center overflow-hidden bg-[#efeaff] px-6 py-14">
-          <div aria-hidden className="absolute bottom-0 left-0 h-[70px] w-[120px] bg-lilac" />
-          <div aria-hidden className="absolute bottom-0 right-0 h-[110px] w-[70px] bg-sun" />
+        <div className="relative flex min-h-[460px] flex-col items-center justify-center overflow-hidden px-6 py-14">
+          <div aria-hidden className="spotlight pointer-events-none absolute left-1/2 top-1/2 h-[620px] w-[620px] -translate-x-1/2 -translate-y-1/2" />
           <div className="min-h-[84px]" aria-live="polite">
             <AnimatePresence mode="wait" initial={false}>
               <m.p
@@ -64,14 +63,16 @@ export function Permissions() {
                 initial={reduced ? false : { opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={reduced ? undefined : { opacity: 0, transition: { duration: 0.12 } }}
-                className="max-w-[300px] rounded-2xl bg-white px-5 py-4 text-center text-[19px] leading-snug tracking-[-0.02em] shadow-[0_18px_40px_-24px_rgba(17,16,20,0.45)]"
+                className="glass edge relative max-w-[300px] rounded-2xl px-5 py-4 text-center text-[18px] leading-snug"
               >
                 {SAYS[level]}
               </m.p>
             </AnimatePresence>
           </div>
-          <Mascot size={150} state={ORB[level]} className="relative mt-6" />
-          <p className="relative mt-8 max-w-[380px] text-center text-[15.5px] leading-relaxed text-ink/75">{current.preview}</p>
+          <div className="lumi-glow relative mt-8">
+            <Mascot size={150} state={ORB[level]} />
+          </div>
+          <p className="relative mt-8 max-w-[380px] text-center text-[15.5px] leading-relaxed text-muted">{current.preview}</p>
         </div>
       </div>
     </Section>

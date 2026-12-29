@@ -1,4 +1,4 @@
-import { ArrowRight, Download } from "lucide-react";
+import { ArrowRight, Download, Play } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Mascot, type MascotState } from "../components/Mascot";
@@ -12,8 +12,10 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 type Answer = "asking" | "joined" | "declined";
 
-/** The two download cells side by side: the visitor's computer first, the other one beside it. */
-export function HeroCTA({ center = false, dark = false }: { center?: boolean; dark?: boolean }) {
+const label = (o: OS) => (o === "mac" ? "Mac" : OS_LABEL[o]);
+
+/** The main download for the visitor's computer, with the other computer and the demo beside it. */
+export function HeroCTA({ center = false }: { center?: boolean; dark?: boolean }) {
   const os = useOS();
   const release = useRelease();
   const desktop: OS = os === "mac" || os === "windows" || os === "linux" ? os : "windows";
@@ -25,42 +27,41 @@ export function HeroCTA({ center = false, dark = false }: { center?: boolean; da
   const phone = os === "mobile";
   const first = fileFor(desktop);
   const second = fileFor(other);
-  const solid = dark ? "bg-paper text-ink hover:bg-sun" : "bg-ink text-paper hover:bg-violet-brand";
-  const ghost = dark ? "text-paper hover:bg-paper/10" : "bg-white/70 text-ink hover:bg-ink hover:text-paper";
+  const pill = "inline-flex h-13 items-center gap-2 rounded-full px-7 text-[16px] font-medium transition-colors duration-200";
   return (
-    <div className={cn("flex flex-col gap-3", center && "items-center")}>
-      <div className={cn("inline-flex border", dark ? "border-paper" : "border-ink")}>
+    <div className={cn("flex flex-col gap-4", center && "items-center")}>
+      <div className={cn("flex flex-col gap-3 sm:flex-row", center && "items-center")}>
         {phone ? (
-          <a href="#download" className={cn("btn-sq inline-flex h-13 items-center gap-2 px-6 text-[16px] font-medium", solid)}>
+          <a href="#download" className={cn(pill, "bg-ink text-paper shadow-[0_10px_30px_-10px_rgba(214,204,255,0.5)] hover:bg-white")}>
             Get Lumi for your computer <ArrowRight size={17} strokeWidth={2} />
           </a>
         ) : (
           <>
-            <a href={first ?? "#download"} className={cn("btn-sq inline-flex h-13 items-center gap-2 px-6 text-[16px] font-medium", solid)}>
-              {first && <Download size={17} strokeWidth={2} />}
-              Download for {OS_LABEL[desktop] === "macOS" ? "Mac" : OS_LABEL[desktop]}
+            <a href={first ?? "#download"} className={cn(pill, "bg-ink text-paper shadow-[0_10px_30px_-10px_rgba(214,204,255,0.5)] hover:bg-white")}>
+              {first ? <Download size={17} strokeWidth={2} /> : null}
+              Download for {label(desktop)}
             </a>
-            <a
-              href={second ?? "#download"}
-              className={cn("btn-sq inline-flex h-13 items-center border-l px-6 text-[16px] font-medium", dark ? "border-paper" : "border-ink", ghost)}
-            >
-              {other === "mac" ? "Mac" : "Windows"}
+            <a href={second ?? "#download"} className={cn(pill, "glass text-ink hover:bg-white/10")}>
+              Get it for {label(other)}
             </a>
           </>
         )}
+        <a href="#demo" className={cn(pill, "px-5 text-ink/80 hover:text-ink")}>
+          <Play size={15} strokeWidth={2} /> Watch it work
+        </a>
       </div>
-      <p className={cn("text-[14px]", dark ? "text-paper/70" : "text-muted")}>
+      <p className="text-[14px] text-muted">
         {phone
           ? "Lumi is made for Windows and Mac. Open this page on your computer to install it."
           : release.status === "ready"
-            ? `Lumi ${release.version}. Free, no account needed to try.`
+            ? `Lumi ${release.version}. Free and open source.`
             : "Free and open source. The first release is almost ready."}
       </p>
     </div>
   );
 }
 
-/** Lumi on its colour block, asking to join. Its eyes follow the pointer, and Join and Not now really answer it. */
+/** Lumi, glowing, asking to join. Its eyes follow the pointer, and Join and Not now really answer it. */
 function AskingLumi() {
   const reduced = useReducedMotion();
   const [answer, setAnswer] = useState<Answer>("asking");
@@ -93,20 +94,22 @@ function AskingLumi() {
     : { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, transition: { duration: 0.12 } }, transition: { duration: 0.3, ease } };
 
   return (
-    <>
-      <div aria-live="polite" className="w-[236px] lg:mb-[56px]">
+    <div className="relative flex flex-col items-center">
+      <div ref={box} className="lumi-glow">
+        <Mascot size={148} state={state} look={look} label="Lumi, a round glowing light with two eyes" />
+      </div>
+      <div aria-live="polite" className="relative mt-6 sm:absolute sm:left-[calc(100%+20px)] sm:top-2 sm:mt-0 sm:w-[244px]">
         <AnimatePresence mode="wait" initial={false}>
-          <m.div key={answer} {...pop} className="rounded-2xl border border-line bg-white px-4 py-3.5 text-left shadow-[0_18px_40px_-24px_rgba(17,16,20,0.45)]">
+          <m.div key={answer} {...pop} className="glass edge relative rounded-2xl px-4 py-3.5 text-left">
             {answer === "asking" && (
               <>
-                <p className="text-[15px] leading-snug">
-                  <b className="font-semibold">Lumi</b> · Hey, can I join in?
-                </p>
+                <p className="text-[12px] uppercase tracking-[0.12em] text-muted">Lumi asks</p>
+                <p className="mt-1 text-[15.5px] leading-snug">Hey, can I join in?</p>
                 <div className="mt-3 flex gap-1.5">
-                  <button type="button" onClick={() => setAnswer("joined")} className="btn-sq h-8 bg-ink px-3.5 text-[13.5px] font-medium text-paper hover:bg-violet-brand">
+                  <button type="button" onClick={() => setAnswer("joined")} className="h-8 rounded-full bg-ink px-4 text-[13.5px] font-medium text-paper hover:bg-white">
                     Join
                   </button>
-                  <button type="button" onClick={() => setAnswer("declined")} className="btn-sq h-8 border border-line px-3 text-[13.5px] font-medium hover:border-ink">
+                  <button type="button" onClick={() => setAnswer("declined")} className="h-8 rounded-full border border-white/15 px-3.5 text-[13.5px] font-medium hover:bg-white/10">
                     Not now
                   </button>
                 </div>
@@ -114,20 +117,18 @@ function AskingLumi() {
             )}
             {answer === "joined" && (
               <>
-                <p className="text-[15px] leading-snug">
-                  <b className="font-semibold">Lumi</b> · I'm in. Taking notes.
-                </p>
-                <button type="button" onClick={() => setAnswer("asking")} className="mt-2 text-[13px] text-muted underline underline-offset-4">
+                <p className="text-[12px] uppercase tracking-[0.12em] text-muted">Lumi</p>
+                <p className="mt-1 text-[15.5px] leading-snug">I'm in. Taking notes.</p>
+                <button type="button" onClick={() => setAnswer("asking")} className="mt-2 text-[13px] text-muted underline underline-offset-4 hover:text-ink">
                   Start over
                 </button>
               </>
             )}
             {answer === "declined" && (
               <>
-                <p className="text-[15px] leading-snug">
-                  <b className="font-semibold">Lumi</b> · No problem. I'll stay out.
-                </p>
-                <button type="button" onClick={() => setAnswer("asking")} className="mt-2 text-[13px] text-muted underline underline-offset-4">
+                <p className="text-[12px] uppercase tracking-[0.12em] text-muted">Lumi</p>
+                <p className="mt-1 text-[15.5px] leading-snug">No problem. I'll stay out.</p>
+                <button type="button" onClick={() => setAnswer("asking")} className="mt-2 text-[13px] text-muted underline underline-offset-4 hover:text-ink">
                   Ask me again
                 </button>
               </>
@@ -135,31 +136,26 @@ function AskingLumi() {
           </m.div>
         </AnimatePresence>
       </div>
-      <div ref={box} className="hidden lg:block">
-        <Mascot size={104} state={state} look={look} label="Lumi, a violet oval with two eyes" />
-      </div>
-    </>
+    </div>
   );
 }
 
-/** Colour blocks that sit on the bottom edge of the hero, with Lumi resting on them. */
-function Blocks() {
+/** Small glass notes that drift around Lumi: what it writes down during a call. */
+function Floating() {
+  const notes = [
+    { k: "Decided · 10:12", t: "Launch moves to the 14th", c: "left-[7%] top-[16%] -rotate-3", d: 0 },
+    { k: "Action · Friday", t: "Sam books the venue", c: "right-[5%] top-[52%] rotate-2", d: 1.2 },
+    { k: "Hey Lumi", t: "How many fit in the hall?", c: "left-[9%] top-[62%] rotate-1", d: 2.1 },
+  ];
   return (
-    <>
-      <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 h-[150px] w-[110px] sm:h-[240px] sm:w-[200px]">
-        <div className="rise absolute bottom-0 left-0 h-[46%] w-[64%] bg-lilac" />
-        <div className="rise absolute bottom-[46%] left-0 h-[36%] w-[32%] rounded-t-full bg-violet-brand" style={{ animationDelay: "120ms" }} />
-        <div className="rise absolute bottom-0 left-[64%] h-[25%] w-[30%] rounded-full bg-sun" style={{ animationDelay: "240ms" }} />
-        <div className="float absolute bottom-[46%] left-[36%] w-[30%]">
-          <Mascot size={60} tone="lilac" className="h-auto w-full" />
+    <div aria-hidden className="pointer-events-none absolute inset-0 hidden xl:block">
+      {notes.map((n) => (
+        <div key={n.k} className={cn("float glass edge absolute rounded-2xl px-4 py-3 text-left", n.c)} style={{ animationDelay: `${n.d}s` }}>
+          <p className="text-[11.5px] uppercase tracking-[0.12em] text-muted">{n.k}</p>
+          <p className="mt-1 text-[15px]">{n.t}</p>
         </div>
-      </div>
-      <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 h-[170px] w-[120px] sm:h-[280px] sm:w-[220px]">
-        <div className="rise absolute bottom-0 right-0 h-[62%] w-[56%] bg-sun" style={{ animationDelay: "80ms" }} />
-        <div className="rise absolute bottom-0 right-[56%] h-[22%] w-[27%] bg-violet-brand" style={{ animationDelay: "200ms" }} />
-        <div className="rise absolute bottom-[62%] right-[6%] h-[30%] w-[38%] rounded-[50%] bg-lilac lg:hidden" style={{ animationDelay: "320ms" }} />
-      </div>
-    </>
+      ))}
+    </div>
   );
 }
 
@@ -168,48 +164,41 @@ const MARQUEE = ["Asks before it joins", "Takes the notes", "Answers when you sa
 export function Hero() {
   const reduced = useReducedMotion();
   const fade = (delay: number) =>
-    reduced ? {} : { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.7, delay, ease } };
+    reduced ? {} : { initial: { opacity: 0, y: 18, filter: "blur(6px)" }, animate: { opacity: 1, y: 0, filter: "blur(0px)" }, transition: { duration: 0.9, delay, ease } };
 
   return (
     <>
-      <section id="top" aria-labelledby="hero-title" className="border-b border-line">
-        <div className="frame relative overflow-hidden">
-          <div className="relative z-10 flex min-h-[calc(100svh-52px-58px)] flex-col items-center px-5 pb-[190px] pt-16 text-center sm:pb-[300px] sm:pt-24 lg:min-h-[680px] lg:justify-center lg:pb-24 lg:pt-20">
-            <m.p {...fade(0)} className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1 text-[13.5px] text-muted">
-              <span className="h-[7px] w-[7px] rounded-full bg-violet-brand" aria-hidden />
-              <span>
-                <span className="hidden sm:inline">Your meeting companion for </span>
-                <span className="sm:hidden">For </span>Windows and Mac
-              </span>
-            </m.p>
-            <m.h1 {...fade(0.06)} id="hero-title" className="mt-7 max-w-[960px] text-[clamp(3rem,0.9rem+6vw,6.25rem)] leading-[0.96] tracking-[-0.055em] text-ink text-balance">
-              Lumi takes the notes. You take part.
-              <span className="caret" aria-hidden />
-            </m.h1>
-            <m.p {...fade(0.14)} className="mt-7 max-w-[560px] text-[18px] leading-relaxed text-muted sm:text-[20px]">
-              A small companion at the edge of your screen. It asks before it joins your call, then takes the notes, answers when
-              you say “Hey Lumi” and shares a recap. It all runs on your computer.
-            </m.p>
-            <m.div {...fade(0.2)} className="mt-10">
-              <HeroCTA center />
-            </m.div>
-            <m.div {...fade(0.3)} className="mt-10 flex items-end gap-3 lg:absolute lg:bottom-[168px] lg:right-[10px] lg:z-20 lg:mt-0">
+      <section id="top" aria-labelledby="hero-title" className="grain relative overflow-hidden border-b border-line">
+        <div aria-hidden className="spotlight breathe pointer-events-none absolute left-1/2 top-[-120px] h-[900px] w-[1300px] -translate-x-1/2" />
+        <div className="frame relative">
+          <Floating />
+          <div className="relative z-10 flex flex-col items-center px-5 pb-24 pt-16 text-center sm:pb-28 sm:pt-20">
+            <m.div {...fade(0)}>
               <AskingLumi />
             </m.div>
+            <m.h1 {...fade(0.1)} id="hero-title" className="mt-12 max-w-[1000px] text-display text-ink text-balance">
+              Lumi takes the notes. <em>You take part.</em>
+            </m.h1>
+            <m.p {...fade(0.18)} className="mt-7 max-w-[580px] text-[18px] leading-relaxed text-muted sm:text-[20px]">
+              A small companion at the edge of your screen. It asks before it joins your call, then takes the notes, answers when
+              you say “Hey Lumi” and shares a recap. Made for Windows and Mac. It all runs on your computer.
+            </m.p>
+            <m.div {...fade(0.26)} className="mt-10">
+              <HeroCTA center />
+            </m.div>
           </div>
-          <Blocks />
         </div>
       </section>
 
       <div className="border-b border-line" aria-hidden>
-        <div className="frame overflow-hidden py-4">
+        <div className="frame overflow-hidden py-5 [mask-image:linear-gradient(90deg,transparent,#000_12%,#000_88%,transparent)]">
           <div className="marquee">
             {[0, 1].map((k) => (
               <div key={k} className="flex shrink-0 items-center">
                 {MARQUEE.map((t) => (
-                  <span key={t} className="flex items-center gap-7 px-7 text-[17px] tracking-[-0.02em] text-ink">
+                  <span key={t} className="flex items-center gap-8 px-8 text-[16px] text-muted">
                     {t}
-                    <span className="inline-block h-[14px] w-[11px] rounded-[50%] bg-violet-brand" />
+                    <span className="inline-block h-[6px] w-[6px] rounded-full bg-lilac shadow-[0_0_12px_rgba(214,204,255,0.9)]" />
                   </span>
                 ))}
               </div>

@@ -19,7 +19,7 @@ export function Privacy() {
   return (
     <Section id="privacy" dark>
       <div className="relative">
-        <SectionHeader id="privacy" eyebrow="Privacy" dark title="What's said in your meetings stays on your computer.">
+        <SectionHeader id="privacy" eyebrow="Privacy" dark title={<>What's said in your meetings <em>stays on your computer.</em></>}>
           Meetings hold the most private things people say out loud. Lumi is built so the only computer that hears them is yours.
           It's open source, so anyone can check.
         </SectionHeader>
@@ -28,25 +28,26 @@ export function Privacy() {
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-11 items-center gap-2 border border-paper px-5 text-[15px] font-medium text-paper transition-colors hover:bg-paper hover:text-ink"
+            className="glass inline-flex h-11 items-center gap-2 rounded-full px-5 text-[15px] font-medium text-ink transition-colors hover:bg-white/10"
           >
             <GitHubIcon size={16} /> Read Lumi's code
           </a>
         </div>
-        <div aria-hidden className="pointer-events-none absolute right-6 top-24 hidden lg:block">
-          <Mascot size={120} state="idle" />
+        <div aria-hidden className="spotlight pointer-events-none absolute -right-40 -top-40 h-[640px] w-[640px]" />
+        <div aria-hidden className="lumi-glow pointer-events-none absolute right-24 top-28 hidden lg:block">
+          <Mascot size={130} state="idle" />
         </div>
       </div>
-      <ul className="grid border-t border-white/15 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid border-t border-line sm:grid-cols-2 lg:grid-cols-3">
         {POINTS.map(([t, d], i) => (
           <Reveal
             as="li"
             key={t}
             delay={(i % 3) * 0.05}
-            className={cn("border-white/15 border-white/15 p-5 sm:p-8", gridCell(i, POINTS.length))}
+            className={cn("border-line p-5 sm:p-8", gridCell(i, POINTS.length))}
           >
-            <h3 className="text-[21px] tracking-[-0.03em]">{t}</h3>
-            <p className="mt-2.5 text-[15.5px] leading-relaxed text-paper/65">{d}</p>
+            <h3 className="text-[20px] tracking-[-0.02em]">{t}</h3>
+            <p className="mt-2.5 text-[15.5px] leading-relaxed text-muted">{d}</p>
           </Reveal>
         ))}
       </ul>

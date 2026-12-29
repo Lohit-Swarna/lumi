@@ -13,7 +13,7 @@ export const NAV = [
   { href: "#faq", label: "FAQ" },
 ];
 
-const cell = "flex h-full items-center border-r border-line px-5 text-[15px] text-ink transition-colors hover:bg-ink/[0.04]";
+const cell = "flex h-full items-center border-r border-line px-5 text-[15px] text-ink transition-colors hover:bg-white/[0.04]";
 
 /** The header is a row of cells split by hairlines, with the download as a solid black cell at the end. */
 export function Header() {
@@ -27,10 +27,10 @@ export function Header() {
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-40 border-b border-line bg-paper/75 backdrop-blur-xl">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:bg-white focus:px-3 focus:py-1.5 focus:text-sm"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:bg-ink focus:text-paper focus:px-3 focus:py-1.5 focus:text-sm"
       >
         Skip to content
       </a>
@@ -53,7 +53,7 @@ export function Header() {
         <div className="hidden items-center border-r border-line px-2 empty:hidden sm:flex">
           <AccountButton />
         </div>
-        <a href="#download" className="flex items-center bg-ink px-5 text-[15px] font-medium text-paper transition-colors hover:bg-violet-brand">
+        <a href="#download" className="flex items-center bg-ink px-5 text-[15px] font-medium text-paper transition-colors hover:bg-white">
           Download
         </a>
         <button

@@ -10,18 +10,18 @@ const base =
   "disabled:pointer-events-none disabled:opacity-50 " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet";
 
-/* Square buttons with hard edges, like the grid they sit in. */
+/* Soft pills: a warm white one for the main action, a glass one beside it. */
 const variants: Record<Variant, string> = {
-  primary: "bg-ink text-paper border border-ink hover:bg-violet-brand hover:border-violet-brand",
-  secondary: "bg-white text-ink border border-ink hover:bg-ink hover:text-paper",
-  ink: "bg-ink text-paper border border-ink hover:bg-violet-brand hover:border-violet-brand",
-  ghost: "text-ink/80 hover:text-ink hover:bg-ink/5",
+  primary: "bg-ink text-paper shadow-[0_0_0_1px_rgba(255,255,255,0.1),0_10px_30px_-10px_rgba(214,204,255,0.45)] hover:bg-white",
+  secondary: "glass text-ink hover:bg-white/10",
+  ink: "bg-ink text-paper hover:bg-white",
+  ghost: "text-ink/80 hover:text-ink hover:bg-white/5",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-9 px-3.5 text-[14px]",
-  md: "h-11 px-5 text-[15px]",
-  lg: "h-13 px-6 text-[16px]",
+  sm: "h-9 px-4 text-[14px] rounded-full",
+  md: "h-11 px-5 text-[15px] rounded-full",
+  lg: "h-13 px-7 text-[16px] rounded-full",
 };
 
 interface Common {

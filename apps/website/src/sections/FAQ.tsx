@@ -66,7 +66,7 @@ export function FAQ() {
     <Section id="faq">
       <div className="grid lg:grid-cols-[0.8fr_1.2fr]">
         <div className="border-b border-line lg:border-b-0 lg:border-r">
-          <SectionHeader id="faq" eyebrow="FAQ" title="Good questions." className="lg:sticky lg:top-[52px] lg:pt-14" />
+          <SectionHeader id="faq" eyebrow="FAQ" title={<>Good <em>questions.</em></>} className="lg:sticky lg:top-[52px] lg:pt-14" />
         </div>
         <Reveal>
           <Accordion.Root type="single" collapsible>
@@ -74,7 +74,7 @@ export function FAQ() {
               <Accordion.Item key={f.q} value={`q${i}`} className="border-b border-line last:border-b-0">
                 <Accordion.Header asChild>
                   <h3>
-                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 px-5 py-6 text-left text-[19px] tracking-[-0.02em] text-ink transition-colors hover:bg-ink/[0.025] sm:px-10">
+                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 px-5 py-6 text-left text-[18px] tracking-[-0.015em] text-ink transition-colors hover:bg-white/[0.025] sm:px-10">
                       {f.q}
                       <Plus
                         size={18}

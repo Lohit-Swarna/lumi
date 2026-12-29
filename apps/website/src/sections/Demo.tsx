@@ -16,11 +16,11 @@ function Placeholder() {
 export function Demo() {
   return (
     <Section id="demo">
-      <SectionHeader id="demo" eyebrow="Try it" title="Sit in on a pretend meeting.">
+      <SectionHeader id="demo" eyebrow="Try it" title={<>Sit in on a <em>pretend meeting.</em></>}>
         A short scripted call, right here in your browser. Pick a question for Lumi and press Play. Nothing you do here is
         recorded.
       </SectionHeader>
-      <Reveal className="border-t border-line p-3 sm:p-8">
+      <Reveal className="relative border-t border-line p-3 sm:p-8">
         <Suspense fallback={<Placeholder />}>
           <DemoApp />
         </Suspense>

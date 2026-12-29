@@ -67,7 +67,7 @@ function ProviderButton({ provider, onClick, busy }: { provider: Provider; onCli
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="flex h-11 w-full items-center justify-center gap-3 border border-ink bg-white text-[15px] font-medium text-ink transition-colors duration-150 hover:bg-ink hover:text-paper disabled:opacity-60"
+      className="flex h-11 w-full items-center justify-center gap-3 rounded-full border border-white/12 bg-white/[0.05] text-[15px] font-medium text-ink transition-colors duration-150 hover:bg-white/10 disabled:opacity-60"
     >
       {provider === "google" ? <GoogleIcon size={18} /> : <GitHubIcon size={18} />}
       Continue with {provider === "google" ? "Google" : "GitHub"}

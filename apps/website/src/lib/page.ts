@@ -17,6 +17,9 @@ export function currentPage(): Page {
 /** Relative link to a page (and optional section) from wherever the visitor is now. */
 export function link(to: Page, hash?: string): string {
   const root = (typeof document !== "undefined" && document.body?.dataset.root) || "./";
+  // hosts that don't open a folder's index.html by themselves get the file name spelled out
+  const explicit = typeof document !== "undefined" && document.body?.dataset.index === "file";
   const path = PAGES.find((x) => x.id === to)!.path;
-  return `${root}${path}${hash ? `#${hash}` : ""}` || "./";
+  const file = explicit ? `${path}index.html` : path;
+  return `${root}${file}${hash ? `#${hash}` : ""}` || "./";
 }

@@ -86,6 +86,8 @@ describe("downloads section", () => {
     render(<Downloads />);
     await act(async () => {});
     expect(screen.getByText("The first release is almost here.")).toBeTruthy();
+    const order = [...document.querySelectorAll("[data-platform]")].map((e) => e.getAttribute("data-platform"));
+    expect(order.slice(0, 2)).toEqual(["windows", "mac"]);
     for (const id of ["mac", "windows", "linux"]) {
       const card = document.querySelector(`[data-platform="${id}"]`) as HTMLElement;
       expect(within(card).getByText("Coming soon")).toBeTruthy();
@@ -128,7 +130,7 @@ describe("website sign-in", () => {
     await act(async () => {});
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
-    expect(screen.getAllByText(/minus the note/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/You take part/).length).toBeGreaterThan(0);
   });
 });
 

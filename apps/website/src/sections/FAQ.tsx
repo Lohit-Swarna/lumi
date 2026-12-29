@@ -40,13 +40,17 @@ const FAQS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Will it run on my computer?",
-    a: "Most likely. Lumi needs a Mac, Windows PC or Linux computer from the last few years, with 8 GB of memory (16 GB is better) and about 6 GB of free space. On a Mac it needs macOS 13 or later.",
+    a: "Most likely. Lumi is made for Windows PCs and Macs from the last few years, with 8 GB of memory (16 GB is better) and about 6 GB of free space. On a Mac it needs macOS 13 or later. There's a Linux version too.",
+  },
+  {
+    q: "Is there a phone app?",
+    a: "Not yet. Lumi needs a computer to join calls, listen and show things on your screen, so it's made for Windows and Mac first. Open this page on your computer to get it.",
   },
   {
     q: "When can I download it?",
     a: (
       <>
-        Lumi's first release for Mac, Windows and Linux is coming soon. This page lights up its download buttons the moment
+        Lumi's first release for Windows and Mac, with Linux alongside, is coming soon. This page lights up its download buttons the moment
         it's out. Questions and bug reports are welcome on{" "}
         <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer" className="text-fg underline underline-offset-4">
           GitHub
@@ -59,28 +63,30 @@ const FAQS: { q: string; a: ReactNode }[] = [
 
 export function FAQ() {
   return (
-    <Section id="faq" className="border-t-2 border-ink">
-      <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
-        <SectionHeader id="faq" eyebrow="FAQ" title="Good questions." />
+    <Section id="faq">
+      <div className="grid lg:grid-cols-[0.8fr_1.2fr]">
+        <div className="border-b border-line lg:border-b-0 lg:border-r">
+          <SectionHeader id="faq" eyebrow="FAQ" title="Good questions." className="lg:sticky lg:top-[52px] lg:pt-14" />
+        </div>
         <Reveal>
-          <Accordion.Root type="single" collapsible className="border-t-2 border-ink">
+          <Accordion.Root type="single" collapsible>
             {FAQS.map((f, i) => (
-              <Accordion.Item key={f.q} value={`q${i}`} className="border-b-2 border-ink/15">
+              <Accordion.Item key={f.q} value={`q${i}`} className="border-b border-line last:border-b-0">
                 <Accordion.Header asChild>
                   <h3>
-                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 py-6 text-left text-[18px] font-bold tracking-[-0.01em] text-ink transition-colors hover:text-violet">
+                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 px-5 py-6 text-left text-[19px] tracking-[-0.02em] text-ink transition-colors hover:bg-ink/[0.025] sm:px-10">
                       {f.q}
                       <Plus
-                        size={17}
-                        strokeWidth={1.75}
+                        size={18}
+                        strokeWidth={1.5}
                         aria-hidden
                         className="shrink-0 text-ink transition-transform duration-200 ease-[var(--mm-ease)] group-data-[state=open]:rotate-45"
                       />
                     </Accordion.Trigger>
                   </h3>
                 </Accordion.Header>
-                <Accordion.Content className="overflow-hidden text-[16px] leading-relaxed text-ink/75 data-[state=closed]:animate-[accordion-up_200ms_var(--mm-ease)] data-[state=open]:animate-[accordion-down_220ms_var(--mm-ease)]">
-                  <div className="max-w-[620px] pb-6 pr-8">{f.a}</div>
+                <Accordion.Content className="overflow-hidden text-[16px] leading-relaxed text-muted data-[state=closed]:animate-[accordion-up_200ms_var(--mm-ease)] data-[state=open]:animate-[accordion-down_220ms_var(--mm-ease)]">
+                  <div className="max-w-[640px] px-5 pb-7 sm:px-10">{f.a}</div>
                 </Accordion.Content>
               </Accordion.Item>
             ))}

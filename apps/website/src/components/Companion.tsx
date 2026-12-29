@@ -10,7 +10,8 @@ import { Mascot, type MascotState } from "./Mascot";
  * already on screen (the top and the end), and it can be closed for the rest of the visit.
  */
 const LINES: Record<string, { say: string; state: MascotState }> = {
-  story: { say: "That's me at 10:00!", state: "asking" },
+  how: { say: "That's me at 10:00!", state: "asking" },
+  "use-cases": { say: "Just say “Hey Lumi”.", state: "listening" },
   permissions: { say: "You're the boss here.", state: "idle" },
   demo: { say: "Press Play. I'm ready.", state: "listening" },
   privacy: { say: "What you say stays with you.", state: "idle" },
@@ -87,7 +88,7 @@ export function Companion() {
                 initial={reduced ? false : { opacity: 0, y: 6, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, transition: { duration: 0.15 } }}
-                className="sticker mb-8 max-w-[200px] rounded-2xl px-3.5 py-2.5 text-[14.5px] font-semibold leading-snug"
+                className="mb-10 max-w-[200px] rounded-2xl border border-line bg-white px-3.5 py-2.5 text-[14.5px] leading-snug shadow-[0_18px_40px_-24px_rgba(17,16,20,0.45)]"
                 role="status"
               >
                 {line.say}
@@ -99,9 +100,9 @@ export function Companion() {
               type="button"
               onClick={() => setTalking((v) => !v)}
               aria-label="Lumi says hello"
-              className="block rounded-full transition-transform hover:-translate-y-1"
+              className="block transition-transform hover:-translate-y-1"
             >
-              <Mascot size={wide ? 68 : 52} state={line.state} className="drop-shadow-[3px_4px_0_rgba(21,18,31,0.9)]" />
+              <Mascot size={wide ? 52 : 40} state={line.state} />
             </button>
             <button
               type="button"
@@ -114,7 +115,7 @@ export function Companion() {
                 }
               }}
               aria-label="Hide Lumi"
-              className="absolute -top-1 -left-1 hidden h-6 w-6 items-center justify-center rounded-full border-2 border-ink bg-white group-hover:flex group-focus-within:flex"
+              className="absolute -top-1 -left-2 hidden h-6 w-6 items-center justify-center rounded-full border border-line bg-white group-hover:flex group-focus-within:flex"
             >
               <X size={12} strokeWidth={3} />
             </button>

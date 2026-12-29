@@ -9,7 +9,8 @@ import { Downloads } from "./sections/Downloads";
 import { FAQ } from "./sections/FAQ";
 import { FinalCTA } from "./sections/FinalCTA";
 import { Hero } from "./sections/Hero";
-import { Story } from "./sections/Story";
+import { HowItWorks } from "./sections/HowItWorks";
+import { UseCases } from "./sections/UseCases";
 import { Permissions } from "./sections/Permissions";
 import { Privacy } from "./sections/Privacy";
 
@@ -20,7 +21,8 @@ export function App() {
         <Header />
         <main id="main" tabIndex={-1} className="outline-none">
           <Hero />
-          <Story />
+          <HowItWorks />
+          <UseCases />
           <Permissions />
           <Demo />
           <Privacy />

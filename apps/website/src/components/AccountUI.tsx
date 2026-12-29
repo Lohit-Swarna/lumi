@@ -67,7 +67,7 @@ function ProviderButton({ provider, onClick, busy }: { provider: Provider; onCli
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="flex h-11 w-full items-center justify-center gap-3 rounded-md border border-line-strong bg-surface-2 text-[15px] font-medium text-fg transition-colors duration-150 hover:bg-surface-3 disabled:opacity-60"
+      className="flex h-11 w-full items-center justify-center gap-3 border border-ink bg-white text-[15px] font-medium text-ink transition-colors duration-150 hover:bg-ink hover:text-paper disabled:opacity-60"
     >
       {provider === "google" ? <GoogleIcon size={18} /> : <GitHubIcon size={18} />}
       Continue with {provider === "google" ? "Google" : "GitHub"}
@@ -99,7 +99,7 @@ function SignInBody() {
   };
   return (
     <div className="text-center">
-      <Mascot size={72} state="asking" className="mx-auto" />
+      <Mascot size={60} state="asking" className="mx-auto" />
       <h2 className="mt-4 text-[22px] font-semibold tracking-[-0.02em]">Sign in to Lumi</h2>
       <p className="mx-auto mt-2 max-w-[320px] text-[14.5px] leading-relaxed text-muted">
         Use the Google or GitHub account you already have. There's no password to make.

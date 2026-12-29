@@ -1,7 +1,10 @@
 import { GitHubIcon } from "../components/GitHubIcon";
+import { Mascot } from "../components/Mascot";
 import { Reveal } from "../components/ui/Reveal";
+import { cn } from "../lib/cn";
+import { gridCell } from "../lib/gridCell";
+import { Section, SectionHeader } from "../components/ui/Section";
 import { GITHUB_URL } from "../config";
-import { Spark } from "./Hero";
 
 const POINTS = [
   ["It runs on your computer", "Listening, transcripts, answers and notes all happen on your own machine. There's no cloud copy."],
@@ -14,35 +17,39 @@ const POINTS = [
 
 export function Privacy() {
   return (
-    <section id="privacy" aria-labelledby="privacy-title" className="relative overflow-hidden bg-ink py-20 text-paper sm:py-28">
-      <div className="page">
-        <Reveal className="max-w-[900px]">
-          <Spark size={36} />
-          <h2 id="privacy-title" className="mt-6 text-title text-paper text-balance">
-            What's said in your meetings stays on your computer.
-          </h2>
-          <p className="mt-6 max-w-[620px] text-[19px] leading-relaxed text-paper/75">
-            Meetings hold the most private things people say out loud. Lumi is built so the only computer that hears them is yours.
-            It's open source, so anyone can check.
-          </p>
+    <Section id="privacy" dark>
+      <div className="relative">
+        <SectionHeader id="privacy" eyebrow="Privacy" dark title="What's said in your meetings stays on your computer.">
+          Meetings hold the most private things people say out loud. Lumi is built so the only computer that hears them is yours.
+          It's open source, so anyone can check.
+        </SectionHeader>
+        <div className="px-5 pb-14 sm:px-10">
           <a
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-7 inline-flex items-center gap-2 border-b-2 border-sun pb-0.5 text-[16px] font-semibold text-paper"
+            className="inline-flex h-11 items-center gap-2 border border-paper px-5 text-[15px] font-medium text-paper transition-colors hover:bg-paper hover:text-ink"
           >
             <GitHubIcon size={16} /> Read Lumi's code
           </a>
-        </Reveal>
-        <ul className="mt-16 grid gap-x-10 border-t-2 border-paper/20 sm:grid-cols-2 lg:grid-cols-3">
-          {POINTS.map(([t, d], i) => (
-            <Reveal as="li" key={t} delay={(i % 3) * 0.05} className="border-b-2 border-paper/20 py-7">
-              <h3 className="text-[19px] font-bold">{t}</h3>
-              <p className="mt-2 text-[15.5px] leading-relaxed text-paper/70">{d}</p>
-            </Reveal>
-          ))}
-        </ul>
+        </div>
+        <div aria-hidden className="pointer-events-none absolute right-6 top-24 hidden lg:block">
+          <Mascot size={120} state="idle" />
+        </div>
       </div>
-    </section>
+      <ul className="grid border-t border-white/15 sm:grid-cols-2 lg:grid-cols-3">
+        {POINTS.map(([t, d], i) => (
+          <Reveal
+            as="li"
+            key={t}
+            delay={(i % 3) * 0.05}
+            className={cn("border-white/15 border-white/15 p-5 sm:p-8", gridCell(i, POINTS.length))}
+          >
+            <h3 className="text-[21px] tracking-[-0.03em]">{t}</h3>
+            <p className="mt-2.5 text-[15.5px] leading-relaxed text-paper/65">{d}</p>
+          </Reveal>
+        ))}
+      </ul>
+    </Section>
   );
 }

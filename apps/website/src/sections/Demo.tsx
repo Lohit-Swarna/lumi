@@ -1,5 +1,4 @@
 import { lazy, Suspense } from "react";
-import { Badge } from "../components/ui/Badge";
 import { Reveal } from "../components/ui/Reveal";
 import { Section, SectionHeader } from "../components/ui/Section";
 
@@ -8,7 +7,7 @@ const DemoApp = lazy(() => import("../demo/DemoApp"));
 
 function Placeholder() {
   return (
-    <div className="card flex h-[980px] items-center justify-center text-[13px] text-muted lg:h-[700px]" aria-busy="true">
+    <div className="flex h-[980px] items-center justify-center text-[13px] text-muted lg:h-[700px]" aria-busy="true">
       Loading the demo
     </div>
   );
@@ -16,19 +15,12 @@ function Placeholder() {
 
 export function Demo() {
   return (
-    <Section id="demo" className="bg-paper">
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-        <SectionHeader id="demo" eyebrow="Try it" title="Sit in on a pretend meeting.">
-          A short scripted call, right here in your browser. Pick a question for Lumi and press Play.
-        </SectionHeader>
-        <Reveal className="shrink-0">
-          <Badge tone="neutral" className="py-1 text-[12px]">
-            <span className="h-1.5 w-1.5 rounded-full bg-faint" aria-hidden />
-            Simulated demo
-          </Badge>
-        </Reveal>
-      </div>
-      <Reveal className="mt-12">
+    <Section id="demo">
+      <SectionHeader id="demo" eyebrow="Try it" title="Sit in on a pretend meeting.">
+        A short scripted call, right here in your browser. Pick a question for Lumi and press Play. Nothing you do here is
+        recorded.
+      </SectionHeader>
+      <Reveal className="border-t border-line p-3 sm:p-8">
         <Suspense fallback={<Placeholder />}>
           <DemoApp />
         </Suspense>

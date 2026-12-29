@@ -31,7 +31,7 @@ const FAQS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Do I need an account?",
-    a: "In the app, you sign in with the Google or GitHub account you already have, so there's nothing new to sign up for. Your meetings and notes still stay on your computer. Signing in on this website is optional: it lets us email you about new releases, and you can delete it at any time.",
+    a: "In the app, you sign in with the Google or GitHub account you already have, so there's nothing new to sign up for. Your meetings and notes still stay on your computer. On this website, the same sign-in gets you the download and, if you like, an email when there's a new version. You can delete it at any time.",
   },
   {
     q: "Is it really free?",

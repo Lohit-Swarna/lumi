@@ -27,10 +27,26 @@ interface AccountContext {
   /** which dialog is open, so the header and the page can open the same ones */
   dialog: "sign-in" | "account" | null;
   openDialog: (d: "sign-in" | "account" | null) => void;
+  /** start a download; visitors who aren't signed in sign in first, and the download starts when they're back */
+  requestDownload: (url: string) => void;
+  /** why the sign-in dialog is open: a download waits on it */
+  purpose: "download" | null;
+  /** true right after a download started on its own following sign-in */
+  started: boolean;
+  /** whether the person asked for release emails while signing in */
+  setWantsMail: (on: boolean) => void;
+  wantsMail: boolean;
 }
 
 const Ctx = createContext<AccountContext | null>(null);
 const RETURN_KEY = "lumi-open-account";
+const PENDING_KEY = "lumi-pending-download";
+const MAIL_KEY = "lumi-wants-mail";
+
+/** Only Lumi's own release files may be started after a sign-in. */
+export function isReleaseFile(url: unknown): url is string {
+  return typeof url === "string" && /^https:\/\/github\.com\/Lohit-Swarna\/lumi\/releases\/download\/[^/?#]+\/[^/?#]+$/.test(url);
+}
 
 /** Only pictures from the two sign-in providers are shown (the page's security policy allows just these). */
 export function safeAvatar(url: unknown): string | null {
@@ -65,6 +81,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"sign-in" | "account" | null>(null);
+  const [purpose, setPurpose] = useState<"download" | null>(null);
+  const [started, setStarted] = useState(false);
+  const [wantsMail, setWantsMail] = useState(true);
   const client = useRef<SupabaseClient | null>(null);
 
   const loadProfile = useCallback(async (s: Session) => {
@@ -80,6 +99,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       },
       { onConflict: "id", ignoreDuplicates: false },
     );
+    // they asked for release emails in the sign-in dialog
+    if (sessionStorage.getItem(MAIL_KEY) === "1") {
+      sessionStorage.removeItem(MAIL_KEY);
+      await sb.from("profiles").update({ notify_release: true, updated_at: new Date().toISOString() }).eq("id", s.user.id);
+    }
     const { data } = await sb.from("profiles").select("name, notify_release, created_at").eq("id", s.user.id).maybeSingle();
     setAccount(fromSession(s, data));
   }, []);
@@ -109,7 +133,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         setStatus("signed-in");
         setAccount(fromSession(data.session));
         loadProfile(data.session).catch(() => undefined);
-        if (sessionStorage.getItem(RETURN_KEY)) {
+        const pending = sessionStorage.getItem(PENDING_KEY);
+        sessionStorage.removeItem(PENDING_KEY);
+        if (isReleaseFile(pending)) {
+          // back from signing in to download: start it straight away
+          sessionStorage.removeItem(RETURN_KEY);
+          setStarted(true);
+          setDialog("account");
+          window.location.assign(pending);
+        } else if (sessionStorage.getItem(RETURN_KEY)) {
           sessionStorage.removeItem(RETURN_KEY);
           setDialog("account");
         }
@@ -138,11 +170,37 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (!sb) return;
     setError(null);
     sessionStorage.setItem(RETURN_KEY, "1");
+    if (wantsMail) sessionStorage.setItem(MAIL_KEY, "1");
+    else sessionStorage.removeItem(MAIL_KEY);
     const { error } = await sb.auth.signInWithOAuth({
       provider,
       options: { redirectTo: location.origin + location.pathname },
     });
     if (error) setError("Sign-in didn't start. Please try again.");
+  }, [wantsMail]);
+
+  const requestDownload = useCallback(
+    (url: string) => {
+      if (status === "signed-in" || status === "off") {
+        window.location.assign(url);
+        return;
+      }
+      if (isReleaseFile(url)) sessionStorage.setItem(PENDING_KEY, url);
+      setPurpose("download");
+      setDialog("sign-in");
+    },
+    [status],
+  );
+
+  const openDialog = useCallback((d: "sign-in" | "account" | null) => {
+    if (d !== "sign-in") {
+      setPurpose(null);
+      if (d === null) {
+        setStarted(false);
+        sessionStorage.removeItem(PENDING_KEY);
+      }
+    }
+    setDialog(d);
   }, []);
 
   const signOut = useCallback(async () => {
@@ -177,8 +235,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AccountContext>(
-    () => ({ status, account, error, signIn, signOut, setNotify, deleteAccount, dialog, openDialog: setDialog }),
-    [status, account, error, signIn, signOut, setNotify, deleteAccount, dialog],
+    () => ({ status, account, error, signIn, signOut, setNotify, deleteAccount, dialog, openDialog, requestDownload, purpose, started, wantsMail, setWantsMail }),
+    [status, account, error, signIn, signOut, setNotify, deleteAccount, dialog, openDialog, requestDownload, purpose, started, wantsMail],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -193,6 +251,11 @@ const OFF: AccountContext = {
   deleteAccount: async () => undefined,
   dialog: null,
   openDialog: () => undefined,
+  requestDownload: (url: string) => window.location.assign(url),
+  purpose: null,
+  started: false,
+  wantsMail: false,
+  setWantsMail: () => undefined,
 };
 
 export function useAccount(): AccountContext {

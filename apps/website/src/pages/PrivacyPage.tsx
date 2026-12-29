@@ -73,7 +73,7 @@ export function PrivacyPage() {
             ))}
           </dl>
           <p className="mt-6 max-w-[640px] text-[14.5px] leading-relaxed text-muted">
-            The first time you open Lumi it downloads what it needs to work, once. Signing in on this website is optional and only used to email you about releases.
+            The first time you open Lumi it downloads what it needs to work, once. Signing in on this website uses only your name and email, to give you the download and, if you ask, tell you about new versions.
           </p>
         </div>
       </section>

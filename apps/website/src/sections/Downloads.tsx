@@ -1,7 +1,8 @@
 import { ArrowUpRight, Bell, Download, Laptop, Monitor, Puzzle, Terminal } from "lucide-react";
 import { GitHubIcon } from "../components/GitHubIcon";
 import { Mascot } from "../components/Mascot";
-import { Button, ButtonLink } from "../components/ui/Button";
+import { DownloadLink } from "../components/DownloadLink";
+import { Button, ButtonLink, buttonClass } from "../components/ui/Button";
 import { Reveal } from "../components/ui/Reveal";
 import { CHROME_STORE_URL, GITHUB_URL, type DownloadKey } from "../config";
 import { useAccount } from "../lib/account/AccountProvider";
@@ -57,7 +58,7 @@ function FileLinks({ files, yours }: { files: { key: string; label: string; href
   return (
     <div className="flex flex-wrap gap-2">
       {files.map((f, i) => (
-        <a
+        <DownloadLink
           key={f.key}
           href={f.href}
           className={cn(
@@ -66,7 +67,7 @@ function FileLinks({ files, yours }: { files: { key: string; label: string; href
           )}
         >
           <Download size={15} strokeWidth={2} /> {f.label}
-        </a>
+        </DownloadLink>
       ))}
     </div>
   );
@@ -122,9 +123,9 @@ export function Downloads() {
         {release.status === "ready" ? (
           <Reveal className="flex flex-col items-start gap-4 py-2 sm:flex-row sm:items-center">
             {mine && (
-              <ButtonLink href={mine} size="lg">
+              <DownloadLink href={mine} className={buttonClass("primary", "lg")}>
                 <Download size={18} strokeWidth={2} /> Download for {OS_LABEL[os]}
-              </ButtonLink>
+              </DownloadLink>
             )}
             <p className="text-[15px] text-muted">
               Lumi {release.version}, free.{" "}

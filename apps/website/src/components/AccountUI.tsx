@@ -91,7 +91,7 @@ export function AccountDialogs() {
 }
 
 function SignInBody() {
-  const { signIn, error } = useAccount();
+  const { signIn, error, purpose, wantsMail, setWantsMail } = useAccount();
   const [busy, setBusy] = useState<Provider | null>(null);
   const go = (p: Provider) => {
     setBusy(p);
@@ -100,20 +100,26 @@ function SignInBody() {
   return (
     <div className="text-center">
       <Mascot size={60} state="asking" className="mx-auto" />
-      <h2 className="mt-4 text-[22px] font-semibold tracking-[-0.02em]">Sign in to Lumi</h2>
+      <h2 className="mt-4 text-[22px] font-semibold tracking-[-0.02em]">{purpose === "download" ? "One click and it's yours" : "Sign in to Lumi"}</h2>
       <p className="mx-auto mt-2 max-w-[320px] text-[14.5px] leading-relaxed text-muted">
-        Use the Google or GitHub account you already have. There's no password to make.
+        {purpose === "download"
+          ? "Continue with the Google or GitHub account you already have. Your download starts right after."
+          : "Use the Google or GitHub account you already have. There's no password to make."}
       </p>
       <div className="mt-6 space-y-2.5">
         <ProviderButton provider="google" onClick={() => go("google")} busy={busy !== null} />
         <ProviderButton provider="github" onClick={() => go("github")} busy={busy !== null} />
       </div>
+      <label className="mt-5 flex cursor-pointer items-start gap-2.5 text-left text-[13.5px] leading-snug text-muted">
+        <input type="checkbox" checked={wantsMail} onChange={(e) => setWantsMail(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--violet)]" />
+        <span>Email me when there's a new version of Lumi. Don't worry, we won't spam you.</span>
+      </label>
       {error && (
         <p role="alert" className="mt-4 text-[13.5px] text-bad">
           {error}
         </p>
       )}
-      <p className="mt-6 text-[12.5px] leading-relaxed text-faint">
+      <p className="mt-5 text-[12.5px] leading-relaxed text-faint">
         We keep your name, picture and email, and nothing from your meetings. You can delete your account at any time.
       </p>
     </div>
@@ -121,7 +127,7 @@ function SignInBody() {
 }
 
 function AccountBody() {
-  const { account, setNotify, signOut, deleteAccount, error } = useAccount();
+  const { account, setNotify, signOut, deleteAccount, error, started } = useAccount();
   const release = useRelease();
   const os = useOS();
   const [confirming, setConfirming] = useState(false);
@@ -143,7 +149,12 @@ function AccountBody() {
       </div>
 
       <div className="mt-6 rounded-lg border border-line bg-surface-2 p-4">
-        {file ? (
+        {started ? (
+          <>
+            <p className="text-[14px] font-medium">Your download has started</p>
+            <p className="mt-1 text-[13.5px] leading-relaxed text-muted">Open the file when it finishes, then sign in to the app with the same account.</p>
+          </>
+        ) : file ? (
           <>
             <p className="text-[14px] font-medium">Lumi {release.status === "ready" ? release.version : ""} is ready for {OS_LABEL[os]}</p>
             <ButtonLink href={file} size="md" className="mt-3 w-full">

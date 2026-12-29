@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { App } from "./App";
 import { GITHUB_URL, LATEST_RELEASE_API, RELEASE_ASSETS } from "./config";
 import { readAccountConfig } from "./lib/account/config";
-import { safeAvatar } from "./lib/account/AccountProvider";
+import { isReleaseFile, safeAvatar } from "./lib/account/AccountProvider";
 import { readRelease, resetReleaseCache } from "./lib/release";
 import { Footer } from "./components/Footer";
 import { Downloads } from "./sections/Downloads";
@@ -131,6 +131,36 @@ describe("website sign-in", () => {
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
     expect(screen.getAllByText(/remembered/).length).toBeGreaterThan(0);
+  });
+});
+
+describe("download needs a sign-in", () => {
+  it("only starts Lumi's own release files after a sign-in", () => {
+    expect(isReleaseFile(GH + "Lumi-windows-x64-setup.exe")).toBe(true);
+    expect(isReleaseFile("https://evil.example/Lumi.exe")).toBe(false);
+    expect(isReleaseFile("https://github.com/someone/else/releases/download/v1/x.exe")).toBe(false);
+    expect(isReleaseFile(null)).toBe(false);
+  });
+
+  it("asks a signed-out visitor to sign in instead of downloading", async () => {
+    mockFetch(RELEASE, { supabaseUrl: "https://abcdefghijklmnopqrst.supabase.co", supabaseAnonKey: "sb_publishable_" + "a".repeat(30) });
+    vi.doMock("@supabase/supabase-js", () => ({
+      createClient: () => ({
+        auth: {
+          getSession: async () => ({ data: { session: null } }),
+          onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+        },
+      }),
+    }));
+    render(<App page="download" />);
+    for (let i = 0; i < 6; i++) await act(async () => {});
+    const link = document.querySelector('[data-platform="windows"] a') as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe(GH + "Lumi-windows-x64-setup.exe");
+    act(() => {
+      link.click();
+    });
+    expect(sessionStorage.getItem("lumi-pending-download")).toBe(GH + "Lumi-windows-x64-setup.exe");
+    vi.doUnmock("@supabase/supabase-js");
   });
 });
 

@@ -114,15 +114,21 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe("no technology names on the website", () => {
-  it("the rendered page never names the technology behind Lumi", async () => {
-    render(<App />);
+  it("the rendered pages never name the technology behind Lumi", async () => {
+    for (const page of ["home", "privacy", "download"] as const) {
+      render(<App page={page} />);
+      const text = pageText();
+      expect(text).toMatch(/Lumi/);
+      expect(findings(text, ALL_RE), page).toEqual([]);
+      cleanup();
+    }
+    render(<App page="use-cases" />);
     // the demo is loaded lazily; wait for it
     await screen.findByRole("button", { name: "Play the simulated call" }, { timeout: 8000 });
     const text = pageText();
-    expect(text).toMatch(/Lumi/);
     expect(text).toMatch(/Hey, can I join in\?/);
     expect(findings(text, ALL_RE)).toEqual([]);
-  });
+  }, 15000);
 
   it("every FAQ answer is plain too (answers are only in the page once opened)", () => {
     render(<FAQ />);

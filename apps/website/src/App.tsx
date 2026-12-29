@@ -1,38 +1,33 @@
 import { domAnimation, LazyMotion } from "motion/react";
+import type { ComponentType } from "react";
 import { AccountDialogs } from "./components/AccountUI";
-import { Companion } from "./components/Companion";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { AccountProvider } from "./lib/account/AccountProvider";
-import { Demo } from "./sections/Demo";
-import { Downloads } from "./sections/Downloads";
-import { FAQ } from "./sections/FAQ";
-import { FinalCTA } from "./sections/FinalCTA";
-import { Hero } from "./sections/Hero";
-import { HowItWorks } from "./sections/HowItWorks";
-import { UseCases } from "./sections/UseCases";
-import { Permissions } from "./sections/Permissions";
-import { Privacy } from "./sections/Privacy";
+import { currentPage, type Page } from "./lib/page";
+import { DownloadPage } from "./pages/DownloadPage";
+import { HomePage } from "./pages/HomePage";
+import { PrivacyPage } from "./pages/PrivacyPage";
+import { UseCasesPage } from "./pages/UseCasesPage";
 
-export function App() {
+const VIEWS: Record<Page, ComponentType> = {
+  home: HomePage,
+  "use-cases": UseCasesPage,
+  privacy: PrivacyPage,
+  download: DownloadPage,
+};
+
+export function App({ page }: { page?: Page }) {
+  const View = VIEWS[page ?? currentPage()];
   return (
     <AccountProvider>
-      <LazyMotion features={domAnimation} strict>
+      <LazyMotion features={domAnimation}>
         <Header />
         <main id="main" tabIndex={-1} className="outline-none">
-          <Hero />
-          <HowItWorks />
-          <UseCases />
-          <Permissions />
-          <Demo />
-          <Privacy />
-          <Downloads />
-          <FAQ />
-          <FinalCTA />
+          <View />
         </main>
         <Footer />
         <AccountDialogs />
-        <Companion />
       </LazyMotion>
     </AccountProvider>
   );

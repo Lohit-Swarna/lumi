@@ -130,7 +130,7 @@ describe("website sign-in", () => {
     await act(async () => {});
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
-    expect(screen.getAllByText(/You take part/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/remembered/).length).toBeGreaterThan(0);
   });
 });
 

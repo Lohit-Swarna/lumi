@@ -2,7 +2,6 @@ import * as Accordion from "@radix-ui/react-accordion";
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Reveal } from "../components/ui/Reveal";
-import { Section, SectionHeader } from "../components/ui/Section";
 import { ISSUES_URL } from "../config";
 
 const FAQS: { q: string; a: ReactNode }[] = [
@@ -63,36 +62,34 @@ const FAQS: { q: string; a: ReactNode }[] = [
 
 export function FAQ() {
   return (
-    <Section id="faq">
-      <div className="grid lg:grid-cols-[0.8fr_1.2fr]">
-        <div className="border-b border-line lg:border-b-0 lg:border-r">
-          <SectionHeader id="faq" eyebrow="FAQ" title={<>Good <em>questions.</em></>} className="lg:sticky lg:top-[52px] lg:pt-14" />
+    <section id="faq" aria-labelledby="faq-title" className="px-5 pb-28 sm:pb-36">
+      <div className="mx-auto grid max-w-[1120px] gap-12 lg:grid-cols-[0.75fr_1.25fr] lg:gap-20">
+        <div>
+          <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Questions</p>
+          <h2 id="faq-title" className="mt-5 text-title text-ink">
+            Good <em>questions.</em>
+          </h2>
         </div>
         <Reveal>
-          <Accordion.Root type="single" collapsible>
+          <Accordion.Root type="single" collapsible className="border-t border-line">
             {FAQS.map((f, i) => (
-              <Accordion.Item key={f.q} value={`q${i}`} className="border-b border-line last:border-b-0">
+              <Accordion.Item key={f.q} value={`q${i}`} className="border-b border-line">
                 <Accordion.Header asChild>
                   <h3>
-                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 px-5 py-6 text-left text-[18px] tracking-[-0.015em] text-ink transition-colors hover:bg-white/[0.025] sm:px-10">
+                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 py-5 text-left text-[17px] tracking-[-0.015em] text-ink transition-colors hover:text-lilac">
                       {f.q}
-                      <Plus
-                        size={18}
-                        strokeWidth={1.5}
-                        aria-hidden
-                        className="shrink-0 text-ink transition-transform duration-200 ease-[var(--mm-ease)] group-data-[state=open]:rotate-45"
-                      />
+                      <Plus size={18} strokeWidth={1.5} aria-hidden className="shrink-0 text-muted transition-transform duration-200 ease-[var(--mm-ease)] group-data-[state=open]:rotate-45" />
                     </Accordion.Trigger>
                   </h3>
                 </Accordion.Header>
-                <Accordion.Content className="overflow-hidden text-[16px] leading-relaxed text-muted data-[state=closed]:animate-[accordion-up_200ms_var(--mm-ease)] data-[state=open]:animate-[accordion-down_220ms_var(--mm-ease)]">
-                  <div className="max-w-[640px] px-5 pb-7 sm:px-10">{f.a}</div>
+                <Accordion.Content className="overflow-hidden text-[15.5px] leading-relaxed text-muted data-[state=closed]:animate-[accordion-up_200ms_var(--mm-ease)] data-[state=open]:animate-[accordion-down_220ms_var(--mm-ease)]">
+                  <div className="max-w-[640px] pb-6 pr-8">{f.a}</div>
                 </Accordion.Content>
               </Accordion.Item>
             ))}
           </Accordion.Root>
         </Reveal>
       </div>
-    </Section>
+    </section>
   );
 }

@@ -1,24 +1,28 @@
-import { Menu, X } from "lucide-react";
+import { ArrowUpRight, Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { GITHUB_URL } from "../config";
+import { cn } from "../lib/cn";
+import { currentPage, link } from "../lib/page";
 import { AccountButton } from "./AccountUI";
-import { GitHubIcon } from "./GitHubIcon";
 import { Logo } from "./Logo";
 
-export const NAV = [
-  { href: "#how", label: "How it works" },
-  { href: "#use-cases", label: "Hey Lumi" },
-  { href: "#permissions", label: "Your rules" },
-  { href: "#privacy", label: "Privacy" },
-  { href: "#faq", label: "FAQ" },
-];
+const NAV = [
+  { to: "use-cases", label: "Use cases" },
+  { to: "privacy", label: "Privacy" },
+] as const;
 
-const cell = "flex h-full items-center border-r border-line px-5 text-[15px] text-ink transition-colors hover:bg-white/[0.04]";
-
-/** The header is a row of cells split by hairlines, with the download as a solid black cell at the end. */
+/** A floating bar of frosted glass that sits above the page. */
 export function Header() {
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const page = currentPage();
 
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 12);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -27,59 +31,66 @@ export function Header() {
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper/75 backdrop-blur-xl">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:bg-ink focus:text-paper focus:px-3 focus:py-1.5 focus:text-sm"
-      >
+    <header className="fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-5 sm:pt-4">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-full focus:bg-ink focus:px-3 focus:py-1.5 focus:text-sm focus:text-paper">
         Skip to content
       </a>
-      <div className="flex h-[52px] items-stretch">
-        <a href="#top" aria-label="Lumi, back to top" className="flex items-center border-r border-line px-5">
+      <div
+        className={cn(
+          "mx-auto flex h-14 max-w-[1120px] items-center gap-2 rounded-full border px-2 pl-5 transition-[background-color,border-color,box-shadow] duration-300",
+          scrolled || open ? "border-white/10 bg-[#0d0c12]/75 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl" : "border-transparent bg-transparent",
+        )}
+      >
+        <a href={link("home")} aria-label="Lumi home" className="mr-4 flex items-center">
           <Logo />
         </a>
-        <nav aria-label="Primary" className="hidden lg:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
           {NAV.map((n) => (
-            <a key={n.href} href={n.href} className={cell}>
+            <a
+              key={n.to}
+              href={link(n.to)}
+              aria-current={page === n.to ? "page" : undefined}
+              className={cn("rounded-full px-3.5 py-2 text-[14.5px] transition-colors", page === n.to ? "text-ink" : "text-muted hover:text-ink")}
+            >
               {n.label}
             </a>
           ))}
+          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-[14.5px] text-muted transition-colors hover:text-ink">
+            GitHub <ArrowUpRight size={13} />
+          </a>
         </nav>
-        <div className="flex-1" />
-        <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={"hidden border-l sm:flex " + cell}>
-          <GitHubIcon size={16} />
-          <span className="ml-2">GitHub</span>
-        </a>
-        <div className="hidden items-center border-r border-line px-2 empty:hidden sm:flex">
-          <AccountButton />
+        <div className="ml-auto flex items-center gap-1.5">
+          <div className="hidden md:block">
+            <AccountButton />
+          </div>
+          <a href={link("download")} className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14.5px] font-medium text-paper transition-colors hover:bg-white">
+            Download
+          </a>
+          <button
+            type="button"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-ink hover:bg-white/10 md:hidden"
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? <X size={19} strokeWidth={1.75} /> : <Menu size={19} strokeWidth={1.75} />}
+          </button>
         </div>
-        <a href="#download" className="flex items-center bg-ink px-5 text-[15px] font-medium text-paper transition-colors hover:bg-white">
-          Download
-        </a>
-        <button
-          type="button"
-          className="flex w-[52px] items-center justify-center border-l border-line text-ink lg:hidden"
-          aria-expanded={open}
-          aria-controls="mobile-nav"
-          aria-label={open ? "Close menu" : "Open menu"}
-          onClick={() => setOpen((v) => !v)}
-        >
-          {open ? <X size={20} strokeWidth={1.75} /> : <Menu size={20} strokeWidth={1.75} />}
-        </button>
       </div>
       {open && (
-        <nav id="mobile-nav" aria-label="Mobile" className="border-t border-line bg-paper lg:hidden">
-          <ul className="flex flex-col">
-            {NAV.map((n) => (
-              <li key={n.href} className="border-b border-line">
-                <a href={n.href} onClick={() => setOpen(false)} className="block px-5 py-4 text-[20px] tracking-[-0.02em] text-ink">
+        <nav id="mobile-nav" aria-label="Mobile" className="glass mx-auto mt-2 max-w-[1120px] rounded-3xl p-2 md:hidden">
+          <ul>
+            {[{ to: "home", label: "Home" } as const, ...NAV, { to: "download", label: "Download" } as const].map((n) => (
+              <li key={n.to}>
+                <a href={link(n.to)} onClick={() => setOpen(false)} className="block rounded-2xl px-4 py-3 text-[18px] text-ink hover:bg-white/5">
                   {n.label}
                 </a>
               </li>
             ))}
-            <li className="flex items-center justify-between gap-4 px-5 py-4">
-              <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-[16px] text-ink">
-                <GitHubIcon size={16} /> Lumi on GitHub
+            <li className="flex items-center justify-between gap-3 px-4 py-3">
+              <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[15px] text-muted">
+                Lumi on GitHub <ArrowUpRight size={13} />
               </a>
               <AccountButton />
             </li>

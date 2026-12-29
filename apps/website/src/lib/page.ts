@@ -1,0 +1,22 @@
+/** The site has four pages. Each page's HTML file says which it is and where the site's root is. */
+export type Page = "home" | "use-cases" | "privacy" | "download";
+
+export const PAGES: { id: Page; label: string; path: string }[] = [
+  { id: "home", label: "Home", path: "" },
+  { id: "use-cases", label: "Use cases", path: "use-cases/" },
+  { id: "privacy", label: "Privacy", path: "privacy/" },
+  { id: "download", label: "Download", path: "download/" },
+];
+
+export function currentPage(): Page {
+  if (typeof document === "undefined") return "home";
+  const p = document.body?.dataset.page as Page | undefined;
+  return p && PAGES.some((x) => x.id === p) ? p : "home";
+}
+
+/** Relative link to a page (and optional section) from wherever the visitor is now. */
+export function link(to: Page, hash?: string): string {
+  const root = (typeof document !== "undefined" && document.body?.dataset.root) || "./";
+  const path = PAGES.find((x) => x.id === to)!.path;
+  return `${root}${path}${hash ? `#${hash}` : ""}` || "./";
+}

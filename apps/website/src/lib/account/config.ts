@@ -22,7 +22,8 @@ export function readAccountConfig(raw: unknown): AccountConfig | null {
 
 export async function loadAccountConfig(): Promise<AccountConfig | null> {
   try {
-    const res = await fetch("./site-config.json", { cache: "no-cache" });
+    const root = (typeof document !== "undefined" && document.body?.dataset.root) || "./";
+    const res = await fetch(`${root}site-config.json`, { cache: "no-cache" });
     if (!res.ok) return null;
     return readAccountConfig(await res.json());
   } catch {

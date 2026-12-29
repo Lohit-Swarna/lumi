@@ -1,23 +1,24 @@
 import { GITHUB_URL, ISSUES_URL } from "../config";
+import { link } from "../lib/page";
 import { Logo } from "./Logo";
 
 const GROUPS: { title: string; links: { label: string; href: string; ext?: boolean }[] }[] = [
   {
     title: "Lumi",
     links: [
-      { label: "How it works", href: "#how" },
-      { label: "Hey Lumi", href: "#use-cases" },
-      { label: "Your rules", href: "#permissions" },
-      { label: "Try the demo", href: "#demo" },
+      { label: "Home", href: link("home") },
+      { label: "Use cases", href: link("use-cases") },
+      { label: "Try the demo", href: link("use-cases", "demo") },
+      { label: "Privacy", href: link("privacy") },
     ],
   },
   {
     title: "Get it",
     links: [
-      { label: "Windows", href: "#download" },
-      { label: "Mac", href: "#download" },
-      { label: "Linux", href: "#download" },
-      { label: "FAQ", href: "#faq" },
+      { label: "Windows", href: link("download") },
+      { label: "Mac", href: link("download") },
+      { label: "Linux", href: link("download") },
+      { label: "Questions", href: link("download", "faq") },
     ],
   },
   {
@@ -25,26 +26,25 @@ const GROUPS: { title: string; links: { label: string; href: string; ext?: boole
     links: [
       { label: "GitHub", href: GITHUB_URL, ext: true },
       { label: "Report a problem", href: ISSUES_URL, ext: true },
-      { label: "Privacy", href: "#privacy" },
     ],
   },
 ];
 
 export function Footer() {
   return (
-    <footer className="bg-paper">
-      <div className="frame grid border-b border-line md:grid-cols-[1.4fr_1fr_1fr_1fr]">
-        <div className="border-b border-line p-5 sm:p-10 md:border-b-0 md:border-r">
+    <footer className="border-t border-line px-5">
+      <div className="mx-auto grid max-w-[1120px] gap-10 py-16 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div>
           <Logo />
-          <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-muted">Your meeting companion for Windows and Mac. It always asks first.</p>
+          <p className="mt-4 max-w-xs text-[14.5px] leading-relaxed text-muted">Meetings, remembered. A free companion for Windows and Mac.</p>
         </div>
-        {GROUPS.map((g, i) => (
-          <nav key={g.title} aria-label={g.title} className={"border-b border-line p-5 sm:p-10 md:border-b-0 " + (i < GROUPS.length - 1 ? "md:border-r" : "")}>
-            <p className="text-[14px] text-muted">{g.title}</p>
+        {GROUPS.map((g) => (
+          <nav key={g.title} aria-label={g.title}>
+            <p className="text-[13px] text-muted">{g.title}</p>
             <ul className="mt-4 space-y-2.5">
               {g.links.map((l) => (
                 <li key={l.label}>
-                  <a href={l.href} {...(l.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="text-[15.5px] text-ink/85 hover:text-lilac">
+                  <a href={l.href} {...(l.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="text-[15px] text-ink/85 transition-colors hover:text-lilac">
                     {l.label}
                   </a>
                 </li>
@@ -53,7 +53,7 @@ export function Footer() {
           </nav>
         ))}
       </div>
-      <div className="frame flex flex-col gap-2 px-5 py-6 text-[13.5px] text-muted sm:flex-row sm:items-center sm:justify-between sm:px-10">
+      <div className="mx-auto flex max-w-[1120px] flex-col gap-2 border-t border-line py-6 text-[13px] text-muted sm:flex-row sm:items-center sm:justify-between">
         <span>Lumi is free and open source. Built by Lohit Swarna.</span>
         <span>Not affiliated with Google, Microsoft or Zoom.</span>
       </div>

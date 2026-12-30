@@ -300,9 +300,12 @@ mod tests {
             app_data_dir_for(Os::Linux, env(&[("HOME", "/home/a")])).unwrap(),
             PathBuf::from("/home/a/.local/share/ai.lumi.desktop")
         );
+        // XDG_DATA_HOME must be absolute, and "/data" has no drive letter, so on a Windows host
+        // (where these Linux paths are only computed in tests) use a path Windows calls absolute
+        let xdg = if cfg!(windows) { r"C:\data" } else { "/data" };
         assert_eq!(
-            app_data_dir_for(Os::Linux, env(&[("HOME", "/home/a"), ("XDG_DATA_HOME", "/data")])).unwrap(),
-            PathBuf::from("/data/ai.lumi.desktop")
+            app_data_dir_for(Os::Linux, env(&[("HOME", "/home/a"), ("XDG_DATA_HOME", xdg)])).unwrap(),
+            PathBuf::from(xdg).join("ai.lumi.desktop")
         );
         // a relative XDG_DATA_HOME is ignored (as the XDG spec and Tauri do)
         assert_eq!(

@@ -202,8 +202,11 @@ mod tests {
         }
         stop.store(true, Ordering::Relaxed);
         h.join().unwrap();
-        // the first frame after the 200 ms prebuffer: about 100 ms of audio
-        assert!(got.len() >= 2 * 1_400 && got.len() <= 2 * 1_800, "{}", got.len());
+        // the first frame after the 200 ms prebuffer: at most about 100 ms of audio. On a busy machine
+        // the 200 ms tick can wake a little late and send that overshoot (10 ms or more) as a short
+        // first frame, so only the upper bound is exact; the prebuffer itself is checked in
+        // clocked_output.
+        assert!(got.len() >= 2 * 160 && got.len() <= 2 * 1_800, "{}", got.len());
         let s = i16::from_le_bytes([got[0], got[1]]);
         assert!((s as i32 - 16384).abs() < 2, "{s}");
         assert!((meters.level() - 0.5).abs() < 0.01);

@@ -122,6 +122,10 @@ def check_launch(exe: Path, seconds: int, base_env: dict[str, str]) -> None:
                 "LOCALAPPDATA": str(home / "AppData" / "Local"), "XDG_CONFIG_HOME": str(home / ".config"),
                 "XDG_DATA_HOME": str(home / ".local" / "share"), "XDG_CACHE_HOME": str(home / ".cache")})
     env.pop("APPIMAGE", None)
+    # A real profile has these folders. Windows resolves its known folders (where Tauri puts the
+    # app's config and data) through USERPROFILE and fails for folders that do not exist.
+    for d in (home / "AppData" / "Roaming", home / "AppData" / "Local", home / ".config", home / ".local" / "share"):
+        d.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen([str(exe), "--background"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     engine = data_dir(home) / "engine.json"
     deadline = time.time() + seconds

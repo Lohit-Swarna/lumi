@@ -57,7 +57,7 @@ jobs:
       matrix:
         include:
           - name: macOS (Apple silicon)
-            runner: macos-14
+            runner: macos-15
             target: aarch64-apple-darwin
             bundles: app,dmg
           - name: macOS (Intel)
@@ -189,6 +189,9 @@ jobs:
         run: |
           npm test
           npm run typecheck
+          # the Rust build checks that frontendDist and the bundled resource folders exist
+          npm run build
+          TAURI_ENV_TARGET_TRIPLE=${{ matrix.target }} node scripts/prepare-resources.mjs
           cd src-tauri && cargo test --target ${{ matrix.target }}
 
       # Real meeting detection and real capture (two tagged sources over WebSocket), Linux only.

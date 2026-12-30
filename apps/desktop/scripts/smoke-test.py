@@ -77,6 +77,17 @@ def manifest_paths(home: Path) -> list[Path]:
             home / ".config" / "BraveSoftware" / "Brave-Browser" / "NativeMessagingHosts" / name]
 
 
+def diagnose(home: Path, proc: subprocess.Popen) -> str:
+    """What the app left behind, to tell "never got to setup" from "wrote elsewhere"."""
+    lines = [f"Lumi is {'still running' if proc.poll() is None else f'stopped ({proc.returncode})'}",
+             f"files under {home}:"]
+    found = sorted(str(p.relative_to(home)) for p in home.rglob("*") if p.is_file())
+    lines += [f"  {f}" for f in found[:80]] or ["  (none)"]
+    if proc.poll() is not None and proc.stdout:
+        lines.append(proc.stdout.read().decode(errors="replace")[-4000:])
+    return "\n".join(lines)
+
+
 def check_launch(exe: Path, seconds: int, base_env: dict[str, str]) -> None:
     home = Path(tempfile.mkdtemp(prefix="lumi-smoke-"))
     env = dict(base_env)
@@ -93,7 +104,8 @@ def check_launch(exe: Path, seconds: int, base_env: dict[str, str]) -> None:
                 out = proc.stdout.read().decode(errors="replace") if proc.stdout else ""
                 raise AssertionError(f"Lumi exited early with {proc.returncode}:\n{out[-4000:]}")
             time.sleep(0.5)
-        assert engine.exists(), f"{engine} was not written within {seconds} s"
+        if not engine.exists():
+            raise AssertionError(f"{engine} was not written within {seconds} s\n" + diagnose(home, proc))
         info = json.loads(engine.read_text())
         print(f"engine.json: port {info.get('port')}, pid {info.get('pid')}, version {info.get('app_version')}, "
               f"extension token {'present' if info.get('extension_token') else 'MISSING'}")

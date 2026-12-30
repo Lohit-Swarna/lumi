@@ -248,17 +248,32 @@ jobs:
           Set-Content -Path $file -Value $cfg
           "TAURI_ARGS=$env:TAURI_ARGS --config $file" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: macOS signing secrets present?
+      # The bundler signs (and notarizes) whenever these variables exist, even when they are empty,
+      # so they reach it only when the certificate secret is set; otherwise the build is unsigned.
+      - name: macOS signing secrets
         if: runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [ -z "$APPLE_CERTIFICATE" ]; then
             echo "::warning::No Apple Developer ID certificate: the macOS build is unsigned and not notarized."
+            exit 0
           fi
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            val="${!v}"
+            if [ -n "$val" ]; then
+              d="LUMI_EOF_$(openssl rand -hex 8)"
+              printf '%s<<%s\n%s\n%s\n' "$v" "$d" "$val" "$d" >> "$GITHUB_ENV"
+            fi
+          done
 
       # ------------------------------------------------------------------------------- build
-      # macOS: with APPLE_CERTIFICATE the bundler imports it, signs the app and the sidecars
+      # macOS: with APPLE_CERTIFICATE (see "macOS signing secrets") the bundler imports it, signs the app and the sidecars
       # (lumi-api, llama-server) with the hardened runtime and src-tauri/entitlements.plist, and with
       # APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID notarizes and staples. Usage strings for the permission
       # prompts (microphone, screen & system audio recording) are in src-tauri/Info.plist.
@@ -267,12 +282,7 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # APPLE_* come from the "macOS signing secrets" step when a certificate is set
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}

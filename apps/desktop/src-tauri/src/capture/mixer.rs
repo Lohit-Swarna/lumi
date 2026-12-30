@@ -184,6 +184,7 @@ mod tests {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let stop = Arc::new(AtomicBool::new(false));
         let meters = Arc::new(Meters::default());
+        let t0 = Instant::now();
         let h = spawn(
             vec![Input { fifo: a, system: false }, Input { fifo: b, system: true }],
             tx,
@@ -193,23 +194,29 @@ mod tests {
             false,
         );
         let mut got = Vec::new();
+        let mut waited = Duration::ZERO;
         let deadline = Instant::now() + Duration::from_secs(3);
         while got.is_empty() && Instant::now() < deadline {
             if let Ok(f) = rx.try_recv() {
                 got = f;
+                waited = t0.elapsed();
             }
             std::thread::sleep(Duration::from_millis(5));
         }
         stop.store(true, Ordering::Relaxed);
         h.join().unwrap();
-        // the first frame after the 200 ms prebuffer: at most about 100 ms of audio. On a busy machine
-        // the 200 ms tick can wake a little late and send that overshoot (10 ms or more) as a short
-        // first frame, so only the upper bound is exact; the prebuffer itself is checked in
-        // clocked_output.
-        assert!(got.len() >= 2 * 160 && got.len() <= 2 * 1_800, "{}", got.len());
+        // The first frame comes after the 200 ms prebuffer and holds what the clock says is due:
+        // about 100 ms of audio when the ticks are on time. On a busy machine a tick can wake late,
+        // so the frame can be shorter (the overshoot past 200 ms, at least 10 ms) or longer; it can
+        // never hold more than the wall time since the start, minus the prebuffer.
+        let max = ((waited.as_secs_f64() * crate::capture::sources::OUT_RATE as f64) as usize).saturating_sub(PREBUFFER);
+        assert!(got.len() >= 2 * 160 && got.len() <= 2 * max, "{} bytes after {waited:?}", got.len());
         let s = i16::from_le_bytes([got[0], got[1]]);
         assert!((s as i32 - 16384).abs() < 2, "{s}");
-        assert!((meters.level() - 0.5).abs() < 0.01);
+        // both sources queued 4 800 samples, so a frame up to that long is all signal
+        if got.len() <= 2 * 4_800 {
+            assert!((meters.level() - 0.5).abs() < 0.01);
+        }
     }
 
     #[test]

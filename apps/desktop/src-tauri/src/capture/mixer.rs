@@ -195,9 +195,14 @@ mod tests {
         );
         let mut got = Vec::new();
         let mut waited = Duration::ZERO;
+        // the level of the frame we got: read it as the frame arrives, because the mixer keeps
+        // ticking until it sees `stop`, and on a slow machine a later tick (silence, once both
+        // queues are drained) can overwrite it before the thread is joined
+        let mut level = 0.0;
         let deadline = Instant::now() + Duration::from_secs(3);
         while got.is_empty() && Instant::now() < deadline {
             if let Ok(f) = rx.try_recv() {
+                level = meters.level();
                 got = f;
                 waited = t0.elapsed();
             }
@@ -215,7 +220,7 @@ mod tests {
         assert!((s as i32 - 16384).abs() < 2, "{s}");
         // both sources queued 4 800 samples, so a frame up to that long is all signal
         if got.len() <= 2 * 4_800 {
-            assert!((meters.level() - 0.5).abs() < 0.01);
+            assert!((level - 0.5).abs() < 0.01, "level {level}");
         }
     }
 

@@ -19,6 +19,10 @@
 #   Sign-in:  LUMI_GOOGLE_CLIENT_ID, LUMI_GOOGLE_CLIENT_SECRET, LUMI_GITHUB_CLIENT_ID, LUMI_GITHUB_CLIENT_SECRET,
 #             LUMI_MICROSOFT_CLIENT_ID, LUMI_CLAUDE_CLIENT_ID (docs/integrations/sign-in.md)
 #   Browser:  variable LUMI_EXTENSION_IDS (Chrome Web Store / Edge Add-ons IDs, comma separated)
+#
+# Test builds: GitHub only offers "Run workflow" (workflow_dispatch) for workflows on the default branch,
+# and this repository's default branch holds the website. Open a pull request into `app` that touches one
+# of the paths below to build every installer without making a release; the artefacts are on the run page.
 name: desktop-release
 
 on:

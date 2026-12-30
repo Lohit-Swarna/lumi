@@ -463,7 +463,7 @@ mod tests {
         let linux = manifest_paths(Os::Linux, home, data);
         assert_eq!(
             linux,
-            vec![
+            [
                 "/home/a/.config/google-chrome/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/home/a/.config/google-chrome-beta/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/home/a/.config/chromium/NativeMessagingHosts/ai.lumi.desktop.json",
@@ -477,7 +477,7 @@ mod tests {
         let mac = manifest_paths(Os::MacOs, Path::new("/Users/a"), data);
         assert_eq!(
             mac,
-            vec![
+            [
                 "/Users/a/Library/Application Support/Google/Chrome/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/Users/a/Library/Application Support/Google/Chrome Beta/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/Users/a/Library/Application Support/Chromium/NativeMessagingHosts/ai.lumi.desktop.json",

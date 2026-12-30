@@ -77,6 +77,44 @@ def manifest_paths(home: Path) -> list[Path]:
             home / ".config" / "BraveSoftware" / "Brave-Browser" / "NativeMessagingHosts" / name]
 
 
+def diagnose(home: Path, proc: subprocess.Popen) -> str:
+    """What the app left behind, to tell "never got to setup" from "wrote elsewhere"."""
+    lines = [f"Lumi is {'still running' if proc.poll() is None else f'stopped ({proc.returncode})'}",
+             f"files under {home}:"]
+    found = sorted(str(p.relative_to(home)) for p in home.rglob("*") if p.is_file())
+    lines += [f"  {f}" for f in found[:80]] or ["  (none)"]
+    if proc.poll() is not None and proc.stdout:
+        lines.append(proc.stdout.read().decode(errors="replace")[-4000:])
+    if platform.system() == "Windows" and proc.poll() is None:
+        lines += windows_diagnosis(proc.pid)
+    return "\n".join(lines)
+
+
+def run_quiet(cmd: list[str], timeout: int = 120) -> str:
+    try:
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout)
+        return (p.stdout + p.stderr).decode(errors="replace")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"{cmd[0]}: {e}"
+
+
+def windows_diagnosis(pid: int) -> list[str]:
+    """Is the WebView up, and where is the main thread waiting? (stacks via cdb, if installed)"""
+    lines = ["processes:"]
+    for image in ("lumi.exe", "msedgewebview2.exe", "lumi-api*"):
+        lines.append(run_quiet(["tasklist", "/fi", f"imagename eq {image}"]).strip())
+    kits = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits" / "10" / "Debuggers" / "x64"
+    cdb = kits / "cdb.exe"
+    if cdb.exists():
+        out = run_quiet([str(cdb), "-pv", "-p", str(pid), "-c", "~0kn 60; ~*kn 12; qd"], timeout=180)
+        keep = [l for l in out.splitlines() if l.strip() and not l.startswith(("Symbol search path", "*** WARNING"))]
+        lines.append("thread stacks (cdb):")
+        lines += keep[-400:]
+    else:
+        lines.append(f"no debugger at {cdb}")
+    return lines
+
+
 def check_launch(exe: Path, seconds: int, base_env: dict[str, str]) -> None:
     home = Path(tempfile.mkdtemp(prefix="lumi-smoke-"))
     env = dict(base_env)
@@ -84,6 +122,10 @@ def check_launch(exe: Path, seconds: int, base_env: dict[str, str]) -> None:
                 "LOCALAPPDATA": str(home / "AppData" / "Local"), "XDG_CONFIG_HOME": str(home / ".config"),
                 "XDG_DATA_HOME": str(home / ".local" / "share"), "XDG_CACHE_HOME": str(home / ".cache")})
     env.pop("APPIMAGE", None)
+    # A real profile has these folders. Windows resolves its known folders (where Tauri puts the
+    # app's config and data) through USERPROFILE and fails for folders that do not exist.
+    for d in (home / "AppData" / "Roaming", home / "AppData" / "Local", home / ".config", home / ".local" / "share"):
+        d.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen([str(exe), "--background"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     engine = data_dir(home) / "engine.json"
     deadline = time.time() + seconds
@@ -93,7 +135,8 @@ def check_launch(exe: Path, seconds: int, base_env: dict[str, str]) -> None:
                 out = proc.stdout.read().decode(errors="replace") if proc.stdout else ""
                 raise AssertionError(f"Lumi exited early with {proc.returncode}:\n{out[-4000:]}")
             time.sleep(0.5)
-        assert engine.exists(), f"{engine} was not written within {seconds} s"
+        if not engine.exists():
+            raise AssertionError(f"{engine} was not written within {seconds} s\n" + diagnose(home, proc))
         info = json.loads(engine.read_text())
         print(f"engine.json: port {info.get('port')}, pid {info.get('pid')}, version {info.get('app_version')}, "
               f"extension token {'present' if info.get('extension_token') else 'MISSING'}")

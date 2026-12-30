@@ -460,27 +460,33 @@ mod tests {
     fn manifest_paths_per_os() {
         let home = Path::new("/home/a");
         let data = Path::new("/data/ai.lumi.desktop");
-        let linux: Vec<String> = manifest_paths(Os::Linux, home, data).iter().map(|p| p.display().to_string()).collect();
+        let linux = manifest_paths(Os::Linux, home, data);
         assert_eq!(
             linux,
-            vec![
+            [
                 "/home/a/.config/google-chrome/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/home/a/.config/google-chrome-beta/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/home/a/.config/chromium/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/home/a/.config/microsoft-edge/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/home/a/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/ai.lumi.desktop.json",
             ]
+            .iter()
+            .map(PathBuf::from)
+            .collect::<Vec<_>>()
         );
-        let mac: Vec<String> = manifest_paths(Os::MacOs, Path::new("/Users/a"), data).iter().map(|p| p.display().to_string()).collect();
+        let mac = manifest_paths(Os::MacOs, Path::new("/Users/a"), data);
         assert_eq!(
             mac,
-            vec![
+            [
                 "/Users/a/Library/Application Support/Google/Chrome/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/Users/a/Library/Application Support/Google/Chrome Beta/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/Users/a/Library/Application Support/Chromium/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/Users/a/Library/Application Support/Microsoft Edge/NativeMessagingHosts/ai.lumi.desktop.json",
                 "/Users/a/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/ai.lumi.desktop.json",
             ]
+            .iter()
+            .map(PathBuf::from)
+            .collect::<Vec<_>>()
         );
         assert_eq!(manifest_paths(Os::Windows, home, data), vec![data.join("ai.lumi.desktop.json")]);
         let keys: Vec<&str> = BROWSERS.iter().map(|b| b.registry_key()).collect();

@@ -19,6 +19,10 @@
 #   Sign-in:  LUMI_GOOGLE_CLIENT_ID, LUMI_GOOGLE_CLIENT_SECRET, LUMI_GITHUB_CLIENT_ID, LUMI_GITHUB_CLIENT_SECRET,
 #             LUMI_MICROSOFT_CLIENT_ID, LUMI_CLAUDE_CLIENT_ID (docs/integrations/sign-in.md)
 #   Browser:  variable LUMI_EXTENSION_IDS (Chrome Web Store / Edge Add-ons IDs, comma separated)
+#
+# Test builds: GitHub only offers "Run workflow" (workflow_dispatch) for workflows on the default branch,
+# and this repository's default branch holds the website. Open a pull request into `app` that touches one
+# of the paths below to build every installer without making a release; the artefacts are on the run page.
 name: desktop-release
 
 on:
@@ -53,7 +57,7 @@ jobs:
       matrix:
         include:
           - name: macOS (Apple silicon)
-            runner: macos-14
+            runner: macos-15
             target: aarch64-apple-darwin
             bundles: app,dmg
           - name: macOS (Intel)
@@ -185,6 +189,9 @@ jobs:
         run: |
           npm test
           npm run typecheck
+          # the Rust build checks that frontendDist and the bundled resource folders exist
+          npm run build
+          TAURI_ENV_TARGET_TRIPLE=${{ matrix.target }} node scripts/prepare-resources.mjs
           cd src-tauri && cargo test --target ${{ matrix.target }}
 
       # Real meeting detection and real capture (two tagged sources over WebSocket), Linux only.
@@ -241,17 +248,32 @@ jobs:
           Set-Content -Path $file -Value $cfg
           "TAURI_ARGS=$env:TAURI_ARGS --config $file" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: macOS signing secrets present?
+      # The bundler signs (and notarizes) whenever these variables exist, even when they are empty,
+      # so they reach it only when the certificate secret is set; otherwise the build is unsigned.
+      - name: macOS signing secrets
         if: runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [ -z "$APPLE_CERTIFICATE" ]; then
             echo "::warning::No Apple Developer ID certificate: the macOS build is unsigned and not notarized."
+            exit 0
           fi
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            val="${!v}"
+            if [ -n "$val" ]; then
+              d="LUMI_EOF_$(openssl rand -hex 8)"
+              printf '%s<<%s\n%s\n%s\n' "$v" "$d" "$val" "$d" >> "$GITHUB_ENV"
+            fi
+          done
 
       # ------------------------------------------------------------------------------- build
-      # macOS: with APPLE_CERTIFICATE the bundler imports it, signs the app and the sidecars
+      # macOS: with APPLE_CERTIFICATE (see "macOS signing secrets") the bundler imports it, signs the app and the sidecars
       # (lumi-api, llama-server) with the hardened runtime and src-tauri/entitlements.plist, and with
       # APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID notarizes and staples. Usage strings for the permission
       # prompts (microphone, screen & system audio recording) are in src-tauri/Info.plist.
@@ -260,12 +282,7 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # APPLE_* come from the "macOS signing secrets" step when a certificate is set
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -313,7 +330,7 @@ jobs:
       - name: Smoke test (Windows)
         if: runner.os == 'Windows'
         run: |
-          python apps/desktop/scripts/smoke-test.py "apps/desktop/src-tauri/target/${{ matrix.target }}/release/lumi.exe" --launch --version "${{ steps.version.outputs.version }}"
+          python apps/desktop/scripts/smoke-test.py "apps/desktop/src-tauri/target/${{ matrix.target }}/release/lumi.exe" --launch --seconds 120 --version "${{ steps.version.outputs.version }}"
 
       - name: Collect artefacts
         run: |

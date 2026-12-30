@@ -330,7 +330,7 @@ jobs:
       - name: Smoke test (Windows)
         if: runner.os == 'Windows'
         run: |
-          python apps/desktop/scripts/smoke-test.py "apps/desktop/src-tauri/target/${{ matrix.target }}/release/lumi.exe" --launch --version "${{ steps.version.outputs.version }}"
+          python apps/desktop/scripts/smoke-test.py "apps/desktop/src-tauri/target/${{ matrix.target }}/release/lumi.exe" --launch --seconds 120 --version "${{ steps.version.outputs.version }}"
 
       - name: Collect artefacts
         run: |

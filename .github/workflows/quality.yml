@@ -1,0 +1,53 @@
+name: Quality (real models)
+# Grades Lumi's answers, notes and Hindi speech recognition with the real local models
+# (tests/e2e-real/quality.py, docs/testing/quality.md). Runs when the quality check itself changes in a
+# pull request, or by hand from the Actions tab. Takes about an hour per profile on a standard runner.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "tests/e2e-real/quality.py"
+      - "tests/e2e-real/quality_cases/**"
+      - ".github/workflows/quality.yml"
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: light
+            whisper: base,small
+          - profile: standard
+            whisper: small,large-v3-turbo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e "services/api[stt,dev]"
+      - name: llama-server (the runtime the desktop app bundles)
+        run: bash apps/desktop/scripts/fetch-llama-server.sh --target x86_64-unknown-linux-gnu
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/lumi-quality/dl
+          key: lumi-models-${{ matrix.profile }}-${{ hashFiles('services/api/app/setup/models.json') }}
+      - name: Grade answers, notes and Hindi speech
+        run: >-
+          python tests/e2e-real/quality.py --download ${{ matrix.profile }}
+          --whisper ${{ matrix.whisper }} --speech fleurs-hi --speech-limit 40
+          --speech-modes auto,clip --work "${{ runner.temp }}/lumi-quality"
+      - name: Report
+        if: always()
+        run: cat "${{ runner.temp }}/lumi-quality/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-${{ matrix.profile }}
+          path: |
+            ${{ runner.temp }}/lumi-quality/report.md
+            ${{ runner.temp }}/lumi-quality/report.json
+          if-no-files-found: warn

@@ -523,7 +523,8 @@ try {
     await until(() => companion.responses.length === responsesBefore + 1, { message: "auto join" });
     assert.equal(companion.responses.at(-1).action, "join");
     await until(() => prompt(t.tabId)?.note, { message: "fallback prompt" });
-    assert.equal(hub.badges[t.tabId], "?");
+    // setPrompt saves the prompt first and updates the badge right after, so wait for the badge too
+    await until(() => hub.badges[t.tabId] === "?", { timeout: 3000, message: `badge "?" (is ${JSON.stringify(hub.badges[t.tabId])})` });
     await t.page.close();
 
     companion.decision = "quiet";

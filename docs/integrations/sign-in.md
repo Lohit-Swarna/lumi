@@ -135,7 +135,7 @@ Pull-request CI needs none of them: the tests use a local mock provider.
    (up to 100) can sign in and their refresh tokens expire after 7 days. Press **Publish app** to go to
    production.
 5. **Data access → Add or remove scopes**: `openid`, `.../auth/userinfo.email`,
-   `.../auth/userinfo.profile` (non-sensitive) and `https://www.googleapis.com/auth/calendar.events.readonly`
+   `.../auth/userinfo.profile` (non-sensitive) and `https://www.googleapis.com/auth/calendar.events.owned.readonly`
    (**sensitive**).
 6. **Clients → Create client → Application type: Desktop app**, name "Lumi desktop". Copy the client ID
    and secret into `LUMI_GOOGLE_CLIENT_ID` / `LUMI_GOOGLE_CLIENT_SECRET`. Desktop clients accept any

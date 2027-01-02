@@ -356,6 +356,13 @@ function advanced() {
         <button class="btn" type="button" data-act="open-logs">Open logs</button>
       </div>
     </form>
+    ${team ? "" : `<div class="stack card">
+      <h2>Call report</h2>
+      <p class="muted small">If Lumi had trouble joining or following a call, save a report and send it with your notes. It says which screens and buttons Lumi saw in your recent calls. It has no audio, transcript, chat messages, names or meeting links, and Lumi never sends it anywhere.</p>
+      <div class="row-actions">
+        <button class="btn" type="button" data-act="save-call-report">Save a call report</button>
+      </div>
+    </div>`}
     ${flash()}`;
 }
 
@@ -517,6 +524,14 @@ app.addEventListener("click", async (ev) => {
       return act(() => call("open_path", { which: "data" }));
     case "open-logs":
       return act(() => call("open_path", { which: "logs" }));
+    case "save-call-report":
+      return act(async () => {
+        const r = await api<{ file: string; calls: number }>("POST", "/api/diagnostics/call-reports/save", { app_version: ui.sys?.version ?? "" });
+        await call("open_path", { which: "call-reports" }).catch(() => undefined);
+        return r.calls
+          ? `Saved ${r.file} with your last ${r.calls === 1 ? "call" : `${r.calls} calls`}. Its folder is open.`
+          : `Saved ${r.file}. Lumi hasn't joined a call since it started, so the report is nearly empty.`;
+      });
   }
 });
 

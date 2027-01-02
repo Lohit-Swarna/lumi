@@ -1,6 +1,6 @@
 {
   "platform": "google_meet",
-  "version": "2026.12.24-1",
+  "version": "2027.01.02-1",
   "checked": "2026-12-24",
   "notes": "Best current knowledge of the meet.google.com web UI. The bot forces hl=en; other languages are fallbacks. Not re-verified against the live site from the build machine (Google Meet is unreachable there); the mock room in ../mock/meet.html mirrors this structure. aria-label and role selectors come first, obfuscated class names (jsname, short classes) last because Google renames them.",
   "elements": {
@@ -139,7 +139,9 @@
     "ended": ["The call has ended", "The meeting has ended", "You left the meeting", "You've left the call", "Return to home screen", "Der Anruf wurde beendet", "L'appel est terminé", "La llamada ha finalizado"],
     "network_lost": ["You lost your network connection", "Trying to reconnect", "You're offline", "Your connection was lost", "Verbindung unterbrochen", "Tentative de reconnexion", "Intentando volver a conectar"],
     "network_failed": ["You've been disconnected", "Couldn't reconnect", "Unable to reconnect", "Verbindung konnte nicht wiederhergestellt werden"],
-    "muted_by_host": ["muted you", "has muted you", "You've been muted", "You were muted", "hat Sie stummgeschaltet", "vous a coupé le micro", "te ha silenciado"]
+    "muted_by_host": ["muted you", "has muted you", "You've been muted", "You were muted", "hat Sie stummgeschaltet", "vous a coupé le micro", "te ha silenciado"],
+    "verification": ["unusual traffic from your computer", "I'm not a robot", "not a robot", "confirm you're not a robot"],
+    "error_page": ["Something went wrong", "There was a problem", "An error occurred"]
   },
   "self_check": {
     "chat": ["chat_input", "chat_toggle"],

@@ -44,6 +44,7 @@ session, not the bot.
 | "No one responded to your request", or the admission timeout | `failed:admission_timeout` | fall back |
 | "This meeting has ended" | `ended` | nothing to do |
 | Browser could not start / page did not load / no join screen | `failed:browser_launch`, `failed:page_load`, `failed:prejoin_not_found`, `failed:join_button_not_found` | fall back |
+| A robot check (CAPTCHA) or the site's error page instead of the join screen | `failed:verification`, `failed:site_error` | fall back |
 
 `JoinError.outcome` carries the outcome, `JoinError.fallback` says whether local listening is the right
 fallback, and `bot.outcome` holds the current one.

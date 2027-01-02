@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Awaitable, Callable
@@ -18,13 +19,15 @@ from ..search.cache import MemoryCache
 from ..search.pipeline import Recorder, ResearchPipeline
 from ..search.reader import PageReader
 from ..search.searxng import SearchError, SearchResult, SearxngClient
+from ..speech.languages import reply_language
 from ..speech.tts import speakable
 from . import prompts as P
 from .activity import ActivityLog
 from .memory import MeetingMemory
 from .semantic import SemanticMemory
-from .specialists import (SEARCH_HINT, SUMMARY_HINT, SUMMARY_SCOPE, TRANSLATE_HINT, AnswerAgent, ContextAgent,
-                          IntentAgent, ResearchAgent, SummaryAgent, TranslationAgent, cited_sources, sources_block)
+from .specialists import (MEETING_HINT, SEARCH_HINT, SUMMARY_HINT, SUMMARY_SCOPE, TRANSLATE_HINT, AnswerAgent,
+                          ContextAgent, IntentAgent, ResearchAgent, SummaryAgent, TranslationAgent, cited_sources,
+                          sources_block)
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +36,24 @@ log = logging.getLogger(__name__)
 # from the meeting and the model, without the web and without a prompt)
 SearchPermission = Callable[[str], Awaitable[str]]
 NO_SEARCH_NOTE = "I didn't search the web for this."
+
+# Questions that never need the web, answered without the routing model call (one model call instead of
+# two: on a laptop CPU that is the difference between a reply in the flow of the call and one after it).
+# Small talk and thanks; questions about this meeting, in English or Hindi/Hinglish.
+SMALL_TALK = re.compile(
+    r"^\W*(?:(?:hi|hey|hello|thanks|thank you|thank u|ok|okay|good (?:morning|afternoon|evening)|how are you|"
+    r"are you (?:there|listening|here)|can you hear (?:me|us)|namaste|shukriya|dhanyavaad|dhanyawad|kaise ho|"
+    r"aap kaise ho|tum kaise ho|suno)\b[\w\s,!?.']{0,30})$", re.I)
+MEETING_HINT_HI = re.compile(
+    r"\b(meeting|call|abhi tak|ab tak|pehle|kisne|kaun bola|kya kaha|kya bola|kya decide|decide hua|tay hua|"
+    r"baat hui|discuss|action items?|kaam kaun|kiska kaam|kaun karega|kab tak)\b"
+    r"|मीटिंग|कॉल|अभी तक|किसने|क्या कहा|तय हुआ|तय किया|बात हुई|कौन करेगा|किसका काम", re.I)
+STRONG_MEETING = re.compile(
+    r"\b(we|our|us)\b.*\b(agree|agreed|decide|decided|discuss|discussed|said|say|mention|mentioned|talk|talked|"
+    r"plan|planned|promise|promised)\b", re.I)
+WEB_NEEDED = re.compile(
+    r"\b(latest|news|price|stock|weather|score|search|google|look (?:it )?up|online|internet|web|"
+    r"website|link|population|ceo|founded|statistics?|exchange rate|today's|this (?:week|month|year)'s)\b", re.I)
 
 _SEARCH_HINT = SEARCH_HINT  # kept for backwards compatibility
 
@@ -121,6 +142,13 @@ class MeetingAgent:
         m = TRANSLATE_HINT.search(q)
         if m:
             return Route("translate", target_language=_lang_code(m.group(1))), "rule"
+        fast = fast_route(q, search_available=self.pipeline is not None, transcript=" ".join(
+            # what was said before the question (not the question's own line), without the speakers' names
+            # nor Lumi's own earlier answers
+            ln.text for ln in self.memory.lines[-60:]
+            if q.lower() not in ln.text.lower() and not ln.speaker.lower().startswith(self.name.lower())))
+        if fast is not None:
+            return fast, "rule"
         try:
             raw = await self.llm.chat([
                 {"role": "system", "content": P.ROUTE_SYSTEM.format(name=self.name, today=date.today().isoformat())},
@@ -154,6 +182,8 @@ class MeetingAgent:
         question = question.strip()
         if not question:
             return Answer("Yes? What can I help with?", "Yes? What can I help with?")
+        # reply in the language and script the question was asked in (Hindi, Hinglish, English...)
+        language = reply_language(question, language)
         qtype = IntentAgent.question_type(question)
         self.activity.record("intent", "classify", f"question type: {qtype}")
         route = Route("search", question) if force_search else await self.route(question)
@@ -242,6 +272,55 @@ class MeetingAgent:
 
 
 Coordinator = MeetingAgent
+
+
+_QUESTION_WORDS = {
+    "what", "when", "where", "which", "who", "whom", "whose", "why", "how", "about", "this", "that", "these",
+    "those", "with", "from", "have", "will", "would", "could", "should", "does", "did", "there", "their", "they",
+    "them", "your", "tell", "please", "lumi", "kya", "kab", "kaun", "kahan", "kaise", "kitna", "kitne", "batao",
+    "hai", "hain", "tha", "thi", "karo", "hoga", "hogi", "kisne", "now", "today",
+}
+_HI_QUESTION_WORDS = {"क्या", "कौन", "कब", "कहाँ", "कहां", "कैसे", "किसने", "कितना", "कितने", "है", "हैं", "था", "थी",
+                      "हुआ", "हुई", "बताओ", "लूमी"}
+
+
+def _content_words(text: str) -> set[str]:
+    out = set()
+    for raw in text.lower().split():
+        w = "".join(c for c in raw if not unicodedata.category(c).startswith("P"))
+        if not w:
+            continue
+        if w.isascii():
+            if len(w) >= 4 and w not in _QUESTION_WORDS:
+                out.add(w)
+        elif len(w) >= 3 and w not in _HI_QUESTION_WORDS:
+            out.add(w)
+    return out
+
+
+def fast_route(question: str, *, search_available: bool = True, transcript: str = "") -> Route | None:
+    """A route decided without the model, or None when the model should decide.
+
+    Without web search nothing but "answer" is possible, so no routing call is made at all. Small talk and
+    questions about the meeting itself (by their words, or because they ask about things just said in the
+    call) are answered from the transcript unless they clearly need the web."""
+    q = question.strip()
+    if not search_available:
+        return Route("answer", q)
+    if WEB_NEEDED.search(q):
+        return None
+    if SMALL_TALK.match(q):
+        return Route("answer", q)
+    if (MEETING_HINT.search(q) and not SEARCH_HINT.search(q)) or MEETING_HINT_HI.search(q) \
+            or STRONG_MEETING.search(q):
+        return Route("answer", q)
+    words = _content_words(q)
+    if words and transcript:
+        said = _content_words(transcript)
+        overlap = sum(1 for w in words if w in said)
+        if overlap >= 2 or overlap == len(words):
+            return Route("answer", q)  # "who is fixing the OTP bug?" right after someone said they would
+    return None
 
 
 def _normalize_summary(data: dict[str, Any]) -> dict[str, Any]:

@@ -13,6 +13,7 @@ from ..agent.activity import ActivityLog
 from ..agent.agent import MeetingAgent
 from ..meetings import detect_platform, normalize_meet_url
 from ..speech.audio import read_wav_bytes, resample
+from ..speech.languages import notes_language
 from ..speech.vad import silero_available
 from ..services.container import Services
 from ..services.manager import CapacityError, SessionManager
@@ -261,7 +262,8 @@ async def regenerate_summary(meeting_id: str, svc: Services = Depends(services))
     agent = MeetingAgent(svc.llm, None, None, name=m.bot_name, context_chars=svc.settings.llm_context_chars,
                          activity=ActivityLog(svc.db, svc.bus, meeting_id))
     async with svc.llm_slots:
-        summary = await agent.summarize_meeting("\n".join(lines), m.language or svc.runtime.current().language.summary_language)
+        summary = await agent.summarize_meeting("\n".join(lines), notes_language(
+            m.language, svc.runtime.current().language.summary_language))
     m = svc.db.update_meeting(meeting_id, summary=summary)
     svc.bus.publish(meeting_id, "summary", summary)
     return summary

@@ -305,11 +305,37 @@ class AnswerAgent:
             text, dropped = _normalize_citations(raw, len(results))
             # links: only the pages Lumi actually retrieved (a page or a message can't smuggle one in)
             text, links = strip_foreign_urls(text, [r.url for r in results])
+            text = drop_unasked_take(cut_transcript_echo(text, [ln.speaker for ln in a.memory.lines]), question)
             grounded = is_grounded(text, len(results))
             step.detail = (f"{len(results)} source(s), {'grounded' if grounded else 'not grounded'}"
                            f"{f', dropped {dropped} invalid citation(s)' if dropped > 0 else ''}"
                            f"{f', removed {links} link(s) not from the sources' if links else ''}")
         return Drafted(text, cited_sources(text, results), grounded)
+
+
+# questions that ask for a view; anything else gets the answer without a "My take:" (the small local models
+# add one to most answers even when told not to, and in a live call it only delays the answer)
+OPINION_ASKED = re.compile(
+    r"\b(think|thoughts?|should|opinion|suggest|recommend|advice|advise|good idea|worth it|better|prefer|"
+    r"your take|what would you|sochte|sochti|kya lagta|lagta hai|salah|raay|rai)\b|राय|सलाह|सोचते|सोचती|लगता", re.I)
+
+
+def drop_unasked_take(text: str, question: str) -> str:
+    """Remove a trailing "My take: ..." when the question didn't ask for a view."""
+    if OPINION_ASKED.search(question or ""):
+        return text
+    cut = re.split(r"\s*\bMy take\s*:", text, maxsplit=1)[0].strip()
+    return cut or text
+
+
+def cut_transcript_echo(text: str, speakers: list[str]) -> str:
+    """Small models sometimes carry on writing the meeting transcript after the answer ("...by Tuesday.
+    Alex: I'll write the migration doc"). Cut the answer where a line starts with a speaker's name."""
+    names = sorted({s.strip() for s in speakers if s and s.strip()}, key=len, reverse=True)
+    if not names:
+        return text
+    m = re.search(r"\n\s*(?:" + "|".join(re.escape(n) for n in names) + r")\s*:", text)
+    return text[:m.start()].strip() if m and text[:m.start()].strip() else text
 
 
 # ============================================================================ translation
@@ -393,17 +419,40 @@ class SummaryAgent:
                     ], temperature=0.2, max_tokens=300))
                 transcript = "\n\n".join(f"Part {i + 1} notes:\n{n}" for i, n in enumerate(notes))
                 step.detail += f", condensed in {len(chunks)} part(s)"
-            raw = await a.llm.chat([
+            messages = [
                 {"role": "system", "content": P.SUMMARY_SYSTEM.format(language=P.language_name(language) if language else "English")},
                 {"role": "user", "content": P.SUMMARY_USER.format(transcript=wrap(transcript, "transcript"))},
-            ], json_mode=True, temperature=0.2, max_tokens=900)
-        try:
-            data = parse_json(raw)
-            if not isinstance(data, dict):
-                raise LLMError("summary is not an object")
-        except LLMError:
-            data = {"title": "Meeting summary", "overview": raw.strip()}
+            ]
+            raw = await a.llm.chat(messages, json_mode=True, temperature=0.2, max_tokens=900)
+            data = _minutes_data(raw)
+            if _blank_minutes(data) and len(transcript.strip()) > 80:
+                # small models sometimes return the empty shape for a transcript they find hard (Hindi in
+                # Devanagari, for one): ask once more, plainly
+                step.detail += ", asked again after empty minutes"
+                raw2 = await a.llm.chat(messages + [
+                    {"role": "assistant", "content": raw},
+                    {"role": "user", "content": "That is empty, but people did talk in this meeting. Write the title, "
+                                                "the overview, the key points and the decisions from the transcript "
+                                                "above. JSON only, same shape."},
+                ], json_mode=True, temperature=0.3, max_tokens=900)
+                data2 = _minutes_data(raw2)
+                if not _blank_minutes(data2):
+                    data = data2
         return _normalize_summary(data)
+
+
+def _minutes_data(raw: str) -> dict[str, Any]:
+    try:
+        data = parse_json(raw)
+        if not isinstance(data, dict):
+            raise LLMError("summary is not an object")
+        return data
+    except LLMError:
+        return {"title": "Meeting summary", "overview": raw.strip()}
+
+
+def _blank_minutes(data: dict[str, Any]) -> bool:
+    return not str(data.get("overview") or "").strip() and not data.get("key_points") and not data.get("decisions")
 
 
 # ============================================================================ media specialists (live sessions)

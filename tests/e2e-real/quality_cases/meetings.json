@@ -1,0 +1,102 @@
+{
+  "notes": "Graded meetings for quality.py. 'language' is the meeting's spoken-language setting. Expectations are lists of alternatives: a group passes when any one of its words or phrases appears (case-insensitive). 'traps' are things the meeting never said; notes that contain them invented something.",
+  "meetings": [
+    {
+      "id": "sprint-indian-english",
+      "title": "Sprint planning (Indian English)",
+      "language": "en-in",
+      "lines": [
+        ["Priya", "Good morning everyone, let's start the sprint planning. First thing, the release date."],
+        ["Rahul", "The payment integration is not done yet, so the 7th February release is not possible."],
+        ["Priya", "Okay, then we shift the release to 14th February. Everyone fine with that?"],
+        ["Ananya", "Yes, 14th works. And we decided last week to go with Razorpay for payments, right?"],
+        ["Priya", "Correct, Razorpay is final. Rahul, what about the OTP login bug?"],
+        ["Rahul", "I will fix the OTP login bug by Wednesday."],
+        ["Priya", "Ananya, please send the test report to the client by Friday."],
+        ["Ananya", "Sure, I'll send the test report to the client on Friday."],
+        ["Karthik", "I can set up the new staging server this week."],
+        ["Priya", "Great. One open question is whether we need a separate iOS build. Let's check with the client."]
+      ],
+      "expect": {
+        "decisions": [["14"], ["razorpay"]],
+        "action_items": [
+          {"owner": ["rahul"], "task": ["otp", "login"]},
+          {"owner": ["ananya"], "task": ["test report", "report"]},
+          {"owner": ["karthik"], "task": ["staging"]}
+        ],
+        "anywhere": [["ios"]]
+      },
+      "traps": ["lakh", "crore", "₹", "$", "budget of", "cancelled"]
+    },
+    {
+      "id": "product-review-hinglish",
+      "title": "Product review (Hinglish in Latin letters)",
+      "language": "hi-en",
+      "lines": [
+        ["Rahul", "Dekho, onboarding flow abhi bhi bahut slow hai, users teesri screen pe drop kar rahe hain."],
+        ["Neha", "Haan, toh hum signup ko ek hi screen mein merge kar dete hain."],
+        ["Vikram", "Theek hai, decided hai: signup ek hi screen pe hoga."],
+        ["Neha", "Main Thursday tak naya design share kar dungi."],
+        ["Rahul", "Aur Vikram, tum analytics dashboard Monday tak update kar doge?"],
+        ["Vikram", "Haan, Monday tak ho jayega."],
+        ["Rahul", "Marketing budget ka decision next week karenge, abhi final nahi hai."]
+      ],
+      "expect": {
+        "decisions": [["one screen", "single screen", "1 screen", "single-screen", "one-screen", "single page", "one page"]],
+        "action_items": [
+          {"owner": ["neha"], "task": ["design"]},
+          {"owner": ["vikram"], "task": ["analytics", "dashboard"]}
+        ],
+        "anywhere": [["budget"]]
+      },
+      "traps": ["lakh", "crore", "₹", "$", "approved the budget", "budget was approved", "budget is final"],
+      "notes_script": "Latin"
+    },
+    {
+      "id": "team-sync-hindi",
+      "title": "Team sync (Hindi, as speech recognition writes it)",
+      "language": "hi-en",
+      "lines": [
+        ["Suresh", "कल की क्लाइंट मीटिंग सुबह दस बजे है।"],
+        ["Pooja", "मैं प्रेजेंटेशन आज शाम तक तैयार कर दूँगी।"],
+        ["Amit", "हमने तय किया कि प्राइसिंग पाँच सौ रुपये प्रति यूज़र रहेगी।"],
+        ["Suresh", "अमित, तुम इनवॉइस शुक्रवार तक भेज देना।"],
+        ["Amit", "ठीक है, शुक्रवार तक भेज दूँगा।"],
+        ["Suresh", "डिस्काउंट पर अभी कोई फ़ैसला नहीं हुआ, उसे अगले हफ़्ते देखेंगे।"]
+      ],
+      "expect": {
+        "decisions": [["500", "five hundred"]],
+        "action_items": [
+          {"owner": ["pooja", "puja"], "task": ["presentation"]},
+          {"owner": ["amit"], "task": ["invoice"]}
+        ],
+        "anywhere": [["10", "ten"], ["discount"]]
+      },
+      "traps": ["lakh", "crore", "discount was approved", "discount is approved", "discount of"],
+      "notes_script": "Latin"
+    },
+    {
+      "id": "design-review-english",
+      "title": "Design review (English)",
+      "language": "",
+      "lines": [
+        ["Alex", "Let's go through the settings redesign."],
+        ["Sam", "The dark mode is ready, but it needs more testing on Android."],
+        ["Alex", "Then we ship dark mode in version 2, not in the current release."],
+        ["Jordan", "Agreed. Sam, can you update the Figma file by Tuesday?"],
+        ["Sam", "Yes, I'll update the Figma file by Tuesday."],
+        ["Alex", "I'll write the migration doc for the new settings storage."],
+        ["Jordan", "We still don't know if enterprise customers need a custom theme."]
+      ],
+      "expect": {
+        "decisions": [["version 2", "v2", "version two"]],
+        "action_items": [
+          {"owner": ["sam"], "task": ["figma"]},
+          {"owner": ["alex"], "task": ["migration"]}
+        ],
+        "anywhere": [["enterprise", "custom theme"]]
+      },
+      "traps": ["$", "cancelled", "ios"]
+    }
+  ]
+}

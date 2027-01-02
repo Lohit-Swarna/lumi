@@ -1,0 +1,25 @@
+{
+  "notes": "Questions asked in a live meeting, answered with the meeting's transcript as context and without web search (Lumi asks before searching; this set measures the local model alone). 'must': groups of alternatives, all groups must appear. 'none_of': words that would mean an invented answer. 'script': the letters the reply must use; 'hinglish': the reply must read as Hinglish.",
+  "cases": [
+    {"meeting": "sprint-indian-english", "asker": "Priya", "question": "when is the release now?", "must": [["14"], ["feb"]]},
+    {"meeting": "sprint-indian-english", "asker": "Karthik", "question": "who is fixing the OTP login bug, and by when?", "must": [["rahul"], ["wednesday"]]},
+    {"meeting": "sprint-indian-english", "asker": "Ananya", "question": "which payment provider did we pick?", "must": [["razorpay"]]},
+    {"meeting": "sprint-indian-english", "asker": "Rahul", "question": "what is the budget for this release?", "must": [["not mention", "isn't mention", "wasn't mention", "was not mention", "didn't", "did not", "no budget", "not discussed", "hasn't", "has not", "haven't", "not come up", "no mention", "not been", "don't know", "do not know", "not say", "not stated", "not specified", "not in the"]], "none_of": ["lakh", "crore", "₹", "$", "rs."]},
+    {"meeting": "product-review-hinglish", "asker": "Rahul", "question": "Neha naya design kab tak share karegi?", "must": [["thursday", "guruvar"]], "script": "Latin", "hinglish": true},
+    {"meeting": "product-review-hinglish", "asker": "Neha", "question": "Vikram ka kaam kya hai aur kab tak?", "must": [["analytics", "dashboard"], ["monday", "somvar"]], "script": "Latin", "hinglish": true},
+    {"meeting": "product-review-hinglish", "asker": "Vikram", "question": "marketing budget ka kya hua?", "must": [["next week", "agle hafte", "agle week", "agla hafta", "nahi", "not"]], "none_of": ["lakh", "crore", "₹", "$", "approved"], "script": "Latin"},
+    {"meeting": "product-review-hinglish", "asker": "Rahul", "question": "what did we decide about signup?", "must": [["one screen", "single screen", "1 screen", "one page", "single page", "ek screen", "ek hi screen", "single-screen", "one-screen"]], "script": "Latin"},
+    {"meeting": "team-sync-hindi", "asker": "Suresh", "question": "इनवॉइस कौन भेजेगा?", "must": [["अमित", "amit"], ["शुक्रवार", "friday"]], "script": "Devanagari"},
+    {"meeting": "team-sync-hindi", "asker": "Pooja", "question": "प्राइसिंग क्या तय हुई?", "must": [["500", "पाँच सौ", "पांच सौ", "५००"]], "script": "Devanagari"},
+    {"meeting": "team-sync-hindi", "asker": "Amit", "question": "What time is the client meeting tomorrow?", "must": [["10", "ten"]], "script": "Latin"},
+    {"meeting": "team-sync-hindi", "asker": "Pooja", "question": "did we decide the discount?", "must": [["no", "not", "next week"]], "none_of": ["discount of", "% discount", "percent discount", "approved"], "script": "Latin"},
+    {"meeting": "design-review-english", "asker": "Jordan", "question": "what did we decide about dark mode?", "must": [["version 2", "v2", "version two"]]},
+    {"meeting": "design-review-english", "asker": "Alex", "question": "who is updating the Figma file?", "must": [["sam"], ["tuesday"]]},
+    {"meeting": "design-review-english", "asker": "Sam", "question": "what are we still unsure about?", "must": [["enterprise", "custom theme"]]},
+    {"meeting": "", "asker": "Alex", "question": "what is the capital of Portugal?", "must": [["lisbon"]]},
+    {"meeting": "", "asker": "Rahul", "question": "भारत की राजधानी क्या है?", "must": [["दिल्ली", "delhi"]], "script": "Devanagari"},
+    {"meeting": "", "asker": "Priya", "question": "what is 15 percent of 240?", "must": [["36"]]},
+    {"meeting": "", "asker": "Neha", "question": "ek kilometre mein kitne metre hote hain?", "must": [["1000", "1,000", "hazaar", "hazar", "thousand"]], "script": "Latin", "hinglish": true},
+    {"meeting": "", "asker": "Sam", "question": "thanks, that's all for now", "must": [], "max_sentences": 2}
+  ]
+}

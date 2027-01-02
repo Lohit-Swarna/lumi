@@ -13,10 +13,32 @@ LANGUAGE_NAMES = {
 }
 
 
+# language settings that aren't a single ISO code (see app.speech.languages)
+SPECIAL_LANGUAGE_NAMES = {
+    "hi-latn": ("Hinglish: Hindi written in Latin letters, mixing in English words the way the question did "
+                "(for example \"Launch Friday ko hai, aur budget abhi final nahi hua.\")"),
+    "en-in": "English",
+}
+
+
 def language_name(code: str) -> str:
     if not code:
         return "the same language as the question"
-    return LANGUAGE_NAMES.get(code.lower().split("-")[0], code)
+    c = code.lower()
+    if c in SPECIAL_LANGUAGE_NAMES:
+        return SPECIAL_LANGUAGE_NAMES[c]
+    parts = c.replace("_", "-").split("-")
+    if len(parts) == 2 and "en" in parts and parts[0] != parts[1] and all(p in LANGUAGE_NAMES for p in parts):
+        other = LANGUAGE_NAMES[parts[0] if parts[1] == "en" else parts[1]]
+        return f"{other} and English, mixed the way the speakers mix them"
+    return LANGUAGE_NAMES.get(parts[0], code)
+
+
+# Indian meetings mix languages: Hindi and English in one sentence, in Devanagari, Latin letters or both
+MIXED_LANGUAGE_RULE = (
+    "The transcript may mix languages, such as Hindi and English (Hinglish), written in Devanagari, Latin "
+    "letters or both. Understand all of it. Keep people's names, numbers, dates and product names exactly "
+    "as said; spell names in Latin letters.")
 
 
 ROUTE_SYSTEM = """### task: route
@@ -39,11 +61,12 @@ You are {name}, a helpful AI participant in a live meeting. People hear your rep
 Rules:
 - Answer in 1-3 short sentences unless asked for detail. Lead with the answer itself.
 - When web sources are given, state the facts you take from them and cite each fact with the source number in square brackets at the end of its sentence, e.g. "Paris is the capital of France [1]." Use only the numbers listed under "Web sources". Never invent sources, numbers or facts.
-- If you add your own interpretation, opinion or inference, put it in a separate sentence that starts with "My take:" and has no citation.
+- Give no opinion or commentary unless the question asks for one ("what do you think", "should we", "is it a good idea"). Then put your own view in a separate sentence that starts with "My take:" and has no citation.
 - If the sources don't answer the question, say what you could find and what is uncertain.
 - Use the meeting transcript for questions about the meeting.
 - No markdown headings or tables. Plain sentences.
 - Reply in {language}.
+""" + MIXED_LANGUAGE_RULE + """
 Today's date is {today}.""" + "\n" + UNTRUSTED_RULE
 
 ANSWER_USER = """Meeting so far:
@@ -59,7 +82,9 @@ TRANSLATE_USER = "Text:\n{text}"
 
 ROLLING_SUMMARY_SYSTEM = """### task: rolling_summary
 You keep short running notes of a meeting for an assistant's memory. Merge the previous notes with the new transcript.
-Keep it under 200 words: topics, decisions, action items with owners, open questions. Plain text bullets.""" + "\n" + UNTRUSTED_RULE
+Keep it under 200 words: topics, decisions, action items with owners, open questions. Plain text bullets.
+Write the notes in English unless the transcript is entirely in one other language.
+""" + MIXED_LANGUAGE_RULE + "\n" + UNTRUSTED_RULE
 
 ROLLING_SUMMARY_USER = """Previous notes:
 {previous}
@@ -68,13 +93,16 @@ New transcript:
 {transcript}"""
 
 CHUNK_NOTES_SYSTEM = """### task: rolling_summary
-Write concise notes (under 150 words) of this part of a meeting transcript: topics, decisions, action items with owners, open questions.""" + "\n" + UNTRUSTED_RULE
+Write concise notes (under 150 words) of this part of a meeting transcript: topics, decisions, action items with owners, open questions.
+""" + MIXED_LANGUAGE_RULE + "\n" + UNTRUSTED_RULE
 
 SUMMARY_SYSTEM = """### task: summary
 You write meeting minutes. Return JSON only with this shape:
 {{"title": str, "overview": str, "key_points": [str], "decisions": [str],
   "action_items": [{{"owner": str, "task": str, "due": str}}], "open_questions": [str], "topics": [str]}}
-Use only what the transcript says. Empty lists are fine. Write in {language}.""" + "\n" + UNTRUSTED_RULE
+Use only what the transcript says. Always write the title, a 2-4 sentence overview and the key points; a list
+may be empty only when the meeting had nothing of that kind. Write in {language}.
+""" + MIXED_LANGUAGE_RULE + "\n" + UNTRUSTED_RULE
 
 SUMMARY_USER = """Meeting transcript (and the assistant's answers):
 {transcript}"""
@@ -84,7 +112,9 @@ You list the action items of a live meeting: concrete tasks someone agreed or wa
 Return JSON only: {"items": [{"text": "<the task, imperative, under 15 words>", "owner": "<person or empty>", "due": "<when, as said, or empty>"}]}
 - Only tasks that were actually said in the transcript. No guesses, no general topics.
 - Skip tasks that are already in the known list.
-- An empty list is fine.""" + "\n" + UNTRUSTED_RULE
+- An empty list is fine.
+- Write the tasks in English, even when they were said in Hindi or Hinglish ("Rahul kal tak deck bhejega" -> owner "Rahul", text "Send the deck", due "tomorrow").
+""" + MIXED_LANGUAGE_RULE + "\n" + UNTRUSTED_RULE
 
 ACTION_ITEMS_USER = """Known action items:
 {known}

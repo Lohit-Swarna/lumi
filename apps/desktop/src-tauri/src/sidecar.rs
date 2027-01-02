@@ -62,6 +62,8 @@ pub fn build_spec(i: &SpecInputs) -> SidecarSpec {
     // The shell plugin keeps a pipe on the sidecar's stdin; EOF there means this app is gone.
     env.insert("MA_DESKTOP_WATCH_STDIN".into(), "1".into());
     env.insert("PYTHONUNBUFFERED".into(), "1".into());
+    // crash reports name the app's version (services/api/app/support/crash.py)
+    env.insert("LUMI_APP_VERSION".into(), env!("CARGO_PKG_VERSION").into());
     match i.settings.llm_runtime {
         LlmRuntime::Builtin => {
             set_default(&mut env, "MA_LLM_BACKEND", "llamacpp".into());
@@ -343,6 +345,7 @@ impl Sidecar {
     fn spawn_once(&self, app: AppHandle, settings: Settings, gen: u64) -> Result<(), String> {
         let paths = resolve_paths(&app, &settings);
         fs::create_dir_all(&paths.data_dir).map_err(|e| format!("cannot create data dir: {e}"))?;
+        crate::crash::set_dir(&paths.data_dir);
         fs::create_dir_all(&paths.log_dir).ok();
         let log_path = paths.log_dir.join("backend.log");
         rotate_log(&log_path);
@@ -415,7 +418,7 @@ impl Sidecar {
                         if let Some(f) = log.as_mut() {
                             let _ = writeln!(f, "--- {msg}");
                         }
-                        this.on_exit(app.clone(), gen, msg).await;
+                        this.on_exit(app.clone(), gen, msg, p.code, p.signal).await;
                         break;
                     }
                     _ => {}
@@ -425,7 +428,7 @@ impl Sidecar {
         Ok(())
     }
 
-    async fn on_exit(&self, app: AppHandle, gen: u64, msg: String) {
+    async fn on_exit(&self, app: AppHandle, gen: u64, msg: String, code: Option<i32>, signal: Option<i32>) {
         let delay = {
             let mut g = self.inner.lock().unwrap();
             if g.generation != gen {
@@ -436,7 +439,13 @@ impl Sidecar {
                 g.state = SidecarState::Stopped;
                 return;
             }
-            log::warn!("{msg}; restarting");
+            if code == Some(crate::crash::RESTART_EXIT_CODE) {
+                log::info!("the engine asked to be restarted");
+            } else {
+                log::warn!("{msg}; restarting");
+                // opt-in crash report, shown to the person on the Help page (never sent by the app)
+                crate::crash::record_engine_exit(code, signal);
+            }
             if g.started_at.map(|t| t.elapsed() > STABLE_AFTER).unwrap_or(false) {
                 g.restarts = 0;
             }

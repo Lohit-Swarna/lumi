@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
-from .api import admin, auth, companion, extension, workspace
+from .api import admin, auth, companion, extension, support, workspace
 from .api import setup as setup_api
 from .api.routes import VERSION, router, ws_router
 from .account.api import router as account_router
@@ -22,6 +22,7 @@ from .logging_setup import configure_logging
 from .services.container import Services, build_services
 from .services.manager import SessionManager
 from .services.retention import retention_loop
+from .support import crash
 
 MOCK_DIR = Path(__file__).parent / "meetings" / "mock"
 
@@ -38,6 +39,16 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         app.state.services = svc
         app.state.manager = SessionManager(svc, bot_factory)
         app.state.background = set()
+        # opt-in crash reports (app/support/crash.py): recorded on this computer, never sent by Lumi itself
+        crashes = crash.CrashStore(svc.settings.data_dir / "crash-reports", engine_version=VERSION,
+                                   enabled=lambda: svc.runtime.current().privacy.crash_reports != "off")
+        crashes.sync()
+        svc.runtime.on_change(lambda _old, _new: crashes.sync())
+        crashes.collect_fault_log()
+        crashes.enable_fault_log()
+        undo_hooks = crash.install_hooks(crashes)
+        asyncio.get_running_loop().set_exception_handler(crash.asyncio_handler(crashes))
+        app.state.crash_store = crashes
         app.state.manager.recover()
         cfg = svc.settings
         calendar = CalendarWatcher(lambda: svc.runtime.current().companion.calendar_ics_urls,
@@ -63,8 +74,12 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
             t.cancel()
         await app.state.manager.shutdown()
         await svc.aclose()
+        asyncio.get_running_loop().set_exception_handler(None)
+        undo_hooks()
+        crashes.close()
 
     app = FastAPI(title=settings.app_name, version=VERSION, lifespan=lifespan)
+    app.add_middleware(crash.CrashCaptureMiddleware, get_store=lambda: getattr(app.state, "crash_store", None))
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                        allow_origin_regex=settings.cors_origin_regex or None, allow_methods=["*"], allow_headers=["*"])
     app.include_router(auth.router)
@@ -74,6 +89,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app.include_router(companion.router)
     app.include_router(workspace.router)
     app.include_router(setup_api.router)
+    app.include_router(support.router)
     app.include_router(account_router)
     app.include_router(ws_router)
     app.include_router(extension.ws_router)

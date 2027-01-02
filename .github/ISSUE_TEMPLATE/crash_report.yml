@@ -1,0 +1,27 @@
+name: Crash report
+description: Lumi crashed and showed you a report. The app fills this in for you.
+title: "Crash: "
+labels: ["crash"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sending this. The report below came from the Lumi app on your computer.
+        It has Lumi's version, your system type and where in Lumi's code the problem happened.
+        **Please don't add meeting notes, names or links.** Issues here are public.
+  - type: textarea
+    id: report
+    attributes:
+      label: Crash report
+      description: Filled in by Lumi. You can remove anything you'd rather not share.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What were you doing? (optional)
+      description: For example "joining a Teams call" or "opening the app after the computer woke up".
+  - type: input
+    id: version
+    attributes:
+      label: Lumi version

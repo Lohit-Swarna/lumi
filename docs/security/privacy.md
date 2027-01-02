@@ -3,6 +3,10 @@
 - **Local processing.** Speech recognition (faster-whisper), the language model (Ollama), embeddings,
   speech synthesis (Piper) and search (your SearXNG) run on hardware you control. No audio, transcript
   or answer is sent to a third-party AI service. There is no analytics or telemetry in any app.
+- **Crash reports** (`docs/support/crash-reports.md`) are off until the person says yes after their first
+  crash, hold no meeting content (versions, system type, error type and code locations only), stay on the
+  computer, and are never sent by Lumi: the person reads each one and may post it as a GitHub issue
+  themselves. Saying no deletes them and keeps none.
 - **Web search** sends only search queries to the engines your SearXNG queries, and fetches the pages it
   reads; meeting audio and transcripts never leave the server.
 - **Consent.** The extension refuses to capture until the user ticks "I have told participants this

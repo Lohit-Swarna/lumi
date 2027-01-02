@@ -6,6 +6,7 @@ import { isDemo } from "../../lib/api";
 import { ApprovalBanner } from "../ApprovalBanner";
 import { Logo } from "../Logo";
 import { SetupBanner } from "../SetupBanner";
+import { CrashReportBanner } from "../support/CrashReportBanner";
 import { Dot } from "../ui/badge";
 import { CommandPalette, useCommandShortcut } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
@@ -77,6 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main id="main" key={loc.pathname.split("/")[1]} className="scroll-thin min-h-0 flex-1 overflow-y-auto">
           <ApprovalBanner />
           <SetupBanner />
+          <CrashReportBanner />
           {children}
         </main>
       </div>

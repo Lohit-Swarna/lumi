@@ -64,6 +64,9 @@ class LanguageSettings(_Section):
 class PrivacySettings(_Section):
     retention_days: int = Field(0, ge=0, le=36500)
     require_consent: bool = True
+    # Crash reports (app/support/crash.py): "not_asked" until the person answers the one-time question after
+    # the first crash; "on" offers each report (nothing is ever sent without them seeing it); "off" keeps none.
+    crash_reports: Literal["not_asked", "on", "off"] = "not_asked"
 
 
 class SearchSettings(_Section):

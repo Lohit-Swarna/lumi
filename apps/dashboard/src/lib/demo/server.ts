@@ -914,6 +914,15 @@ const setupLater = (ms: number, fn: () => void) => {
   setupTimers.add(t);
 };
 on("GET", "/api/setup/status", () => structuredClone(db().setup));
+
+// support (Help page): the demo has no crashes, and "Report a problem" shows made-up computer details
+on("GET", "/api/support/crash-reports", () => ({ preference: db().settings.privacy.crash_reports ?? "not_asked", ask: false, offer: false, reports: [] }));
+on("DELETE", "/api/support/crash-reports", () => ({ deleted: 0 }));
+on("GET", "/api/support/about", () => {
+  const text = "- Lumi 1.0.0, engine 2.0.0\n- Demo\n- Desktop app; first setup done";
+  return { app_version: "1.0.0", engine_version: "2.0.0", os: "Demo", os_version: "", arch: "", desktop: false, text,
+    issue_url: `https://github.com/Lohit-Swarna/lumi/issues/new?${new URLSearchParams({ template: "bug_report.yml", version: "1.0.0", computer: text })}` };
+});
 on("POST", "/api/setup/install", (_m, _q, b) => {
   const body = (b ?? {}) as { components?: string[]; profile?: SetupProfile };
   const st = db().setup;

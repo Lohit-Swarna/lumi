@@ -34,7 +34,7 @@ def test_get_settings_shape_and_env_defaults(client):
     assert s["models"]["embedding_model"] == "nomic-embed-text"
     assert s["models"]["piper_voice"] == "en_US-ljspeech-medium"
     assert s["audio"]["vad_engine"] == "energy"  # from the test settings
-    assert s["privacy"] == {"retention_days": 0, "require_consent": True}
+    assert s["privacy"] == {"retention_days": 0, "require_consent": True, "crash_reports": "not_asked"}
     assert s["search"] == {"results": 6, "pages_to_read": 3, "cache_ttl_s": 3600, "safe_search": 1}
     assert s["companion"] == {
         "join_policy": "ask", "join_mode": "auto",

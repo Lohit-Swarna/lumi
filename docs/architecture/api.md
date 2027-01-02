@@ -139,6 +139,22 @@ technical name is for the About screen only. Events on `/api/ws`: `setup_progres
 4 per second per component plus every status change) and `setup_done` `{"ready"}` (plus
 `"cancelled": true` after a cancel). Details: [runtime.md](runtime.md).
 
+### Support: crash reports and quick fixes
+Details and the privacy rules: `docs/support/crash-reports.md`. Nothing here sends anything anywhere; the
+GitHub links are opened and submitted by the person.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/api/support/crash-reports` | | `{"preference": "not_asked\|on\|off", "ask": bool, "offer": bool, "reports": [CrashReport + "summary"]}` |
+| GET | `/api/support/crash-reports/{id}` | | `{"report", "text", "issue_url", "issue_has_everything"}`; 404 unknown id |
+| POST | `/api/support/crash-reports/{id}/state` | `{"state": "new\|sent\|kept"}` | the report |
+| DELETE | `/api/support/crash-reports/{id}` | | `{"deleted": true}`; 404 unknown id |
+| DELETE | `/api/support/crash-reports` | | `{"deleted": n}` |
+| GET | `/api/support/about` | | versions, OS, processor, `text` and a prefilled "Something isn't working" `issue_url` |
+| POST | `/api/support/restart-engine` | | 202 `{"restarting": true}`; 409 outside the desktop app. The engine exits with code 75 and the app starts it again |
+
+The choice is `privacy.crash_reports` in `/api/settings`.
+
 ### Settings
 
 | Method | Path | Body | Returns |

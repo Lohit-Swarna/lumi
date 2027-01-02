@@ -1,4 +1,4 @@
-import { Activity, BookOpen, FileText, FlaskConical, HeartPulse, LayoutDashboard, MessagesSquare, ScrollText, Search, SearchCheck, Settings, Video, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, FileText, FlaskConical, HeartPulse, LayoutDashboard, LifeBuoy, MessagesSquare, ScrollText, Search, SearchCheck, Settings, Video, type LucideIcon } from "lucide-react";
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; keywords?: string }
 export interface NavSection { title: string; items: NavItem[] }
@@ -29,6 +29,7 @@ export const NAV: NavSection[] = [
       { to: "/settings", label: "Settings", icon: Settings, keywords: "preferences models audio privacy" },
       { to: "/health", label: "System health", icon: HeartPulse, keywords: "status components" },
       { to: "/playground", label: "Playground", icon: FlaskConical, keywords: "try ask translate voice" },
+      { to: "/help", label: "Help", icon: LifeBuoy, keywords: "support crash report bug problem fix restart" },
     ],
   },
 ];

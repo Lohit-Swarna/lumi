@@ -289,7 +289,8 @@ pub fn run() {
             let label = window.label();
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
-                    let quitting = window.app_handle().state::<AppState>().quitting.load(Ordering::SeqCst);
+                    // try_state: window events can arrive before setup has managed AppState (Windows)
+                    let quitting = window.app_handle().try_state::<AppState>().is_none_or(|s| s.quitting.load(Ordering::SeqCst));
                     if (label == MAIN_WINDOW || label == companion::WINDOW) && !quitting {
                         api.prevent_close();
                         let _ = window.hide();
@@ -301,7 +302,9 @@ pub fn run() {
                 WindowEvent::Focused(false) if label == companion::WINDOW => {
                     // clicking elsewhere closes the panel
                     let app = window.app_handle().clone();
-                    let in_panel = app.state::<AppState>().companion.state.lock().unwrap().mode == companion::layout::Mode::Panel;
+                    let in_panel = app
+                        .try_state::<AppState>()
+                        .is_some_and(|s| s.companion.state.lock().unwrap().mode == companion::layout::Mode::Panel);
                     if in_panel {
                         tauri::async_runtime::spawn(async move {
                             tokio::time::sleep(Duration::from_millis(150)).await;
@@ -382,7 +385,7 @@ pub fn run() {
         RunEvent::ExitRequested { api, code, .. } => {
             // Closing the last window must not quit: Lumi lives in the tray. Only an explicit
             // exit (tray "Quit", code = Some) ends it.
-            if code.is_none() && !app.state::<AppState>().quitting.load(Ordering::SeqCst) {
+            if code.is_none() && !app.try_state::<AppState>().is_none_or(|s| s.quitting.load(Ordering::SeqCst)) {
                 api.prevent_exit();
             }
         }

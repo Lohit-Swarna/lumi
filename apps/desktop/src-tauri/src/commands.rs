@@ -277,7 +277,10 @@ pub fn same_origin(a: &url::Url, base: &str) -> bool {
 /// A page finished loading in the main window: when it is the dashboard of the engine this app
 /// talks to, make sure it has the token.
 pub fn on_main_page_loaded(app: &AppHandle, webview: &tauri::Webview, url: &url::Url) {
-    let s = app.state::<AppState>().settings.get();
+    // The main window's first page (the app's own shell) can finish loading before setup has managed
+    // AppState; that page is never the backend's, so there is nothing to do yet.
+    let Some(state) = app.try_state::<AppState>() else { return };
+    let s = state.settings.get();
     if !same_origin(url, &s.backend_url()) {
         return;
     }

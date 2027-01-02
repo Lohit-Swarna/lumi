@@ -9,7 +9,7 @@ const GROUPS: { title: string; links: { label: string; href: string; ext?: boole
       { label: "Home", href: link("home") },
       { label: "Use cases", href: link("use-cases") },
       { label: "Try the demo", href: link("use-cases", "demo") },
-      { label: "Privacy", href: link("privacy") },
+      { label: "Privacy policy", href: link("privacy", "policy") },
     ],
   },
   {

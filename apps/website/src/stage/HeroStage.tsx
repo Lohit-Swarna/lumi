@@ -48,11 +48,11 @@ function Tile({ p, speaking }: { p: (typeof PEOPLE)[number]; speaking: boolean }
 }
 
 const BOARD = [
-  { t: "Team offsite in May", x: 36, y: 38, c: "var(--note-violet)", at: 5 },
-  { t: "Lisbon or Porto?", x: 6, y: 10, c: "var(--note)", at: 5 },
-  { t: "Budget: 40 people", x: 66, y: 12, c: "var(--note-amber)", at: 5 },
-  { t: "Book venue by Friday", x: 8, y: 70, c: "var(--note-green)", at: 5 },
-  { t: "Workshop on day two", x: 64, y: 70, c: "var(--note)", at: 5 },
+  { t: "Launch evening, the 14th", x: 36, y: 38, c: "var(--note-violet)", at: 5 },
+  { t: "Riverside Hall or the loft?", x: 6, y: 10, c: "var(--note)", at: 5 },
+  { t: "120 seats, 40 online", x: 66, y: 12, c: "var(--note-amber)", at: 5 },
+  { t: "Book the hall by Friday", x: 8, y: 70, c: "var(--note-green)", at: 5 },
+  { t: "Livestream for the rest", x: 64, y: 70, c: "var(--note)", at: 5 },
 ];
 
 function Whiteboard({ on }: { on: boolean }) {
@@ -60,7 +60,7 @@ function Whiteboard({ on }: { on: boolean }) {
     <div className={cn("absolute inset-0 overflow-hidden rounded-xl bg-[var(--board)]", on && "wb-on")}
       style={{ backgroundImage: "radial-gradient(rgb(var(--fx) / 0.1) 1px, transparent 1px)", backgroundSize: "16px 16px" }}>
       <div className="flex h-8 items-center gap-2 border-b border-fx/[0.07] bg-[var(--board)]/80 px-3 text-[11.5px] text-muted">
-        <span className="font-medium text-ink">Whiteboard</span> · Offsite planning
+        <span className="font-medium text-ink">Whiteboard</span> · Venue options
         <span className="ml-auto flex items-center gap-1.5"><Mascot size={12} state="listening" /> <span className="hidden sm:inline">Lumi is adding notes</span></span>
       </div>
       <svg className="absolute inset-0 top-8 hidden h-[calc(100%-2rem)] w-full sm:block" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -86,7 +86,7 @@ function NotesPanel({ step }: { step: number }) {
   const items = [
     { at: 2, k: "Decided", t: "Launch moves to the 14th" },
     { at: 3, k: "Action", t: "Sam books the venue · Fri" },
-    { at: 5, k: "Whiteboard", t: "Offsite plan, 5 notes" },
+    { at: 5, k: "Whiteboard", t: "Venue options, 5 notes" },
   ];
   return (
     <div className="flex h-full flex-col">

@@ -47,7 +47,7 @@ export function UseCasesPage() {
   return (
     <>
       <section aria-labelledby="hero-title" className="relative overflow-hidden px-5 pb-24 pt-36 sm:pt-44">
-        <div aria-hidden className="spotlight breathe pointer-events-none absolute left-1/2 top-[-300px] h-[900px] w-[1300px] -translate-x-1/2" />
+        <div className="mesh overflow-hidden" aria-hidden><i /></div>
         <m.div {...fade} className="relative mx-auto max-w-[1120px] text-center">
           <p className="text-[15px] font-medium text-violet-brand">Use cases</p>
           <h1 id="hero-title" className="mx-auto mt-6 max-w-[900px] text-display text-ink">

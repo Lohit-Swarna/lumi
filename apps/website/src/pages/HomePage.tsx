@@ -5,12 +5,14 @@ import { Hero } from "../home/Hero";
 import { Integrations } from "../home/Integrations";
 import { PrivacyCompare } from "../home/Privacy";
 import { UseCases } from "../home/UseCases";
+import { WatchCall } from "../home/WatchCall";
 import { FAQ } from "../sections/FAQ";
 
 export function HomePage() {
   return (
     <>
       <Hero />
+      <WatchCall />
       <Features />
       <Commands />
       <UseCases />

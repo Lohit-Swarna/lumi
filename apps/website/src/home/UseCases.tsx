@@ -2,11 +2,14 @@ import { Briefcase, Check, GraduationCap, Rocket, Users, type LucideIcon } from 
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
 import { Mascot } from "../components/Mascot";
+import { IconTile, type Tone } from "../components/ui/IconTile";
 import { Reveal } from "../components/ui/Reveal";
 import { MARKS } from "../lib/brands";
 import { cn } from "../lib/cn";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { BrandMark } from "./WorksWith";
+
+const TONE: Tone[] = ["violet", "sky", "mint", "amber"];
 
 type Case = { id: string; label: string; icon: LucideIcon; title: string; text: string; ask: string; answer: string; after: string[]; sendTo: string[] };
 
@@ -76,9 +79,7 @@ export function UseCases() {
                 onClick={() => setI(k)}
                 className={cn("flex shrink-0 items-center gap-3 rounded-2xl px-4 py-3.5 text-left text-[17px] font-medium transition-all", k === i ? "glass-strong text-ink" : "text-muted hover:text-ink")}
               >
-                <span className={cn("flex size-9 items-center justify-center rounded-xl transition-colors", k === i ? "bg-ink text-paper" : "bg-fx/[0.06]")}>
-                  <x.icon size={18} strokeWidth={1.75} />
-                </span>
+                <IconTile icon={x.icon} tone={TONE[k % TONE.length]!} size={36} className={cn("transition-[filter,opacity]", k !== i && "opacity-70 grayscale-[60%]")} />
                 {x.label}
               </button>
             ))}

@@ -45,6 +45,7 @@
   --mesh-b: #c2873a;
   --mesh-c: #b0487e;
   --mesh-opacity: 0.38;
+  --spot: rgba(179, 163, 255, 0.16);
   --menu-bg: #1f1c25;
   --accent-ink: linear-gradient(95deg, #b9a8ff 0%, #f29ac4 55%, #ffc978 100%);
   --mm-bg: var(--paper);
@@ -79,6 +80,7 @@
   --mesh-b: #ffc978;
   --mesh-c: #ff9cc4;
   --mesh-opacity: 0.55;
+  --spot: rgba(90, 62, 214, 0.1);
   --menu-bg: #fffdf8;
   --accent-ink: linear-gradient(95deg, #5a3ed6 0%, #c2407e 60%, #d9822b 100%);
   color-scheme: light;
@@ -88,12 +90,12 @@
 @custom-variant light (&:where(.light, .light *));
 
 @theme {
-  --text-display: clamp(2.6rem, 1.2rem + 4.2vw, 4.75rem);
-  --text-display--line-height: 1.02;
-  --text-display--letter-spacing: -0.035em;
-  --text-title: clamp(2rem, 1.1rem + 2.4vw, 3.25rem);
-  --text-title--line-height: 1.05;
-  --text-title--letter-spacing: -0.03em;
+  --text-display: clamp(2.8rem, 1.1rem + 4.6vw, 5.25rem);
+  --text-display--line-height: 0.98;
+  --text-display--letter-spacing: -0.045em;
+  --text-title: clamp(2.2rem, 1.1rem + 2.8vw, 3.9rem);
+  --text-title--line-height: 1.02;
+  --text-title--letter-spacing: -0.04em;
   --color-ink: var(--ink);
   --color-paper: var(--paper);
   --color-lilac: var(--lilac);
@@ -445,7 +447,7 @@
 /* ------------------------------------------------------------------------------------------------ */
 h1,
 h2 {
-  font-weight: 700;
+  font-weight: 800;
 }
 h3 {
   font-weight: 650;
@@ -516,6 +518,27 @@ h2 em,
   background: var(--menu-bg);
   border: 1px solid var(--glass-line);
   box-shadow: 0 1px 0 var(--glass-hi) inset, 0 30px 70px -20px rgba(20, 12, 40, 0.45);
+}
+.spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms var(--mm-ease);
+  background: radial-gradient(380px circle at var(--sx, 50%) var(--sy, 0%), var(--spot), transparent 60%);
+}
+.spotlight-card:hover::before {
+  opacity: 1;
+}
+.grain-soft::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.18;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 /* Soft colour behind glass: Lumi violet, a warm lamp glow and a little rose, drifting slowly. */
 .mesh {
@@ -758,4 +781,95 @@ h2 em,
 .lumi-switch:checked::after {
   background: #fff;
   transform: translateX(16px);
+}
+
+/* The main button: ink with a soft top light, lifts on hover. */
+.btn-primary {
+  position: relative;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--ink) 88%, white) 0%, var(--ink) 100%);
+  color: var(--paper);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset, 0 10px 24px -10px rgba(30, 20, 70, 0.55);
+}
+.btn-primary:hover {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset, 0 18px 34px -12px rgba(90, 62, 214, 0.55);
+}
+
+/* The painted card behind the hero window. */
+.art-card {
+  background:
+    radial-gradient(120% 90% at 85% 10%, #ffd27a 0%, transparent 45%),
+    radial-gradient(90% 80% at 15% 90%, #f59ac2 0%, transparent 55%),
+    radial-gradient(100% 100% at 60% 60%, #8c76f5 0%, transparent 70%),
+    linear-gradient(135deg, #6a4fe6, #c2407e);
+  box-shadow: 0 40px 80px -40px rgba(90, 62, 214, 0.6);
+}
+:root.light .art-card {
+  box-shadow: 0 40px 80px -40px rgba(90, 62, 214, 0.45);
+}
+
+/* A highlighter stroke that draws itself across a line. */
+.hl-sweep {
+  background-image: linear-gradient(var(--mm-mark), var(--mm-mark));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition: background-size 700ms var(--mm-ease) 200ms;
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0 -2px;
+}
+.hl-sweep.on {
+  background-size: 100% 100%;
+}
+
+.wave-bar {
+  height: 40%;
+  animation: wave 1s ease-in-out infinite;
+}
+@keyframes wave {
+  0%, 100% { height: 30%; }
+  50% { height: 100%; }
+}
+
+/* Sticky story: the picture that changes while the words scroll. */
+.story-step {
+  transition: opacity 400ms var(--mm-ease), color 400ms var(--mm-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave-bar { animation: none; height: 70%; }
+  .hl-sweep { transition: none; }
+  .btn-primary, .spotlight-card { transition: none !important; transform: none !important; }
+}
+
+/* Cards that float over the hero picture: nearly solid, so they read over any colour. */
+.float-card {
+  background: color-mix(in oklab, var(--panel) 90%, transparent);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--glass-line);
+  box-shadow: 0 1px 0 var(--glass-hi) inset, 0 30px 60px -24px rgba(20, 10, 50, 0.5), 0 8px 20px -12px rgba(20, 10, 50, 0.35);
+}
+
+/* Buttons on the painted closing card. */
+.closing-cta .btn-primary {
+  background: #fffdf8;
+  color: #1e1c22;
+}
+.closing-cta .glass {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #fff;
+}
+.closing-cta p {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Lumi's highlighter, as in the app. */
+.lumi-mark {
+  background: linear-gradient(transparent 12%, var(--mm-mark) 12%, var(--mm-mark) 90%, transparent 90%);
+  border-radius: 2px;
+  padding: 0 2px;
+  margin: 0 -2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }

@@ -78,7 +78,7 @@ function ComingSoon() {
   return (
     <Reveal className="frame-light">
       <div className="relative flex flex-col items-start gap-6 overflow-hidden rounded-[11px] bg-[var(--card-bg)] p-7 sm:flex-row sm:items-center sm:p-9">
-        <div aria-hidden className="spotlight pointer-events-none absolute -left-40 top-1/2 h-[520px] w-[520px] -translate-y-1/2" />
+        <div className="mesh overflow-hidden" aria-hidden><i /></div>
         <div className="lumi-glow relative shrink-0">
           <Mascot size={64} state="idle" />
         </div>

@@ -31,7 +31,7 @@ export const COMMANDS: Cmd[] = [
     say: "Start a whiteboard.",
     icon: PenLine,
     view: () => (
-      <Panel title="Whiteboard · Offsite planning">
+      <Panel title="Whiteboard · Venue options">
         <div className="absolute inset-0" style={{ backgroundImage: "radial-gradient(rgb(var(--fx) / 0.1) 1px, transparent 1px)", backgroundSize: "18px 18px" }} />
         <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <g stroke="rgba(214,204,255,0.35)" strokeWidth="0.4" vectorEffect="non-scaling-stroke" fill="none">
@@ -41,11 +41,11 @@ export const COMMANDS: Cmd[] = [
             <line x1="52" y1="52" x2="76" y2="80" vectorEffect="non-scaling-stroke" />
           </g>
         </svg>
-        <Note style={{ left: "6%", top: "10%" }}>Lisbon or Porto?</Note>
-        <Note c="var(--note-amber)" style={{ right: "6%", top: "12%" }}>Budget: 40 people</Note>
-        <Note c="var(--note-violet)" style={{ left: "50%", top: "44%", transform: "translateX(-50%)" }}>Team offsite in May</Note>
-        <Note c="var(--note-green)" style={{ left: "6%", bottom: "10%" }}>Book venue by Friday</Note>
-        <Note style={{ right: "6%", bottom: "10%" }}>Workshop on day two</Note>
+        <Note style={{ left: "6%", top: "10%" }}>Riverside Hall or the loft?</Note>
+        <Note c="var(--note-amber)" style={{ right: "6%", top: "12%" }}>120 seats, 40 online</Note>
+        <Note c="var(--note-violet)" style={{ left: "50%", top: "44%", transform: "translateX(-50%)" }}>Launch evening, the 14th</Note>
+        <Note c="var(--note-green)" style={{ left: "6%", bottom: "10%" }}>Book the hall by Friday</Note>
+        <Note style={{ right: "6%", bottom: "10%" }}>Livestream for the rest</Note>
       </Panel>
     ),
   },
@@ -58,7 +58,7 @@ export const COMMANDS: Cmd[] = [
         <div className="space-y-3">
           <p className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-[13.5px] text-paper">What did we decide last week?</p>
           <div className="max-w-[88%] rounded-2xl rounded-bl-md border border-fx/10 bg-fx/[0.04] px-3.5 py-3 text-[13.5px] leading-relaxed">
-            Two things. The launch moved to the 14th, and Sam is booking the venue for the offsite.
+            Two things. The launch moved to the 14th, and Sam is booking Riverside Hall.
             <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11.5px] text-muted">
               <span className="rounded-full border border-fx/10 px-2 py-0.5">Launch review · Tue</span>
               <span className="rounded-full border border-fx/10 px-2 py-0.5">Weekly sync · Thu</span>
@@ -111,16 +111,16 @@ export const COMMANDS: Cmd[] = [
   },
   {
     id: "draft",
-    say: "Draft a plan for the offsite.",
+    say: "Draft a plan for the launch evening.",
     icon: FileText,
     view: () => (
       <Panel title="Drafting a doc">
         <div className="rounded-xl border border-fx/10 bg-[var(--well)] p-5">
-          <p className="text-[17px] font-medium tracking-[-0.02em]">Offsite plan</p>
+          <p className="text-[17px] font-medium tracking-[-0.02em]">Launch evening plan</p>
           <p className="mt-3 text-[11.5px] text-muted">Where and when</p>
-          <p className="mt-1 text-[13.5px] text-ink/85">May, in Lisbon or Porto. 40 people.</p>
+          <p className="mt-1 text-[13.5px] text-ink/85">The 14th, at Riverside Hall. 120 seats, with a livestream.</p>
           <p className="mt-3 text-[11.5px] text-muted">Next steps</p>
-          <p className="mt-1 flex items-center gap-1.5 text-[13.5px] text-ink/85"><Check size={13} className="text-lilac" /> Sam books the venue by Friday</p>
+          <p className="mt-1 flex items-center gap-1.5 text-[13.5px] text-ink/85"><Check size={13} className="text-lilac" /> Sam books the hall by Friday</p>
           <span className="mt-2 inline-block h-3 w-2/3 animate-[pulse-soft_1.4s_ease-in-out_infinite] rounded bg-fx/10" />
         </div>
       </Panel>

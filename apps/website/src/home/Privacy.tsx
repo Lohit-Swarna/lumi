@@ -1,6 +1,7 @@
 import { Check, Minus } from "lucide-react";
 import { animate, useInView } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { Spotlight } from "../components/ui/Spotlight";
 import { Reveal } from "../components/ui/Reveal";
 import { link } from "../lib/page";
 import { useReducedMotion } from "../lib/useReducedMotion";
@@ -43,11 +44,13 @@ export function PrivacyCompare() {
       <div className="mx-auto max-w-[1180px]">
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {FACTS.map((f, k) => (
-            <Reveal as="li" key={f.label} delay={k * 0.06} className="glass rounded-2xl p-6">
-              <p className="text-[52px] font-bold leading-none tracking-[-0.04em] text-ink">
-                <Count to={f.n} suffix={f.suffix} />
-              </p>
-              <p className="mt-3 text-[15px] leading-snug text-muted">{f.label}</p>
+            <Reveal as="li" key={f.label} delay={k * 0.06}>
+              <Spotlight className="h-full rounded-2xl p-6">
+                <p className="hl text-[56px] font-extrabold leading-none tracking-[-0.045em]">
+                  <Count to={f.n} suffix={f.suffix} />
+                </p>
+                <p className="mt-3 text-[15px] leading-snug text-muted">{f.label}</p>
+              </Spotlight>
             </Reveal>
           ))}
         </ul>

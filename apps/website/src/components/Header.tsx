@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { IconTile, type Tone } from "./ui/IconTile";
 import { cn } from "../lib/cn";
 import { menus, type Menu } from "../lib/menu";
 import { currentPage, link } from "../lib/page";
@@ -21,19 +22,28 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 function Soon() {
-  return <span className="rounded-full bg-[var(--note-amber)] px-1.5 py-px text-[11px] font-medium text-ink">Coming soon</span>;
+  return <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--note-amber)] px-1.5 py-px text-[11px] font-medium text-ink">Coming soon</span>;
 }
 
-function ItemIcon({ name }: { name: string }) {
-  if (name === "github") return <GitHubIcon size={16} />;
-  const I = ICONS[name] ?? Sparkles;
-  return <I size={16} strokeWidth={1.75} />;
+const TONES: Record<string, Tone> = {
+  sparkles: "violet", list: "mint", board: "amber", slash: "ink", languages: "rose", phone: "sky", video: "violet", chat: "rose", doc: "amber",
+  check: "mint", zap: "amber", briefcase: "sky", cap: "violet", users: "mint", rocket: "rose", shield: "mint", key: "ink", download: "violet", help: "sky", github: "ink",
+};
+
+function ItemIcon({ name, size = 32 }: { name: string; size?: number }) {
+  if (name === "github")
+    return (
+      <IconTile tone="ink" size={size}>
+        <GitHubIcon size={size * 0.5} />
+      </IconTile>
+    );
+  return <IconTile icon={ICONS[name] ?? Sparkles} tone={TONES[name] ?? "violet"} size={size} />;
 }
 
 /** One dropdown: a grid of links with a short note each, and sometimes a highlighted card beside them. */
 function Panel({ menu, onPick }: { menu: Menu; onPick: () => void }) {
   return (
-    <div className={cn("grid gap-2 p-2.5", menu.aside ? "w-[680px] grid-cols-[1fr_220px]" : menu.items.length > 4 ? "w-[560px]" : "w-[400px]")}>
+    <div className={cn("grid gap-2 p-2.5", menu.aside ? "w-[780px] grid-cols-[1fr_240px]" : menu.items.length > 4 ? "w-[620px]" : "w-[420px]")}>
       <ul className={cn("grid gap-0.5", menu.items.length > 4 ? "grid-cols-2" : "grid-cols-1")}>
         {menu.items.map((it) => (
           <li key={it.label}>
@@ -43,7 +53,7 @@ function Panel({ menu, onPick }: { menu: Menu; onPick: () => void }) {
               {...(it.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})}
               className="group flex gap-3 rounded-xl p-2.5 transition-colors hover:bg-fx/[0.06] focus-visible:bg-fx/[0.06]"
             >
-              <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-[var(--glass-line)] bg-[var(--glass-bg)] text-violet-brand">
+              <span className="mt-0.5 transition-transform duration-300 ease-[var(--mm-ease)] group-hover:-translate-y-0.5 group-hover:scale-105">
                 <ItemIcon name={it.icon} />
               </span>
               <span>
@@ -55,8 +65,8 @@ function Panel({ menu, onPick }: { menu: Menu; onPick: () => void }) {
         ))}
       </ul>
       {menu.aside && (
-        <a href={menu.aside.href} onClick={onPick} className="group relative flex flex-col justify-end overflow-hidden rounded-xl bg-[linear-gradient(150deg,var(--mesh-a),var(--mesh-c))] p-4 text-white">
-          <Mascot size={40} className="absolute right-3 top-3" />
+        <a href={menu.aside.href} onClick={onPick} className="art-card grain-soft group relative flex min-h-[220px] flex-col justify-end overflow-hidden rounded-xl p-4 text-white">
+          <Mascot size={44} className="absolute right-3 top-3 transition-transform duration-500 ease-[var(--mm-ease)] group-hover:-translate-y-1 group-hover:rotate-6" />
           <span className="text-[15px] font-semibold">{menu.aside.title}</span>
           <span className="mt-1 text-[13px] leading-snug text-white/85">{menu.aside.text}</span>
           <span className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-medium">
@@ -228,7 +238,7 @@ export function Header() {
                       {mnu.items.map((it) => (
                         <li key={it.label}>
                           <a href={it.href} onClick={() => setMobile(false)} {...(it.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="flex items-center gap-3 rounded-lg py-2.5">
-                            <span className="text-violet-brand"><ItemIcon name={it.icon} /></span>
+                            <ItemIcon name={it.icon} size={30} />
                             <span>
                               <span className="flex items-center gap-2 text-[16px] text-ink">{it.label}{it.soon && <Soon />}</span>
                               <span className="block text-[13.5px] text-muted">{it.note}</span>

@@ -9,7 +9,7 @@ import { useOS } from "../lib/useOS";
 const label = (o: OS) => (o === "mac" ? "Mac" : OS_LABEL[o]);
 
 /** The main download for the visitor's computer, with the other computer and the demo beside it. */
-export function HeroCTA({ center = false }: { center?: boolean; dark?: boolean }) {
+export function HeroCTA({ center = false, lgLeft = false }: { center?: boolean; dark?: boolean; lgLeft?: boolean }) {
   const os = useOS();
   const release = useRelease();
   const desktop: OS = os === "mac" || os === "windows" || os === "linux" ? os : "windows";
@@ -21,21 +21,22 @@ export function HeroCTA({ center = false }: { center?: boolean; dark?: boolean }
   const phone = os === "mobile";
   const first = fileFor(desktop);
   const second = fileFor(other);
-  const pill = "inline-flex h-12 items-center gap-2 rounded-lg px-6 text-[16px] font-medium transition-colors duration-200";
+  const pill = "inline-flex h-12 items-center gap-2 rounded-xl px-6 text-[16px] font-medium transition-[transform,background-color,border-color,box-shadow] duration-200 hover:-translate-y-0.5 active:translate-y-0";
+  const main = "btn-primary";
   return (
-    <div className={cn("flex flex-col gap-4", center && "items-center")}>
+    <div className={cn("flex flex-col gap-4", center && "items-center", lgLeft && "lg:items-start")}>
       <div className={cn("flex flex-col gap-3 sm:flex-row", center && "items-center")}>
         {phone ? (
-          <a href={link("download")} className={cn(pill, "bg-ink text-paper hover:bg-ink/85")}>
+          <a href={link("download")} className={cn(pill, main)}>
             Get Lumi for your computer <ArrowRight size={17} strokeWidth={2} />
           </a>
         ) : (
           <>
-            <DownloadLink href={first ?? link("download")} className={cn(pill, "bg-ink text-paper hover:bg-ink/85")}>
+            <DownloadLink href={first ?? link("download")} className={cn(pill, main)}>
               {first ? <Download size={17} strokeWidth={2} /> : null}
               Download for {label(desktop)}
             </DownloadLink>
-            <DownloadLink href={second ?? link("download")} className={cn(pill, "border border-[rgb(var(--fx)/0.22)] text-ink hover:border-[rgb(var(--fx)/0.45)]")}>
+            <DownloadLink href={second ?? link("download")} className={cn(pill, "glass text-ink hover:border-[rgb(var(--fx)/0.35)]")}>
               Get it for {label(other)}
             </DownloadLink>
           </>

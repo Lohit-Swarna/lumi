@@ -20,6 +20,10 @@ const ICONS: Record<string, LucideIcon> = {
   rocket: Rocket, help: HelpCircle, shield: ShieldCheck, download: Download, key: KeyRound, book: BookOpen,
 };
 
+function Soon() {
+  return <span className="rounded-full bg-[var(--note-amber)] px-1.5 py-px text-[11px] font-medium text-ink">Coming soon</span>;
+}
+
 function ItemIcon({ name }: { name: string }) {
   if (name === "github") return <GitHubIcon size={16} />;
   const I = ICONS[name] ?? Sparkles;
@@ -43,7 +47,7 @@ function Panel({ menu, onPick }: { menu: Menu; onPick: () => void }) {
                 <ItemIcon name={it.icon} />
               </span>
               <span>
-                <span className="block text-[14.5px] font-medium text-ink">{it.label}</span>
+                <span className="flex items-center gap-2 text-[14.5px] font-medium text-ink">{it.label}{it.soon && <Soon />}</span>
                 <span className="mt-0.5 block text-[13px] leading-snug text-muted">{it.note}</span>
               </span>
             </a>
@@ -226,7 +230,7 @@ export function Header() {
                           <a href={it.href} onClick={() => setMobile(false)} {...(it.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="flex items-center gap-3 rounded-lg py-2.5">
                             <span className="text-violet-brand"><ItemIcon name={it.icon} /></span>
                             <span>
-                              <span className="block text-[16px] text-ink">{it.label}</span>
+                              <span className="flex items-center gap-2 text-[16px] text-ink">{it.label}{it.soon && <Soon />}</span>
                               <span className="block text-[13.5px] text-muted">{it.note}</span>
                             </span>
                           </a>

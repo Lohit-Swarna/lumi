@@ -44,7 +44,7 @@ async function open(theme, vp, opts = {}) {
     const u = new URL(r.url());
     if (!["localhost", "127.0.0.1"].includes(u.hostname) && u.protocol !== "data:") errors.push(`external request: ${r.url()}`);
   });
-  await page.goto(base, { waitUntil: "networkidle" });
+  await page.goto(new URL(opts.path ?? "", base).href, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
   return { ctx, page, errors };
 }
@@ -73,13 +73,13 @@ const IPHONE_UA =
 const MAC_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-// Full pages and the hero at the "asking" moment.
+// Full pages and the top of the home page.
 for (const theme of ["dark", "light"]) {
   for (const vp of ["desktop", "mobile"]) {
     const name = `${vp}-${theme}`;
     if (!want(name) && only !== "pages") continue;
     const { ctx, page, errors } = await open(theme, vp, { userAgent: vp === "desktop" ? MAC_UA : undefined });
-    await page.waitForTimeout(4200); // the hero loop: Lumi asks "Hey, can I join in?"
+    await page.waitForTimeout(800);
     await page.screenshot({ path: join(out, `${name}-hero.png`) });
     await revealAll(page);
     await page.screenshot({ path: join(out, `${name}-full.png`), fullPage: true });
@@ -115,7 +115,7 @@ for (const theme of ["dark", "light"]) {
   for (const vp of ["desktop", "mobile"]) {
     const name = `permissions-${vp}-${theme}`;
     if (!want(name) && only !== "permissions") continue;
-    const { ctx, page, errors } = await open(theme, vp);
+    const { ctx, page, errors } = await open(theme, vp, { path: "use-cases/" });
     await revealAll(page);
     await page.addStyleTag({ content: "header { visibility: hidden !important; }" });
     const section = page.locator("#permissions");
@@ -126,13 +126,6 @@ for (const theme of ["dark", "light"]) {
       await page.locator(`[data-level="${level}"]`).click();
       await page.waitForTimeout(700);
       await section.screenshot({ path: join(out, `${name}-${level}.png`) });
-    }
-    if (vp === "desktop" && theme === "dark") {
-      await page.locator('[data-level="ask"]').click();
-      await page.waitForTimeout(500);
-      await page.locator("#permissions").getByRole("button", { name: "Join", exact: true }).click();
-      await page.waitForTimeout(700);
-      await section.screenshot({ path: join(out, `${name}-ask-joined.png`) });
     }
     report(name, errors);
     await ctx.close();
@@ -145,7 +138,7 @@ for (const theme of ["dark", "light"]) {
     if (vp === "mobile" && theme === "light") continue;
     const name = `demo-${vp}-${theme}`;
     if (!want(name) && only !== "demo") continue;
-    const { ctx, page, errors } = await open(theme, vp);
+    const { ctx, page, errors } = await open(theme, vp, { path: "use-cases/" });
     const demo = page.locator("#demo");
     await demo.scrollIntoViewIfNeeded();
     await page.waitForTimeout(800);

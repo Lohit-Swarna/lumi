@@ -38,7 +38,7 @@ export function Footer() {
       <div className="mx-auto grid max-w-[1120px] gap-10 py-16 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <div>
           <Logo />
-          <p className="mt-4 max-w-xs text-[14.5px] leading-relaxed text-muted">Meetings, remembered. A free companion for Windows and Mac.</p>
+          <p className="mt-4 max-w-xs text-[14.5px] leading-relaxed text-muted">Notes from every call, written while you talk. Free for Windows and Mac.</p>
         </div>
         {GROUPS.map((g) => (
           <nav key={g.title} aria-label={g.title}>

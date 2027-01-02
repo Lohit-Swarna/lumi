@@ -117,9 +117,9 @@ export const COMMANDS: Cmd[] = [
       <Panel title="Drafting a doc">
         <div className="rounded-xl border border-fx/10 bg-[var(--well)] p-5">
           <p className="text-[17px] font-medium tracking-[-0.02em]">Offsite plan</p>
-          <p className="mt-3 text-[11.5px] uppercase tracking-[0.12em] text-muted">Where and when</p>
+          <p className="mt-3 text-[11.5px] text-muted">Where and when</p>
           <p className="mt-1 text-[13.5px] text-ink/85">May, in Lisbon or Porto. 40 people.</p>
-          <p className="mt-3 text-[11.5px] uppercase tracking-[0.12em] text-muted">Next steps</p>
+          <p className="mt-3 text-[11.5px] text-muted">Next steps</p>
           <p className="mt-1 flex items-center gap-1.5 text-[13.5px] text-ink/85"><Check size={13} className="text-lilac" /> Sam books the venue by Friday</p>
           <span className="mt-2 inline-block h-3 w-2/3 animate-[pulse-soft_1.4s_ease-in-out_infinite] rounded bg-fx/10" />
         </div>
@@ -188,7 +188,7 @@ export function Commands() {
     <section id="hey-lumi" aria-labelledby="hey-lumi-title" className="relative px-5 py-28 sm:py-36">
       <div className="mx-auto max-w-[1120px]">
         <div className="max-w-[720px]">
-          <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Hey Lumi</p>
+          <p className="text-[15px] font-medium text-violet-brand">Hey Lumi</p>
           <h2 id="hey-lumi-title" className="mt-5 text-title text-ink">
             Say it out loud. <em>It appears on screen.</em>
           </h2>
@@ -232,7 +232,7 @@ export function Commands() {
           </ul>
 
           <div id="hey-lumi-view" role="tabpanel" className="frame-light h-[400px] sm:h-[440px]">
-            <div className="h-full overflow-hidden rounded-[21px] bg-[var(--panel)]">
+            <div className="h-full overflow-hidden rounded-[11px] bg-[var(--panel)]">
               <AnimatePresence mode="wait" initial={false}>
                 <m.div
                   key={cmd.id}

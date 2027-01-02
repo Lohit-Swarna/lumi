@@ -21,31 +21,31 @@ export function HeroCTA({ center = false }: { center?: boolean; dark?: boolean }
   const phone = os === "mobile";
   const first = fileFor(desktop);
   const second = fileFor(other);
-  const pill = "inline-flex h-13 items-center gap-2 rounded-full px-7 text-[16px] font-medium transition-colors duration-200";
+  const pill = "inline-flex h-12 items-center gap-2 rounded-lg px-6 text-[16px] font-medium transition-colors duration-200";
   return (
     <div className={cn("flex flex-col gap-4", center && "items-center")}>
       <div className={cn("flex flex-col gap-3 sm:flex-row", center && "items-center")}>
         {phone ? (
-          <a href={link("download")} className={cn(pill, "bg-ink text-paper shadow-[0_10px_30px_-10px_rgba(214,204,255,0.5)] hover:bg-ink/90")}>
+          <a href={link("download")} className={cn(pill, "bg-ink text-paper hover:bg-ink/85")}>
             Get Lumi for your computer <ArrowRight size={17} strokeWidth={2} />
           </a>
         ) : (
           <>
-            <DownloadLink href={first ?? link("download")} className={cn(pill, "bg-ink text-paper shadow-[0_10px_30px_-10px_rgba(214,204,255,0.5)] hover:bg-ink/90")}>
+            <DownloadLink href={first ?? link("download")} className={cn(pill, "bg-ink text-paper hover:bg-ink/85")}>
               {first ? <Download size={17} strokeWidth={2} /> : null}
               Download for {label(desktop)}
             </DownloadLink>
-            <DownloadLink href={second ?? link("download")} className={cn(pill, "glass text-ink hover:bg-fx/10")}>
+            <DownloadLink href={second ?? link("download")} className={cn(pill, "border border-[rgb(var(--fx)/0.22)] text-ink hover:border-[rgb(var(--fx)/0.45)]")}>
               Get it for {label(other)}
             </DownloadLink>
           </>
         )}
       </div>
-      <p className="text-[14px] text-muted">
+      <p className="text-[14.5px] text-muted">
         {phone
           ? "Lumi is made for Windows and Mac. Open this page on your computer to install it."
           : release.status === "ready"
-            ? `Lumi ${release.version}. Free and open source.`
+            ? "Free and open source. It keeps itself up to date."
             : "Free and open source. The first release is almost ready."}
       </p>
     </div>

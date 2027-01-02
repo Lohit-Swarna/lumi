@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ui = join(root, "../../packages/ui");
-const font = (await readFile(join(root, "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"))).toString("base64");
+const font = (await readFile(join(ui, "fonts/schibsted-grotesk-latin-wght-normal.woff2"))).toString("base64");
 const strip = (svg) => svg.replace(/<!--[\s\S]*?-->/g, "").trim();
 const mascot = strip(await readFile(join(ui, "mascot.svg"), "utf8"));
 const icon = strip(await readFile(join(ui, "app-icon.svg"), "utf8"))
@@ -17,37 +17,32 @@ const icon = strip(await readFile(join(ui, "app-icon.svg"), "utf8"))
   .replace(/<rect x="33"[^>]*\/>/, "");
 
 const og = `<!doctype html><html><head><style>
-@font-face { font-family: Inter; src: url(data:font/woff2;base64,${font}) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: Lumi; src: url(data:font/woff2;base64,${font}) format("woff2"); font-weight: 400 900; }
 * { margin: 0; box-sizing: border-box; }
-body { width: 1200px; height: 630px; background: #0b0b0e; color: #f3f0ea; font-family: Inter; overflow: hidden; position: relative; }
-.glow { position: absolute; width: 900px; height: 700px; right: -220px; top: -40px; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(167,139,250,.26), rgba(122,162,247,.08) 60%, transparent); filter: blur(20px); }
-.wrap { position: absolute; inset: 0; padding: 76px 84px; display: flex; flex-direction: column; }
-.brand { display: flex; align-items: center; gap: 14px; font-size: 32px; font-weight: 600; letter-spacing: -0.02em; }
-.brand svg { width: 48px; height: 48px; }
-h1 { margin-top: auto; font-size: 72px; line-height: 1.02; letter-spacing: -0.045em; font-weight: 600; max-width: 640px; }
-p { margin-top: 26px; font-size: 25px; color: #8f8d99; letter-spacing: -0.01em; }
-.orb { position: absolute; right: 120px; top: 250px; width: 250px; height: 250px; }
-.bubble { position: absolute; right: 330px; top: 170px; background: #111115; border: 1px solid #34343e; border-radius: 16px;
-  padding: 22px 26px; width: 300px; box-shadow: 0 24px 60px -20px rgba(0,0,0,.6); }
-.bubble b { display: block; font-size: 27px; font-weight: 600; letter-spacing: -0.02em; }
-.bubble span { display: block; margin-top: 8px; font-size: 17px; color: #8f8d99; }
+body { width: 1200px; height: 630px; background: #f6f3ec; color: #1e1c22; font-family: Lumi; overflow: hidden; position: relative; }
+.wrap { position: absolute; inset: 0; padding: 72px 84px; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 14px; font-size: 32px; font-weight: 700; letter-spacing: -0.03em; }
+h1 { margin-top: auto; font-size: 76px; line-height: 1.02; letter-spacing: -0.035em; font-weight: 700; max-width: 720px; }
+h1 em { font-style: normal; background: linear-gradient(100deg, transparent 0.5%, rgba(247,214,92,.6) 1.5%, rgba(247,214,92,.6) 97%, transparent 99.5%) 0 86% / 100% 0.42em no-repeat; }
+p { margin-top: 26px; font-size: 25px; color: #5d5864; }
+.bubble { position: absolute; right: 84px; top: 120px; background: #1f1c23; color: #f2ede4; border-radius: 12px;
+  padding: 22px 26px; width: 320px; box-shadow: 0 24px 50px -24px rgba(60,50,30,.5); }
+.bubble b { display: block; font-size: 27px; font-weight: 650; letter-spacing: -0.02em; }
+.bubble span { display: block; margin-top: 6px; font-size: 17px; color: #a7a0ac; }
 .btns { display: flex; gap: 10px; margin-top: 18px; }
 .btns i { font-style: normal; font-size: 17px; font-weight: 500; padding: 9px 16px; border-radius: 8px; }
-.join { background: #a78bfa; color: #120f1f; } .no { border: 1px solid #26262e; color: #8f8d99; }
-.tail { position: absolute; right: -8px; bottom: 34px; width: 15px; height: 15px; background: #111115;
-  border-right: 1px solid #34343e; border-top: 1px solid #34343e; transform: rotate(45deg); }
-.line { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: #26262e; }
-</style></head><body><div class="glow"></div><div class="wrap">
-<div class="brand">${mascot.replace("<svg ", '<svg width="48" height="48" ')}<div>Lumi</div></div>
-<h1>The meeting companion that asks before it joins.</h1>
-<p>Free &nbsp;·&nbsp; Open source &nbsp;·&nbsp; Runs on your computer</p>
+.join { background: #6f55e8; color: #fff; } .no { border: 1px solid #45404b; color: #a7a0ac; }
+.orb { position: absolute; right: 150px; top: 330px; width: 130px; height: 130px; }
+</style></head><body><div class="wrap">
+<div class="brand">${mascot.replace("<svg ", '<svg width="44" height="44" ')}<div>Lumi</div></div>
+<h1>Notes from every call, written <em>while you talk.</em></h1>
+<p>Free &nbsp;·&nbsp; Open source &nbsp;·&nbsp; For Windows and Mac</p>
 </div>
-<div class="bubble"><b>Hey, can I join in?</b><span>Weekly launch sync</span><div class="btns"><i class="join">Join</i><i class="no">Not now</i></div><div class="tail"></div></div>
-<div class="orb">${mascot.replace("<svg ", '<svg width="250" height="250" ')}</div>
-<div class="line"></div></body></html>`;
+<div class="bubble"><b>Hey, can I join in?</b><span>Weekly launch sync</span><div class="btns"><i class="join">Join</i><i class="no">Not now</i></div></div>
+<div class="orb">${mascot.replace("<svg ", '<svg width="130" height="130" ')}</div>
+</body></html>`;
 
-const touch = `<!doctype html><html><head><style>*{margin:0} body{width:180px;height:180px;background:#0b0b0e}
+const touch = `<!doctype html><html><head><style>*{margin:0} body{width:180px;height:180px;background:#161419}
 svg{width:180px;height:180px;display:block}</style></head><body>${icon}</body></html>`;
 
 const browser = await chromium.launch({

@@ -5,7 +5,7 @@ import { useReducedMotion } from "../lib/useReducedMotion";
 function Word({ word, progress, range, accent }: { word: string; progress: MotionValue<number>; range: [number, number]; accent: boolean }) {
   const opacity = useTransform(progress, range, [0.16, 1]);
   return (
-    <m.span style={{ opacity }} className={accent ? "font-[family-name:var(--font-serif)] italic text-lilac" : undefined}>
+    <m.span style={{ opacity }} className={accent ? "hl" : undefined}>
       {word}{" "}
     </m.span>
   );
@@ -22,7 +22,7 @@ export function LitText({ text, className, as = "p", id }: { text: string; class
     return (
       <Tag id={id} className={className}>
         {words.map((w, i) => (
-          <span key={i} className={w.startsWith("*") ? "font-[family-name:var(--font-serif)] italic text-lilac" : undefined}>
+          <span key={i} className={w.startsWith("*") ? "hl" : undefined}>
             {w.replace(/\*/g, "")}{" "}
           </span>
         ))}

@@ -19,7 +19,7 @@ export function Mascot({
 }: {
   state?: MascotState;
   size?: number;
-  /** glow: a soft white-to-violet light with dark eyes (the site's Lumi); violet: flat brand mark with white eyes */
+  /** glow: the site's Lumi, a flat violet light with one soft highlight and dark eyes; violet: flat brand mark with white eyes */
   tone?: "glow" | "violet" | "lilac";
   /** when set, the mascot is announced as an image with this label; otherwise it is decorative */
   label?: string;
@@ -32,8 +32,8 @@ export function Mascot({
   const clip = `lumi-clip-${id}`;
   const shine = `lumi-shine-${id}`;
   const grad = `lumi-grad-${id}`;
-  const body = tone === "glow" ? `url(#${grad})` : tone === "violet" ? "#7b5cff" : "#b9a6ff";
-  const eye = tone === "violet" ? "#ffffff" : "#16131f";
+  const body = tone === "glow" ? "#8c76f5" : tone === "violet" ? "#6f55e8" : "#b9a6ff";
+  const eye = tone === "violet" ? "#ffffff" : "#1e1c22";
   return (
     <svg
       width={size}
@@ -65,6 +65,7 @@ export function Mascot({
       <g className="lumi-hop">
         <g className="lumi-orb">
           <circle cx="100" cy="100" r="88" fill={body} />
+          <path d="M30 88c9-34 38-58 74-58 14 0 27 3 38 9-48-2-86 18-112 49z" fill="#ffffff" fillOpacity="0.22" />
           <g clipPath={`url(#${clip})`}>
             <rect className="lumi-shimmer" x="-60" y="-10" width="70" height="220" fill={`url(#${shine})`} transform="rotate(18 100 100)" />
           </g>

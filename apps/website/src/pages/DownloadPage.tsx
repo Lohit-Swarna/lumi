@@ -50,7 +50,7 @@ function InstallHelp() {
         <div className="mt-12 grid gap-4 md:grid-cols-2">
           {INSTALL_HELP.map((os) => (
             <Reveal key={os.name} className="frame-light">
-              <div className="h-full rounded-[21px] bg-[var(--card-bg)] p-7">
+              <div className="h-full rounded-[11px] bg-[var(--card-bg)] p-7">
                 <h3 className="text-[20px] tracking-[-0.025em]">{os.name}</h3>
                 <p className="mt-2 text-[15px] leading-relaxed text-muted">{os.intro}</p>
                 <ol className="mt-5 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed text-ink/85">
@@ -75,7 +75,7 @@ export function DownloadPage() {
       <section aria-labelledby="hero-title" className="relative overflow-hidden px-5 pb-16 pt-36 sm:pt-44">
         <div aria-hidden className="spotlight breathe pointer-events-none absolute left-1/2 top-[-320px] h-[900px] w-[1300px] -translate-x-1/2" />
         <m.div {...fade} className="relative mx-auto max-w-[1120px] text-center">
-          <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Download</p>
+          <p className="text-[15px] font-medium text-violet-brand">Download</p>
           <h1 id="hero-title" className="mx-auto mt-6 max-w-[900px] text-display text-ink">
             <span className="ink-fade">Get Lumi for</span> <em>your computer.</em>
           </h1>
@@ -94,7 +94,7 @@ export function DownloadPage() {
           <ol className="mt-12 grid gap-4 md:grid-cols-3">
             {STEPS.map(([t, d], i) => (
               <Reveal as="li" key={t} delay={i * 0.06} className="frame-light">
-                <div className="h-full rounded-[21px] bg-[var(--card-bg)] p-7">
+                <div className="h-full rounded-[11px] bg-[var(--card-bg)] p-7">
                   <span className="font-[family-name:var(--font-serif)] text-[44px] italic leading-none text-lilac">{i + 1}</span>
                   <h3 className="mt-8 text-[20px] tracking-[-0.025em]">{t}</h3>
                   <p className="mt-2 text-[15px] leading-relaxed text-muted">{d}</p>

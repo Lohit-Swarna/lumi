@@ -51,7 +51,7 @@ export function CodeSigningPage() {
       <section aria-labelledby="hero-title" className="relative overflow-hidden px-5 pb-20 pt-36 sm:pt-44">
         <div aria-hidden className="spotlight breathe pointer-events-none absolute left-1/2 top-[-320px] h-[900px] w-[1300px] -translate-x-1/2" />
         <m.div {...fade} className="relative mx-auto max-w-[800px] text-center">
-          <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Code signing policy</p>
+          <p className="text-[15px] font-medium text-violet-brand">Code signing policy</p>
           <h1 id="hero-title" className="mx-auto mt-6 text-display text-ink">
             <span className="ink-fade">How Lumi is</span> <em>signed.</em>
           </h1>

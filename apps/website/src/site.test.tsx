@@ -131,7 +131,7 @@ describe("website sign-in", () => {
     await act(async () => {});
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
-    expect(screen.getAllByText(/remembered/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/while you talk/).length).toBeGreaterThan(0);
   });
 });
 
@@ -204,7 +204,7 @@ describe("copy rules", () => {
 });
 
 describe("menu bar", () => {
-  it("shows each page as an icon with its name, and switches between light and dark", async () => {
+  it("names each page in the menu bar, and switches between light and dark", async () => {
     document.documentElement.classList.remove("light");
     document.body.dataset.page = "privacy";
     render(<App page="privacy" />);

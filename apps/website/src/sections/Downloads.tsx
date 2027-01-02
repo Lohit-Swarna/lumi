@@ -77,7 +77,7 @@ function ComingSoon() {
   const { status, openDialog } = useAccount();
   return (
     <Reveal className="frame-light">
-      <div className="relative flex flex-col items-start gap-6 overflow-hidden rounded-[21px] bg-[var(--card-bg)] p-7 sm:flex-row sm:items-center sm:p-9">
+      <div className="relative flex flex-col items-start gap-6 overflow-hidden rounded-[11px] bg-[var(--card-bg)] p-7 sm:flex-row sm:items-center sm:p-9">
         <div aria-hidden className="spotlight pointer-events-none absolute -left-40 top-1/2 h-[520px] w-[520px] -translate-y-1/2" />
         <div className="lumi-glow relative shrink-0">
           <Mascot size={64} state="idle" />
@@ -147,7 +147,7 @@ export function Downloads() {
             const Icon = ICON[p.os as "windows" | "mac"];
             return (
               <Reveal key={p.id} delay={i * 0.06} className="frame-light">
-                <div data-platform={p.id} className="flex h-[300px] flex-col justify-between rounded-[21px] bg-[var(--card-bg)] p-7 sm:p-9">
+                <div data-platform={p.id} className="flex h-[300px] flex-col justify-between rounded-[11px] bg-[var(--card-bg)] p-7 sm:p-9">
                   <div className="flex items-center justify-between">
                     <Icon size={26} strokeWidth={1.25} className="text-ink/80" />
                     {yours && <span className="rounded-full bg-lilac px-2.5 py-0.5 text-[12.5px] font-medium text-paper">Your computer</span>}
@@ -166,7 +166,7 @@ export function Downloads() {
         </div>
 
         <div className="frame-light">
-          <div className="divide-y divide-fx/[0.07] rounded-[21px] bg-[var(--card-bg)]">
+          <div className="divide-y divide-fx/[0.07] rounded-[11px] bg-[var(--card-bg)]">
             {extra.map((p) => {
               const files = filesFor(p, release);
               return (

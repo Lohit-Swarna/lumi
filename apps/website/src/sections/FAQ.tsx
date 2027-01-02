@@ -65,7 +65,7 @@ export function FAQ() {
     <section id="faq" aria-labelledby="faq-title" className="px-5 pb-28 sm:pb-36">
       <div className="mx-auto grid max-w-[1120px] gap-12 lg:grid-cols-[0.75fr_1.25fr] lg:gap-20">
         <div>
-          <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Questions</p>
+          <p className="text-[15px] font-medium text-violet-brand">Questions</p>
           <h2 id="faq-title" className="mt-5 text-title text-ink">
             Good <em>questions.</em>
           </h2>

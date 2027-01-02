@@ -18,7 +18,7 @@ const SAYS: Record<JoinPolicy, string> = {
 function Tile({ title, body, children, className, delay = 0 }: { title: string; body: string; children: ReactNode; className?: string; delay?: number }) {
   return (
     <Reveal delay={delay} className={cn("frame-light", className)}>
-      <div className="flex h-full flex-col overflow-hidden rounded-[21px] bg-[var(--card-bg)]">
+      <div className="flex h-full flex-col overflow-hidden rounded-[11px] bg-[var(--card-bg)]">
         <div className="relative flex-1 overflow-hidden">{children}</div>
         <div className="p-6 pt-5 sm:p-7 sm:pt-5">
           <h3 className="text-[20px] tracking-[-0.025em]">{title}</h3>
@@ -48,7 +48,7 @@ export function AskFirst() {
       <fieldset className="flex flex-wrap justify-center gap-1.5 sm:max-w-[300px] sm:flex-col sm:items-stretch">
         <legend className="sr-only">When Lumi joins</legend>
         {LEVELS.map((l) => (
-          <label key={l.id} className={cn("cursor-pointer rounded-full border px-3.5 py-1.5 text-[13.5px] transition-colors sm:rounded-xl", level === l.id ? "border-lilac/50 bg-lilac/10 text-ink" : "border-fx/10 text-muted hover:text-ink")}>
+          <label key={l.id} data-level={l.id} className={cn("cursor-pointer rounded-md border px-3.5 py-1.5 text-[13.5px] transition-colors", level === l.id ? "border-lilac/50 bg-lilac/10 text-ink" : "border-fx/10 text-muted hover:text-ink")}>
             <input type="radio" name="bento-level" className="sr-only" checked={level === l.id} onChange={() => setLevel(l.id)} />
             {l.title}
           </label>
@@ -63,7 +63,7 @@ export function Bento() {
     <section id="features" aria-labelledby="features-title" className="px-5 pb-28 sm:pb-36">
       <div className="mx-auto max-w-[1120px]">
         <div className="max-w-[720px]">
-          <p className="text-[13px] uppercase tracking-[0.16em] text-muted">How it behaves</p>
+          <p className="text-[15px] font-medium text-violet-brand">How it behaves</p>
           <h2 id="features-title" className="mt-5 text-title text-ink">
             Polite in the call. <em>Thorough after it.</em>
           </h2>
@@ -94,7 +94,7 @@ export function Bento() {
           <Tile delay={0.1} title="A recap before anyone leaves." body="Lumi posts a short summary in the call's chat. The full notes wait on your computer.">
             <div className="p-6 pb-0">
               <div className="rounded-xl bg-ink p-4 text-paper">
-                <p className="text-[11px] uppercase tracking-[0.12em] text-paper/60">Recap</p>
+                <p className="text-[11px] text-paper/60">Recap</p>
                 <p className="mt-1 text-[14px] font-medium">3 decisions · 4 action items</p>
                 <p className="mt-1 text-[12.5px] text-paper/70">All with owners and dates.</p>
               </div>

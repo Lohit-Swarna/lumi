@@ -5,7 +5,7 @@ import { LitText } from "../components/LitText";
 import { Mascot } from "../components/Mascot";
 import { Reveal } from "../components/ui/Reveal";
 import { GITHUB_URL } from "../config";
-import { Closing } from "../home/Rest";
+import { Closing } from "../home/Closing";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { GOOGLE_PERMISSIONS_URL, GOOGLE_POLICY_URL, LAST_UPDATED, POLICY } from "./privacyPolicy";
 
@@ -60,7 +60,7 @@ export function PrivacyPage() {
           <div className="lumi-glow">
             <Mascot size={96} state="idle" />
           </div>
-          <p className="mt-10 text-[13px] uppercase tracking-[0.16em] text-muted">Privacy</p>
+          <p className="mt-10 text-[15px] font-medium text-violet-brand">Privacy</p>
           <h1 id="hero-title" className="mx-auto mt-6 max-w-[960px] text-display text-ink">
             <span className="ink-fade">Your meetings stay</span> <em>yours.</em>
           </h1>
@@ -74,7 +74,7 @@ export function PrivacyPage() {
         <div className="mx-auto grid max-w-[1120px] gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {POINTS.map((p, i) => (
             <Reveal key={p.t} delay={(i % 3) * 0.05} className="frame-light">
-              <div className="h-full rounded-[21px] bg-[var(--card-bg)] p-7">
+              <div className="h-full rounded-[11px] bg-[var(--card-bg)] p-7">
                 <p.icon size={20} strokeWidth={1.5} className="text-lilac" />
                 <h2 className="mt-8 text-[20px] tracking-[-0.025em]">{p.t}</h2>
                 <p className="mt-2 text-[15px] leading-relaxed text-muted">{p.d}</p>

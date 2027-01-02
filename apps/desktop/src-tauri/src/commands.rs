@@ -68,7 +68,8 @@ pub fn show_onboarding(app: &AppHandle) {
 
 /// "Open Lumi": the dashboard when everything is ready, otherwise the status page.
 pub fn open_lumi(app: &AppHandle) {
-    let state = app.state::<AppState>();
+    // A second launch can reach this (single-instance callback) while the first is still in setup.
+    let Some(state) = app.try_state::<AppState>() else { return };
     if !state.settings.get().onboarding_done {
         show_onboarding(app);
         return;

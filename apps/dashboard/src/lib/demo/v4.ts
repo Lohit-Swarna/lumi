@@ -7,7 +7,7 @@ import { meetingTitle } from "../format";
 import type { AccountStatus, Artifact, MeetingDetail, RecapEmail, SearchHit, Segment } from "../types";
 
 export const DEMO_ACCOUNT: AccountStatus = {
-  account: { provider: "google", sub: "demo-1", email: "priya.raman@northwind.example", name: "Priya Raman", picture: "" },
+  account: { provider: "google", sub: "demo-1", email: "priya.raman@harborpine.example", name: "Priya Raman", picture: "" },
   calendar: { connected: true, provider: "google", last_sync: new Date(Date.now() - 3 * 60_000).toISOString(), error: null },
 };
 
@@ -46,9 +46,9 @@ export function demoSearch(details: MeetingDetail[], artifacts: Artifact[], q: s
     .map(({ score: _score, ...h }) => h);
 }
 
-/** Demo addresses: "Priya Raman" -> priya.raman@northwind.example. */
+/** Demo addresses: "Priya Raman" -> priya.raman@harborpine.example. */
 export function demoEmail(name: string): string {
-  return `${name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "")}@northwind.example`;
+  return `${name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "")}@harborpine.example`;
 }
 
 /** GET /api/meetings/{id}/recap-email: everyone who was in the meeting, except Lumi and the signed-in user. */
@@ -85,7 +85,7 @@ export function addDemoScreens(details: MeetingDetail[]): void {
     duration_s: 0,
     speaker: "Screen",
     source: "screen",
-    text: "A shared slide titled “Q3 roadmap” with three columns: Now, Next and Later. Now lists the consent banner and German summaries.",
+    text: "A shared slide titled “Spring launch plan” with three columns: Before, On the night and After. Before lists the catalog proof and the early-access invites.",
     language: "",
     translation: "",
   };

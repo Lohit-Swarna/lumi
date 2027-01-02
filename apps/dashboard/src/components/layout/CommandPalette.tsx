@@ -66,7 +66,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                 </Command.Group>
               )}
               {NAV.map((s) => (
-                <Command.Group key={s.title} heading={s.title} className={groupCls}>
+                <Command.Group key={s.title || "pages"} heading={s.title || "Pages"} className={groupCls}>
                   {s.items.map(({ to, label, icon: Icon, keywords }) => (
                     <Command.Item key={to} value={`${label} ${keywords ?? ""}`} onSelect={() => go(to)} className={itemCls}>
                       <Icon strokeWidth={1.75} />{label}

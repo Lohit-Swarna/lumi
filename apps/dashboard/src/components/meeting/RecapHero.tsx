@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, Gavel, ListChecks, Sparkles, Users } from "lucide-react";
+import { CheckCircle2, Clock, Gavel, ListChecks, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Summary, WorkItem } from "../../lib/types";
 import { cn } from "../../lib/utils";
@@ -34,22 +34,31 @@ export function RecapHero({ summary, items, people, length, onOpen }: {
   const points = (summary.key_points ?? []).slice(0, 3);
   return (
     <section aria-label="At a glance" className="mb-6 overflow-hidden rounded-lg border border-line bg-surface-1">
-      <div className="relative px-5 pb-5 pt-4">
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[radial-gradient(80%_100%_at_0%_0%,var(--mm-violet-soft),transparent_70%)]" />
-        <div className="relative">
-          <div className="flex items-center gap-1.5 text-[12px] font-medium text-violet"><Sparkles className="size-3.5" aria-hidden />Summary</div>
-          <p className="mt-2 max-w-[72ch] text-[15px] leading-[1.65] text-fg">{summary.overview}</p>
-          {points.length > 0 && (
-            <ul className="mt-3 grid gap-1.5" aria-label="Key points">
-              {points.map((p, i) => (
-                <li key={i} className="flex gap-2.5 text-[13.5px] leading-relaxed text-muted">
-                  <span className="mt-[9px] size-1.5 shrink-0 rounded-full bg-violet/70" aria-hidden />
-                  <span>{p}</span>
+      <div className="px-5 pb-5 pt-4">
+        <div className="text-[12.5px] text-muted">In short</div>
+        <p className="mt-1.5 max-w-[68ch] text-[16px] leading-[1.6] text-fg">{summary.overview}</p>
+        {summary.decisions.length > 0 ? (
+          <div className="mt-4">
+            <div className="text-[12.5px] text-muted">Decided</div>
+            <ul className="mt-1.5 grid gap-1.5" aria-label="Decided">
+              {summary.decisions.slice(0, 3).map((d, i) => (
+                <li key={i} className="flex gap-2.5 text-[14px] leading-relaxed text-fg">
+                  <span className="mt-[3px] shrink-0 text-violet" aria-hidden>✓</span>
+                  <span><span className="lumi-mark">{d}</span></span>
                 </li>
               ))}
             </ul>
-          )}
-        </div>
+          </div>
+        ) : points.length > 0 && (
+          <ul className="mt-3 grid gap-1.5" aria-label="Key points">
+            {points.map((p, i) => (
+              <li key={i} className="flex gap-2.5 text-[13.5px] leading-relaxed text-muted">
+                <span className="mt-[9px] size-1.5 shrink-0 rounded-full bg-violet/70" aria-hidden />
+                <span>{p}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-px border-t border-line bg-line sm:grid-cols-4">
         <Fact icon={<Clock />} label="Length" value={length || "—"} onClick={() => onOpen("transcript")} />

@@ -37,19 +37,19 @@ export interface MeetingFixture {
 // ------------------------------------------------------------------ sources
 
 export const SRC = {
-  pgvector: { title: "pgvector: open-source vector similarity search for Postgres", url: "https://github.com/pgvector/pgvector", domain: "github.com", snippet: "Supports exact and approximate nearest neighbor search with HNSW and IVFFlat indexes. HNSW was added in 0.5.0.", engine: "google" },
-  pgvectorRelease: { title: "pgvector 0.5.0 released: HNSW indexes", url: "https://www.postgresql.org/about/news/pgvector-050-released-2700/", domain: "postgresql.org", snippet: "HNSW indexes provide better query performance than IVFFlat in terms of speed-recall trade-off, at the cost of slower build times.", engine: "duckduckgo" },
-  hnswTuning: { title: "Optimizing vector search with HNSW parameters", url: "https://neon.tech/blog/optimizing-vector-search-performance-with-pgvector", domain: "neon.tech", snippet: "Raising ef_search improves recall at the cost of latency; m=16 and ef_construction=64 are sensible defaults.", engine: "brave" },
-  redisStreams: { title: "Redis Streams", url: "https://redis.io/docs/latest/develop/data-types/streams/", domain: "redis.io", snippet: "Unlike Pub/Sub, streams persist messages and support consumer groups, so a consumer that disconnects can resume.", engine: "google" },
-  redisPubsub: { title: "Redis Pub/Sub", url: "https://redis.io/docs/latest/develop/interact/pubsub/", domain: "redis.io", snippet: "Pub/Sub has fire-and-forget semantics: a message is delivered to subscribers connected at publish time only.", engine: "google" },
-  tabCapture: { title: "chrome.tabCapture API reference", url: "https://developer.chrome.com/docs/extensions/reference/api/tabCapture", domain: "developer.chrome.com", snippet: "Use tabCapture.getMediaStreamId() from the service worker and pass the ID to an offscreen document to record audio.", engine: "google" },
-  offscreen: { title: "Audio recording and screen capture", url: "https://developer.chrome.com/docs/extensions/how-to/web-platform/screen-capture", domain: "developer.chrome.com", snippet: "Since Chrome 116 you can call getMediaStreamId in a service worker and consume the stream in an offscreen document.", engine: "bing" },
-  whisperTurbo: { title: "openai/whisper-large-v3-turbo model card", url: "https://huggingface.co/openai/whisper-large-v3-turbo", domain: "huggingface.co", snippet: "A pruned version of large-v3 with 4 decoder layers instead of 32; much faster with a minor quality drop.", engine: "duckduckgo" },
-  fasterWhisper: { title: "faster-whisper: CTranslate2 reimplementation of Whisper", url: "https://github.com/SYSTRAN/faster-whisper", domain: "github.com", snippet: "Up to 4 times faster than openai/whisper for the same accuracy while using less memory; supports int8 on CPU.", engine: "google" },
-  gdpr: { title: "Art. 6 GDPR: Lawfulness of processing", url: "https://gdpr-info.eu/art-6-gdpr/", domain: "gdpr-info.eu", snippet: "Processing shall be lawful only if the data subject has given consent or processing is necessary for a contract or legitimate interest.", engine: "google" },
-  wcag: { title: "Understanding Success Criterion 1.4.3: Contrast (Minimum)", url: "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum", domain: "w3.org", snippet: "The visual presentation of text has a contrast ratio of at least 4.5:1, except large text which needs 3:1.", engine: "bing" },
-  p95: { title: "Tail latency: why the p99 matters", url: "https://brooker.co.za/blog/2021/04/19/latency.html", domain: "brooker.co.za", snippet: "Averages hide the experience of the slowest requests; fan-out systems amplify tail latency.", engine: "duckduckgo" },
-  searxng: { title: "SearXNG settings.yml reference", url: "https://docs.searxng.org/admin/settings/settings.html", domain: "docs.searxng.org", snippet: "Enable the json output format under search.formats to use the API from other programs.", engine: "google" },
+  hallCapacity: { title: "Riverside Hall: capacity and floor plans", url: "https://riversidehall.example/events/capacity", domain: "riversidehall.example", snippet: "The main hall seats 120 guests at tables, or holds up to 200 for a standing reception.", engine: "google" },
+  hallFaq: { title: "Hosting an evening event at Riverside Hall", url: "https://riversidehall.example/faq", domain: "riversidehall.example", snippet: "Spring evenings book up first. Standing receptions need two bar points and a cloakroom.", engine: "duckduckgo" },
+  hallBooking: { title: "Book Riverside Hall for your event", url: "https://riversidehall.example/book", domain: "riversidehall.example", snippet: "Book evening events at least three weeks ahead. A deposit holds your date, and a provisional hold lasts seven days.", engine: "google" },
+  hallTech: { title: "Riverside Hall: sound, light and internet", url: "https://riversidehall.example/technical", domain: "riversidehall.example", snippet: "A wired connection with 100 Mbps upload is available at the stage. The guest Wi-Fi is shared and not suitable for streaming.", engine: "google" },
+  eventPlanning: { title: "How much space do guests need at a standing reception?", url: "https://eventplannersguide.example/space-per-guest", domain: "eventplannersguide.example", snippet: "Allow about one square metre per guest for a standing reception, and about one and a half for a seated dinner.", engine: "brave" },
+  streamGuide: { title: "Livestreaming a small event: a checklist", url: "https://eventplannersguide.example/livestream-checklist", domain: "eventplannersguide.example", snippet: "Plan for at least 10 Mbps of steady upload per stream, over a cable rather than Wi-Fi, and test it at the same time of day as the event.", engine: "bing" },
+  invitations: { title: "When to send invitations for a launch event", url: "https://eventplannersguide.example/invitation-timing", domain: "eventplannersguide.example", snippet: "Send invitations three to four weeks ahead for an evening event, and a short reminder two or three days before.", engine: "google" },
+  printerTurnaround: { title: "Pressworks: turnaround times", url: "https://pressworks.example/turnaround", domain: "pressworks.example", snippet: "Catalogs of up to 48 pages ship 8 working days after you approve the final proof. Allow 2 more days for delivery.", engine: "google" },
+  printerProofs: { title: "Pressworks: proofs and approvals", url: "https://pressworks.example/proofs", domain: "pressworks.example", snippet: "The schedule starts when you approve the final proof. Changes after approval restart it.", engine: "duckduckgo" },
+  stockTiming: { title: "Getting a product launch into stores on time", url: "https://retailnotes.example/launch-stock-timing", domain: "retailnotes.example", snippet: "Aim to have stock in the store a week before launch day, so staff can unpack, tag and build the displays.", engine: "google" },
+  typeSize: { title: "Choosing type sizes for print", url: "https://printhandbook.example/type-sizes", domain: "printhandbook.example", snippet: "Printed body text is usually set between 9 and 12 point. Text over photos needs a larger size or a plain background to stay readable.", engine: "bing" },
+  courierExpress: { title: "Swiftpost Express: next-day delivery", url: "https://swiftpost.example/express", domain: "swiftpost.example", snippet: "Hand parcels over before 3 pm for delivery the next working day. If we're late, we refund the postage.", engine: "google" },
+  deliveryMessage: { title: "Showing delivery dates at checkout", url: "https://retailnotes.example/delivery-dates-at-checkout", domain: "retailnotes.example", snippet: "A specific date, like \"arrives Thursday\", sets clearer expectations than a range of days.", engine: "duckduckgo" },
   paris: { title: "Paris", url: "https://en.wikipedia.org/wiki/Paris", domain: "en.wikipedia.org", snippet: "Paris is the capital and largest city of France, with an estimated population of 2.1 million residents.", engine: "wikipedia" },
 } satisfies Record<string, Omit<Source, "index" | "score">>;
 
@@ -81,92 +81,92 @@ function base(partial: Partial<Meeting> & Pick<Meeting, "id" | "title" | "platfo
   };
 }
 
-const ROADMAP_SUMMARY: Summary = {
-  title: "Q1 roadmap review",
+const LAUNCH_SUMMARY: Summary = {
+  title: "Spring launch review",
   overview:
-    "The team agreed the Q1 scope: ship the Chrome extension as the default way to use Lumi, move live events to Redis Streams, and add semantic memory across meetings. Self-hosting on a single 8 GB machine stays a hard requirement, so the default model remains qwen3:4b and large models stay optional.",
+    "The launch moves from the 7th to the 14th, because the printed catalog arrives late. It stays an in-person evening at Riverside Hall with a livestream for everyone who can't come. People on the early-access list get their invites first.",
   key_points: [
-    "Extension mode removes the need for a bot account and works in meetings that block anonymous joins.",
-    "Redis Streams replaces in-process pub/sub so several API workers can share live events.",
-    "Semantic memory will index transcripts with nomic-embed-text and answer questions about past meetings.",
-    "Answer latency is currently 2.1 s on average; the target for Q1 is under 1.5 s for cached searches.",
+    "Pressworks can't deliver the printed catalog before the 10th, so the 7th is too tight.",
+    "Riverside Hall is free on the 14th and holds 200 people standing.",
+    "About 400 people are on the early-access list, twice what the hall holds, so the livestream matters.",
+    "Northwind wants the same product photos for its store displays.",
   ],
   decisions: [
-    "The extension ships in the Chrome Web Store before the end of February.",
-    "Suggest-for-approval becomes the default response policy for extension sessions.",
-    "Whisper small stays the default; large-v3-turbo is offered for machines with a GPU.",
+    "The launch moves from the 7th to the 14th, because the printed catalog arrives late.",
+    "It stays an in-person evening at Riverside Hall, with a livestream.",
+    "People on the early-access list get their invites first.",
   ],
   action_items: [
-    { owner: "Priya Raman", task: "Write the extension onboarding flow and the consent banner copy", due: "Jan 17" },
-    { owner: "Sam Okafor", task: "Benchmark pgvector HNSW against IVFFlat on 2M transcript chunks", due: "Jan 20" },
-    { owner: "Lena Fischer", task: "Move the WebSocket fan-out to Redis Streams with consumer groups", due: "Jan 24" },
-    { owner: "Diego Alvarez", task: "Draft the privacy page: retention, consent and data deletion", due: "Jan 31" },
+    { owner: "Sam Okafor", task: "Book Riverside Hall for the launch evening", due: "Friday" },
+    { owner: "Priya Raman", task: "Send the invites to the early-access list", due: "Jan 20" },
+    { owner: "Lena Fischer", task: "Finish the catalog cover", due: "Jan 17" },
+    { owner: "Diego Alvarez", task: "Confirm the product photos with Northwind", due: "Jan 24" },
   ],
   open_questions: [
-    "Do we need per-workspace encryption keys for transcripts at rest?",
-    "Should the extension post answers into chat by default, or only after approval?",
+    "Do we sell at the event, or only take pre-orders?",
+    "Should the livestream be public, or invite-only?",
   ],
-  topics: ["Chrome extension", "Redis Streams", "Semantic memory", "Latency", "Privacy"],
+  topics: ["Launch date", "Venue", "Catalog", "Livestream", "Invites"],
 };
 
 const NORTHWIND_SUMMARY: Summary = {
   title: "Northwind onboarding call",
   overview:
-    "Northwind's IT team walked through their deployment constraints. They run everything on-premises, need SSO in front of the dashboard, and want transcripts kept for 90 days. A pilot with 40 seats starts on the 3rd.",
+    "Northwind will stock the spring collection in 12 stores. They need a display stand for each store, deliveries a week before launch and a short training for their staff. A pilot in 3 stores starts on the 3rd.",
   key_points: [
-    "Northwind runs Microsoft Teams with anonymous join disabled, so they will use extension mode.",
-    "Their GPU servers have NVIDIA L4 cards; Whisper large-v3-turbo fits comfortably.",
-    "Legal requires a visible consent notice before any recording starts.",
+    "Northwind will carry the collection in 12 stores, starting with a pilot in 3.",
+    "Each store has room for one display stand near the entrance.",
+    "Store staff want a half-hour training on the fabrics and sizing before launch day.",
   ],
-  decisions: ["Pilot starts with 40 seats on the 3rd.", "Retention is set to 90 days for the pilot."],
+  decisions: ["The pilot starts in 3 stores on the 3rd.", "Stock reaches the pilot stores a week before launch."],
   action_items: [
-    { owner: "Marcus Lee", task: "Share the reverse-proxy config for SSO in front of the dashboard", due: "Friday" },
-    { owner: "Priya Raman", task: "Send the deployment checklist and the GPU sizing guide", due: "Tomorrow" },
+    { owner: "Marcus Lee", task: "Send the floor plans for the 3 pilot stores", due: "Friday" },
+    { owner: "Priya Raman", task: "Send the display stand design and the delivery dates", due: "Tomorrow" },
   ],
-  open_questions: ["Will Northwind need German summaries for the Munich office?"],
-  topics: ["Deployment", "SSO", "Retention", "Teams"],
+  open_questions: ["Will the Valencia store need product cards in Spanish?"],
+  topics: ["Stores", "Display stands", "Deliveries", "Staff training"],
 };
 
-const DESIGN_SUMMARY: Summary = {
-  title: "Design critique: onboarding flow",
+const CATALOG_SUMMARY: Summary = {
+  title: "Catalog design review",
   overview:
-    "Review of the new onboarding flow for the dashboard. The flow is clearer, but the consent step reads as a legal wall and the empty states need a single obvious action.",
+    "Review of the spring catalog layout. The photos work well, but the cover needs a decision and the prices are too small to read where they sit on a photo.",
   key_points: [
-    "Step two (connect the extension) is where most testers hesitated.",
-    "The dark theme passes WCAG AA contrast except for faint helper text.",
-    "Empty states should offer one primary action, not three.",
+    "Most people we showed it to preferred the cover with the jacket on the trail over the studio shot.",
+    "Prices at 7 point are hard to read on top of the photos.",
+    "Each page should have one main photo, not three.",
   ],
-  decisions: ["Faint text moves from #5f5d68 to a lighter gray on dark surfaces.", "The consent step gets a one-line summary above the full text."],
+  decisions: ["Prices move from 7 point to 10 point, on a white band.", "The trail photo becomes the cover."],
   action_items: [
-    { owner: "Lena Fischer", task: "Prototype the condensed consent step", due: "Wed" },
-    { owner: "Sam Okafor", task: "Audit contrast of helper text in both themes", due: "Thu" },
+    { owner: "Lena Fischer", task: "Redo the price labels on every page", due: "Wed" },
+    { owner: "Sam Okafor", task: "Print two test pages to check the prices on paper", due: "Thu" },
   ],
-  open_questions: ["Should the test room be the first thing a new user sees?"],
-  topics: ["Onboarding", "Accessibility", "Consent"],
+  open_questions: ["Should the catalog open with the story of the brand, or go straight to the jackets?"],
+  topics: ["Cover", "Photos", "Readability"],
 };
 
-const RETRO_SUMMARY: Summary = {
-  title: "Incident retro: search latency",
+const HOLIDAY_SUMMARY: Summary = {
+  title: "Retro: holiday orders",
   overview:
-    "On Tuesday answer latency spiked to 9 s for about forty minutes. The cause was a SearXNG engine timing out while the cache was cold after a deploy. Retries and a shorter engine timeout fix the immediate issue.",
+    "In December about one order in five arrived late, many after Christmas. The courier moved its daily pickup earlier without telling us, and the checkout kept promising two to three days. A later pickup and a clearer delivery-date message fix most of it.",
   key_points: [
-    "p95 answer latency went from 2.8 s to 9.1 s between 14:05 and 14:47.",
-    "The cache was flushed by the deploy, so every question hit SearXNG.",
-    "One upstream engine held connections open for its full 10 s timeout.",
+    "Late deliveries started on December 16th and lasted until the 23rd.",
+    "Swiftpost moved its pickup from 5 pm to 2 pm, so afternoon orders waited an extra day.",
+    "The checkout still said delivery in two to three days.",
   ],
-  decisions: ["Engine timeout drops to 4 s.", "The search cache survives deploys by living in Redis."],
+  decisions: ["December orders placed after 1 pm go with Swiftpost Express.", "The checkout shows an expected delivery date instead of \"two to three days\"."],
   action_items: [
-    { owner: "Lena Fischer", task: "Persist the search cache in Redis", due: "Next sprint" },
-    { owner: "Diego Alvarez", task: "Add a p95 latency alert to the health page", due: "Next sprint" },
+    { owner: "Lena Fischer", task: "Rewrite the delivery-date message at checkout", due: "Next week" },
+    { owner: "Diego Alvarez", task: "Agree a later pickup time with Swiftpost", due: "Next week" },
   ],
   open_questions: [],
-  topics: ["Incident", "Latency", "SearXNG", "Caching"],
+  topics: ["Deliveries", "Courier", "Checkout", "Customer emails"],
 };
 
 export function buildFixtures(now = Date.now()): MeetingFixture[] {
   const live = base({
     id: "a1f3c9d2",
-    title: "Platform weekly sync",
+    title: "Weekly launch sync",
     platform: "google_meet",
     mode: "extension",
     status: "in_meeting",
@@ -183,32 +183,32 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
       meeting: live,
       pace: 74,
       notes:
-        "- Vector search: pgvector HNSW looks like the default for 2M chunks; Sam benchmarks next week.\n- Live events: Lena prefers Redis Streams over pub/sub because consumers can resume.\n- Extension: open question whether MV3 can capture tab audio without a visible tab.",
+        "- Venue: Riverside Hall holds 200 standing, so the guest list fits; Sam confirms the booking by Friday.\n- Catalog: Pressworks needs 8 working days after the final proof, so the proof is the real deadline.\n- Livestream: open question whether the hall's own internet is good enough.",
       lines: [
-        ["Priya Raman", "Okay, let's get started. Three things today: vector search, the event bus, and the extension."],
-        ["Sam Okafor", "On vector search, we're at about two million transcript chunks across the pilot workspaces."],
-        ["Sam Okafor", "IVFFlat is fine for recall but the index needs a rebuild every time the distribution shifts."],
-        ["Priya Raman", "Hey Lumi, does pgvector support HNSW indexes on Postgres 16?"],
-        ["Lumi", "Yes. pgvector added HNSW indexes in version 0.5.0. They build slower than IVFFlat but give a better speed and recall trade-off. My take: for two million chunks HNSW is the better default.", { source: "assistant" }],
-        ["Sam Okafor", "Good, that matches what I saw. I'll run the benchmark with m sixteen and ef construction sixty-four."],
-        ["Lena Fischer", "For the event bus, I want to move off in-process pub/sub before we run more than one API worker."],
-        ["Diego Alvarez", "¿Y si usamos Redis Streams en lugar de pub/sub?", { language: "es", translation: "What if we use Redis Streams instead of pub/sub?" }],
-        ["Lena Fischer", "@Lumi what's the practical difference between Redis Streams and pub/sub for fan-out?", { source: "chat" }],
-        ["Lumi", "Pub/Sub delivers a message only to subscribers that are connected at that moment. Streams persist messages and support consumer groups, so a worker that reconnects can resume. My take: Streams fit the dashboard and extension fan-out better.", { source: "assistant" }],
-        ["Lena Fischer", "Right, that's the reason. If a dashboard tab reconnects it should catch up on what it missed."],
-        ["Diego Alvarez", "Perfecto. Entonces lo dejamos para el próximo sprint.", { language: "es", translation: "Perfect. Then we leave it for the next sprint." }],
-        ["Priya Raman", "Last thing, the extension. Lena, you looked into audio capture?"],
-        ["Lena Fischer", "Does anyone know if Chrome MV3 lets extensions capture tab audio in the background?"],
+        ["Priya Raman", "Okay, let's get started. Four things today: the venue, the guest list, the catalog and the livestream."],
+        ["Sam Okafor", "Riverside Hall sent the contract. They'll hold the evening of the 14th for us until Friday."],
+        ["Sam Okafor", "The guest list is at about a hundred and fifty now, with the early-access people and the press."],
+        ["Priya Raman", "Hey Lumi, how many people fit in Riverside Hall standing?"],
+        ["Lumi", "Riverside Hall holds up to 200 people standing, or 120 seated at tables. My take: a standing evening fits the guest list with room to spare.", { source: "assistant" }],
+        ["Sam Okafor", "Good, standing it is. I'll ask them for two bars and a cloakroom."],
+        ["Lena Fischer", "On the catalog: the cover is nearly done, but I still need the final product photos."],
+        ["Diego Alvarez", "Northwind quiere usar las mismas fotos en sus tiendas.", { language: "es", translation: "Northwind wants to use the same photos in their stores." }],
+        ["Lena Fischer", "@Lumi how long does Pressworks need to print and deliver the catalog?", { source: "chat" }],
+        ["Lumi", "Pressworks ships catalogs of up to 48 pages 8 working days after the final proof is approved, plus 2 days for delivery. My take: approve the proof by the end of the month.", { source: "assistant" }],
+        ["Lena Fischer", "Right, so the proof is the real deadline, not the print date. I'll plan the cover around that."],
+        ["Diego Alvarez", "Perfecto. Entonces les mando las fotos cuando Lena termine la portada.", { language: "es", translation: "Perfect. Then I'll send them the photos once Lena finishes the cover." }],
+        ["Priya Raman", "Last thing, the livestream. Lena, you were looking into that?"],
+        ["Lena Fischer", "Can we livestream from Riverside Hall on their own internet, or do we need to bring our own?"],
       ],
       interactions: [
         {
           channel: "voice",
           asked_by: "Priya Raman",
-          question: "Does pgvector support HNSW indexes on Postgres 16?",
+          question: "How many people fit in Riverside Hall standing?",
           answer:
-            "Yes. pgvector added HNSW indexes in version 0.5.0 [1][2]. HNSW builds slower than IVFFlat but gives a better speed-recall trade-off at query time [2]. Sensible starting parameters are m=16 and ef_construction=64 [3]. My take: for the two million chunks Sam mentioned, HNSW is the better default. Build the index after the bulk load to keep ingest fast.",
+            "Riverside Hall holds up to 200 people standing, or 120 seated at tables [1]. For a standing reception the hall asks for two bar points and a cloakroom [2]. Plan on about one square metre per guest [3]. My take: with about 150 on the guest list, a standing evening fits comfortably and leaves room at the back for the livestream camera.",
           status: "approved",
-          sources: src(["pgvector", "pgvectorRelease", "hnswTuning"], [0.94, 0.88, 0.71]),
+          sources: src(["hallCapacity", "hallFaq", "eventPlanning"], [0.94, 0.88, 0.71]),
           used_search: true,
           grounded: true,
           latency_ms: 1840,
@@ -216,11 +216,11 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
         {
           channel: "chat",
           asked_by: "Lena Fischer",
-          question: "What's the practical difference between Redis Streams and pub/sub for fan-out?",
+          question: "How long does Pressworks need to print and deliver the catalog?",
           answer:
-            "Pub/Sub has fire-and-forget semantics: a message only reaches subscribers that are connected when it is published [2]. Streams persist messages and support consumer groups, so a consumer that disconnects can resume where it left off [1]. My take: Streams fit the dashboard and extension fan-out better, because a tab that reconnects can catch up on missed events.",
+            "Pressworks ships catalogs of up to 48 pages 8 working days after you approve the final proof, and delivery takes 2 more days [1]. The schedule only starts once the final proof is approved, and any change after that starts it again [2]. My take: approve the proof by the end of the month, so the boxes are at the hall well before the 14th.",
           status: "approved",
-          sources: src(["redisStreams", "redisPubsub"], [0.91, 0.86]),
+          sources: src(["printerTurnaround", "printerProofs"], [0.91, 0.86]),
           used_search: true,
           grounded: true,
           latency_ms: 2210,
@@ -228,11 +228,11 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
         {
           channel: "voice",
           asked_by: "Lena Fischer",
-          question: "Does Chrome MV3 let extensions capture tab audio in the background?",
+          question: "Can we livestream from Riverside Hall on their own internet?",
           answer:
-            "Yes, through the chrome.tabCapture API combined with an offscreen document [1]. Since Chrome 116 the service worker can get a media stream ID and pass it to an offscreen document, which records the tab audio [2]. My take: this is the approach the extension should use, since it avoids keeping a visible recorder tab open.",
+            "Yes, if you use the wired connection at the stage: it has 100 Mbps upload, while the guest Wi-Fi is shared and not meant for streaming [1]. One stream needs about 10 Mbps of steady upload, over a cable rather than Wi-Fi [2]. My take: do a test run at the hall in the evening, when the room is busiest, and keep a phone hotspot as a backup.",
           status: "suggested",
-          sources: src(["tabCapture", "offscreen"], [0.95, 0.83]),
+          sources: src(["hallTech", "streamGuide"], [0.95, 0.83]),
           used_search: true,
           grounded: true,
           latency_ms: 1630,
@@ -242,56 +242,56 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
     {
       meeting: base({
         id: "b7e21f04",
-        title: "Q1 roadmap review",
+        title: "Spring launch review",
         platform: "google_meet",
         status: "ended",
         participants: ["Priya Raman", "Sam Okafor", "Lena Fischer", "Diego Alvarez"],
         created_at: iso(now - 1 * DAY - 2 * HOUR),
         started_at: iso(now - 1 * DAY - 2 * HOUR),
         ended_at: iso(now - 1 * DAY - 2 * HOUR + 47 * MIN),
-        summary: ROADMAP_SUMMARY,
+        summary: LAUNCH_SUMMARY,
       }),
       pace: 41,
       notes: "",
       lines: [
-        ["Priya Raman", "Welcome everyone. The goal today is to lock the Q1 scope so we can plan sprints next week."],
-        ["Priya Raman", "I'd like to start with the extension, since it changes how most people will use Lumi."],
-        ["Lena Fischer", "The extension prototype works in Meet. It reads captions and chat, and streams tab audio to the server."],
-        ["Lena Fischer", "The big win is that nobody needs a bot account, and it works in meetings that block anonymous joins."],
-        ["Sam Okafor", "What about Teams? Their web client changes the DOM every few weeks."],
-        ["Lena Fischer", "Teams is phase two. We start with Meet and keep the content script small so it's easy to patch."],
-        ["Diego Alvarez", "From the privacy side, I need a visible consent notice before any audio leaves the browser."],
-        ["Priya Raman", "Agreed, that's non-negotiable. Let's make require consent the default."],
-        ["Sam Okafor", "Hey Lumi, how much faster is whisper large-v3-turbo than large-v3?"],
-        ["Lumi", "Large-v3-turbo has 4 decoder layers instead of 32, which makes it several times faster with a small quality drop. My take: offer it as the GPU default.", { source: "assistant" }],
-        ["Sam Okafor", "Then small stays the CPU default, and turbo is what we recommend on a GPU."],
-        ["Priya Raman", "Next, the event bus. Lena?"],
-        ["Lena Fischer", "Today live events go through in-process pub/sub, so we can't run more than one API worker."],
-        ["Lena Fischer", "I want to move to Redis Streams with consumer groups. Reconnecting clients can resume from their last ID."],
-        ["Diego Alvarez", "Does that make Redis a hard dependency for small installs?"],
-        ["Lena Fischer", "No, single-process installs keep the in-memory bus. Redis kicks in when you set the URL."],
-        ["Priya Raman", "Good. Third item, semantic memory across meetings."],
-        ["Sam Okafor", "We embed transcript chunks with nomic-embed-text and store them in pgvector."],
-        ["Sam Okafor", "Then you can ask what did we decide about pricing last month, and it cites the meeting."],
-        ["Diego Alvarez", "Retention has to apply to the embeddings too, not just the transcript."],
-        ["Sam Okafor", "Yes, deleting a meeting's memory removes notes and vectors but keeps the transcript if you want it."],
-        ["Priya Raman", "And latency. Where are we?"],
-        ["Lena Fischer", "Average answer latency is 2.1 seconds. Cached searches should get us under 1.5."],
-        ["Priya Raman", "Let's make 1.5 seconds the Q1 target for cached questions."],
-        ["Priya Raman", "Okay, decisions. The extension ships to the Chrome Web Store before the end of February."],
-        ["Priya Raman", "Suggest-for-approval is the default for extension sessions, and whisper small stays the default."],
-        ["Diego Alvarez", "One open question: do we need per-workspace encryption keys for transcripts at rest?"],
-        ["Priya Raman", "Let's take that offline. Thanks everyone, I'll send the minutes."],
+        ["Priya Raman", "Welcome everyone. The goal today is to lock the launch plan so we can send invites next week."],
+        ["Priya Raman", "I'd like to start with the date, since everything else hangs on it."],
+        ["Lena Fischer", "The catalog is the problem. Pressworks can't deliver the printed copies before the 10th."],
+        ["Lena Fischer", "If we launch on the 7th, we'd be handing out an empty table instead of a catalog."],
+        ["Sam Okafor", "Could we launch without it and mail the catalog to people afterwards?"],
+        ["Lena Fischer", "We could, but the catalog is half the reason people come. I'd rather move the date."],
+        ["Diego Alvarez", "From the store side, Northwind is fine with either date, as long as they know by the end of the month."],
+        ["Priya Raman", "Then let's look at the 14th. Sam, is the hall free that evening?"],
+        ["Sam Okafor", "Hey Lumi, how much notice does Riverside Hall need to book an evening?"],
+        ["Lumi", "Riverside Hall asks for at least three weeks' notice for evening events, and a provisional hold lasts seven days. My take: ask for a hold on the 14th today.", { source: "assistant" }],
+        ["Sam Okafor", "That works. They told me the 14th is still open, so I'll ask for a hold today."],
+        ["Priya Raman", "Next, the format. Do we keep it in person, or go fully online?"],
+        ["Lena Fischer", "In person. People want to feel the fabrics and try the jackets on."],
+        ["Diego Alvarez", "But the hall fits two hundred standing, and the early-access list alone is about four hundred."],
+        ["Sam Okafor", "That's where the livestream comes in. One camera at the back, and Priya hosts from the stage."],
+        ["Priya Raman", "Good. In person at Riverside Hall, with a livestream for everyone else."],
+        ["Priya Raman", "Third item, invites. Who hears about it first?"],
+        ["Diego Alvarez", "The early-access list. They signed up months ago, so they should hear before anyone else."],
+        ["Sam Okafor", "We send theirs first, then open it up to everyone a week later."],
+        ["Lena Fischer", "The invite uses the catalog cover, so I need the cover done before the invites go out."],
+        ["Priya Raman", "Then the cover is due on the 17th and the early-access invites go out by the 20th."],
+        ["Priya Raman", "And the product photos. Where are we?"],
+        ["Diego Alvarez", "Northwind wants the same photos for their store displays. I'll confirm the final set with them."],
+        ["Priya Raman", "Let's make the 24th the deadline for that, so their displays are ready in time."],
+        ["Priya Raman", "Okay, decisions. The launch moves from the 7th to the 14th, because the catalog arrives late."],
+        ["Priya Raman", "It stays an in-person evening at Riverside Hall with a livestream, and the early-access list gets invites first."],
+        ["Diego Alvarez", "One open question: do we sell at the event, or only take pre-orders?"],
+        ["Priya Raman", "Let's take that offline. Thanks everyone, I'll send the notes."],
       ],
       interactions: [
         {
           channel: "voice",
           asked_by: "Sam Okafor",
-          question: "How much faster is whisper large-v3-turbo than large-v3?",
+          question: "How much notice does Riverside Hall need to book an evening?",
           answer:
-            "Whisper large-v3-turbo is a pruned version of large-v3 with 4 decoder layers instead of 32 [1]. That makes decoding several times faster with only a minor quality drop [1]. With faster-whisper and int8 it also runs well on CPU [2]. My take: offer turbo as the default on GPU machines and keep small as the CPU default.",
+            "Riverside Hall asks for evening events to be booked at least three weeks ahead, and a deposit holds the date [1]. A provisional hold lasts seven days [1], and spring evenings book up first [2]. My take: ask for a provisional hold on the 14th today and sign the contract by Friday, so the date doesn't slip.",
           status: "answered",
-          sources: src(["whisperTurbo", "fasterWhisper"], [0.92, 0.74]),
+          sources: src(["hallBooking", "hallFaq"], [0.92, 0.74]),
           used_search: true,
           grounded: true,
           latency_ms: 2380,
@@ -315,24 +315,24 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
       pace: 70,
       notes: "",
       lines: [
-        ["Priya Raman", "Thanks for making time. Can you walk us through your environment?"],
-        ["Marcus Lee", "Everything runs on-premises. We have Teams with anonymous join disabled."],
-        ["Priya Raman", "Then extension mode is the right fit; it runs inside your own browser session."],
-        ["Hanna Berg", "Legal needs a consent notice before recording. Is that configurable?"],
-        ["Priya Raman", "Yes, require consent is on by default and shows a notice in the meeting chat."],
-        ["Marcus Lee", "@Lumi does GDPR require consent for meeting transcription, or is legitimate interest enough?", { source: "chat" }],
-        ["Lumi", "GDPR allows several lawful bases, including consent and legitimate interest. My take: ask your DPO; consent is the safer default.", { source: "assistant" }],
-        ["Hanna Berg", "We'll go with consent and 90-day retention for the pilot."],
+        ["Priya Raman", "Thanks for making time. Can you walk us through how the stores will show the collection?"],
+        ["Marcus Lee", "We'll carry it in twelve stores. Each one has room for a stand near the entrance."],
+        ["Priya Raman", "Great. We'd like to start with three of them as a pilot, then roll out to the rest."],
+        ["Hanna Berg", "Our staff will need a short training on the fabrics and sizing. Can you do that?"],
+        ["Priya Raman", "Yes, Lena can run a half-hour session for each pilot store before launch day."],
+        ["Marcus Lee", "@Lumi how far ahead should stores get new stock before a launch?", { source: "chat" }],
+        ["Lumi", "Most stores want new stock about a week before a launch, so staff can unpack and set up the displays. My take: aim for a week before the 14th.", { source: "assistant" }],
+        ["Hanna Berg", "A week works for us. Let's start the pilot on the 3rd."],
       ],
       interactions: [
         {
           channel: "chat",
           asked_by: "Marcus Lee",
-          question: "Does GDPR require consent for meeting transcription, or is legitimate interest enough?",
+          question: "How far ahead should stores get new stock before a launch?",
           answer:
-            "GDPR allows processing under several lawful bases, including consent and legitimate interest [1]. Which one applies depends on your purpose and a balancing test that you document [1]. My take: I can't give legal advice, so check with your data protection officer; consent with a clear notice is the safer default for recordings.",
+            "Most stores want new stock about a week before launch day, so staff have time to unpack, tag and build the displays [1]. With less time than that, displays often get finished on the morning of the launch [1]. My take: deliver to the pilot stores a week before the 14th, and send the display stands a few days earlier.",
           status: "approved",
-          sources: src(["gdpr"], [0.89]),
+          sources: src(["stockTiming"], [0.89]),
           used_search: true,
           grounded: true,
           latency_ms: 2950,
@@ -342,7 +342,7 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
     {
       meeting: base({
         id: "d93a0b55",
-        title: "Design critique: onboarding flow",
+        title: "Catalog design review",
         platform: "google_meet",
         mode: "extension",
         status: "ended",
@@ -351,26 +351,26 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
         created_at: iso(now - 3 * DAY - 1 * HOUR),
         started_at: iso(now - 3 * DAY - 1 * HOUR),
         ended_at: iso(now - 3 * DAY - 1 * HOUR + 28 * MIN),
-        summary: DESIGN_SUMMARY,
+        summary: CATALOG_SUMMARY,
       }),
       pace: 80,
       notes: "",
       lines: [
-        ["Lena Fischer", "Let's look at step two, connecting the extension.", { translation: "Schauen wir uns Schritt zwei an, die Verbindung der Erweiterung." }],
-        ["Jonas Weber", "Testers paused here. The token instructions feel technical.", { translation: "Die Tester haben hier gezögert. Die Token-Anleitung wirkt technisch." }],
-        ["Sam Okafor", "Hey Lumi, what contrast ratio does WCAG AA require for body text?"],
-        ["Lumi", "WCAG AA requires at least 4.5 to 1 for normal text and 3 to 1 for large text.", { source: "assistant" }],
-        ["Lena Fischer", "Then our faint helper text fails on dark surfaces. Let's lighten it.", { translation: "Dann fällt unser blasser Hilfetext auf dunklen Flächen durch. Machen wir ihn heller." }],
+        ["Lena Fischer", "Let's look at the two cover options side by side.", { translation: "Schauen wir uns die beiden Cover-Varianten nebeneinander an." }],
+        ["Jonas Weber", "People struggled with the prices. They're tiny where they sit on the photos.", { translation: "Die Leute hatten Mühe mit den Preisen. Auf den Fotos sind sie winzig." }],
+        ["Sam Okafor", "Hey Lumi, what's the smallest font size that's still easy to read in print?"],
+        ["Lumi", "Printed body text is usually set between 9 and 12 point, and 10 point is comfortable for most readers.", { source: "assistant" }],
+        ["Lena Fischer", "Then our prices at seven point are too small. Let's go to ten and put them on a white band.", { translation: "Dann sind unsere Preise mit sieben Punkt zu klein. Wir gehen auf zehn und setzen sie auf einen weißen Streifen." }],
       ],
       interactions: [
         {
           channel: "voice",
           asked_by: "Sam Okafor",
-          question: "What contrast ratio does WCAG AA require for body text?",
+          question: "What's the smallest font size that's still easy to read in print?",
           answer:
-            "WCAG 2.2 success criterion 1.4.3 requires a contrast ratio of at least 4.5:1 for normal text [1]. Large text, 18 pt or 14 pt bold, needs at least 3:1 [1]. My take: the faint helper gray on the dark surface is below 4.5:1, so it should only be used for decorative labels.",
+            "Printed body text is usually set between 9 and 12 point, and 10 point is comfortable for most readers [1]. Text on top of a photo is harder to read, so it needs a larger size or a plain background behind it [1]. My take: set the prices at 10 point on a white band, and keep 7 point for the photo credits only.",
           status: "answered",
-          sources: src(["wcag"], [0.96]),
+          sources: src(["typeSize"], [0.96]),
           used_search: true,
           grounded: true,
           latency_ms: 1490,
@@ -380,33 +380,33 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
     {
       meeting: base({
         id: "e1b6c720",
-        title: "Incident retro: search latency",
+        title: "Retro: holiday orders",
         platform: "google_meet",
         status: "ended",
         participants: ["Lena Fischer", "Diego Alvarez", "Priya Raman"],
         created_at: iso(now - 4 * DAY - 3 * HOUR),
         started_at: iso(now - 4 * DAY - 3 * HOUR),
         ended_at: iso(now - 4 * DAY - 3 * HOUR + 36 * MIN),
-        summary: RETRO_SUMMARY,
+        summary: HOLIDAY_SUMMARY,
       }),
       pace: 90,
       notes: "",
       lines: [
-        ["Diego Alvarez", "Timeline first: latency jumped at 14:05, right after the deploy."],
-        ["Lena Fischer", "The deploy flushed the search cache, so every question went to SearXNG."],
-        ["Priya Raman", "Hey Lumi, how do I enable the JSON format in SearXNG?"],
-        ["Lumi", "Add json to search.formats in settings.yml and restart SearXNG.", { source: "assistant" }],
-        ["Diego Alvarez", "And one engine was holding connections for the full ten seconds."],
+        ["Diego Alvarez", "Timeline first: the late deliveries started on December 16th, right after Swiftpost moved its pickup."],
+        ["Lena Fischer", "About one order in five arrived late, and most of those customers wrote to us."],
+        ["Priya Raman", "Hey Lumi, what does Swiftpost Express promise?"],
+        ["Lumi", "Swiftpost Express delivers the next working day for parcels handed over before 3 pm.", { source: "assistant" }],
+        ["Diego Alvarez", "And the checkout said two to three days all through December, which wasn't true anymore."],
       ],
       interactions: [
         {
           channel: "voice",
           asked_by: "Priya Raman",
-          question: "How do I enable the JSON format in SearXNG?",
+          question: "What does Swiftpost Express promise?",
           answer:
-            "Add json to the formats list under the search section of settings.yml, then restart SearXNG [1]. The API then answers requests with format=json [1].",
+            "Swiftpost Express delivers the next working day for parcels handed over before 3 pm [1]. If a parcel arrives late, Swiftpost refunds the postage [1].",
           status: "answered",
-          sources: src(["searxng", "p95"], [0.93, 0.41]),
+          sources: src(["courierExpress", "deliveryMessage"], [0.93, 0.41]),
           used_search: true,
           grounded: true,
           latency_ms: 2760,
@@ -448,7 +448,7 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
     {
       meeting: base({
         id: "0a7d4e62",
-        title: "Sprint planning",
+        title: "Photo shoot planning",
         platform: "teams",
         status: "failed",
         status_detail: "Not admitted from the lobby within 5 minutes",
@@ -463,7 +463,7 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
     {
       meeting: base({
         id: "9b3e5f18",
-        title: "Data platform office hours",
+        title: "Stock questions with Aiko",
         platform: "google_meet",
         status: "ended",
         participants: ["Sam Okafor", "Aiko Tanaka"],
@@ -474,8 +474,8 @@ export function buildFixtures(now = Date.now()): MeetingFixture[] {
       pace: 60,
       notes: "",
       lines: [
-        ["Aiko Tanaka", "Can we tune ef_search per query, or is it global?"],
-        ["Sam Okafor", "It's a session setting, so you can set it per transaction."],
+        ["Aiko Tanaka", "Can stores swap rain shell sizes after the launch, or only before?"],
+        ["Sam Okafor", "Before is easier, but stores can swap sizes for two weeks after the launch."],
       ],
       interactions: [],
     },
@@ -531,16 +531,16 @@ export function buildSearches(details: MeetingDetail[]): SearchRecord[] {
         latency_ms: id % 3 === 0 ? 14 + (id % 7) : 620 + ((id * 137) % 900),
         results: [
           ...it.sources,
-          { index: it.sources.length + 1, title: "Discussion thread", url: `https://news.ycombinator.com/item?id=${38000000 + id}`, domain: "news.ycombinator.com", snippet: "Community discussion with benchmarks and caveats.", score: 0.33, engine: "duckduckgo" },
+          { index: it.sources.length + 1, title: "Forum thread", url: `https://forum.example/t/${38000000 + id}`, domain: "forum.example", snippet: "People sharing what worked for them, with a few warnings.", score: 0.33, engine: "duckduckgo" },
         ],
       });
     }
   const now = Date.now();
   const extra: [string, number, boolean][] = [
-    ["postgres 17 release date", 2 * 3600, false],
-    ["piper tts voices license", 26 * 3600, true],
-    ["ollama keep_alive default", 50 * 3600, false],
-    ["silero vad threshold recommended", 74 * 3600, false],
+    ["riverside hall parking", 2 * 3600, false],
+    ["recycled paper for printed catalogs", 26 * 3600, true],
+    ["how to write a press invite", 50 * 3600, false],
+    ["outdoor gear trade fair dates", 74 * 3600, false],
   ];
   for (const [q, ago, cached] of extra)
     out.push({
@@ -551,8 +551,8 @@ export function buildSearches(details: MeetingDetail[]): SearchRecord[] {
       cached,
       latency_ms: cached ? 11 : 840,
       results: [
-        { index: 1, title: `${q} - documentation`, url: `https://docs.example.org/${q.replace(/\s+/g, "-")}`, domain: "docs.example.org", snippet: "Reference documentation page.", score: 0.81, engine: "google" },
-        { index: 2, title: `${q} - Q&A`, url: `https://stackoverflow.com/questions/${77000000 + id}`, domain: "stackoverflow.com", snippet: "Accepted answer with a worked example.", score: 0.64, engine: "bing" },
+        { index: 1, title: `${q}: a guide`, url: `https://guides.example/${q.replace(/\s+/g, "-")}`, domain: "guides.example", snippet: "A short guide with the main facts.", score: 0.81, engine: "google" },
+        { index: 2, title: `${q}: forum thread`, url: `https://forum.example/t/${77000000 + id}`, domain: "forum.example", snippet: "A discussion with first-hand tips.", score: 0.64, engine: "bing" },
       ],
     });
   return out.sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -604,7 +604,7 @@ export function buildActivity(details: MeetingDetail[]): Activity[] {
   }
   const retro = details.find((d) => d.meeting.id === "e1b6c720");
   if (retro)
-    out.push({ id: id++, meeting_id: retro.meeting.id, created_at: iso(new Date(retro.meeting.started_at!).getTime() + 4 * 60000), agent: "research", action: "Search engine timed out", detail: "SearXNG engine 'qwant' exceeded 4 s; answered from 2 other engines", duration_ms: 4000, status: "error" });
+    out.push({ id: id++, meeting_id: retro.meeting.id, created_at: iso(new Date(retro.meeting.started_at!).getTime() + 4 * 60000), agent: "research", action: "Search engine timed out", detail: "One search engine took longer than 4 s; answered from 2 others", duration_ms: 4000, status: "error" });
   return out.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
@@ -669,17 +669,17 @@ export function buildHealth(active: number): Health {
 export function buildDetections(now = Date.now()): Detection[] {
   const at = (msAgo: number) => iso(now - msAgo);
   return [
-    { id: "det-7c1e", app: "google_meet", source: "extension", title: "Customer call: Northwind onboarding", url: "https://meet.google.com/kfp-qwzt-rvn", decision: "ask", reason: "Your default: always ask", created_at: at(40_000), expires_at: iso(now + 20 * MIN), status: "pending", meeting_id: null },
+    { id: "det-7c1e", app: "google_meet", source: "extension", title: "Partner call: Northwind onboarding", url: "https://meet.google.com/kfp-qwzt-rvn", decision: "ask", reason: "Your default: always ask", created_at: at(40_000), expires_at: iso(now + 20 * MIN), status: "pending", meeting_id: null },
     { id: "det-5a90", app: "teams", source: "calendar", title: "Design review", url: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_design", decision: "join", reason: "On your calendar", created_at: at(2 * HOUR + 4 * MIN), expires_at: at(2 * HOUR + 3 * MIN), status: "joined", meeting_id: null },
     { id: "det-3b24", app: "zoom", source: "desktop", title: "1:1 with Sam", url: "", decision: "ask", reason: "Your default: always ask", created_at: at(5 * HOUR), expires_at: at(5 * HOUR - 45_000), status: "declined", meeting_id: null },
-    { id: "det-1f6d", app: "slack", source: "desktop", title: "Huddle in #release", url: "", decision: "ignore", reason: "Your setting for Slack huddles: never join", created_at: at(DAY + 2 * HOUR), expires_at: at(DAY + 2 * HOUR), status: "declined", meeting_id: null },
-    { id: "det-0e88", app: "google_meet", source: "desktop", title: "Q1 roadmap review", url: "https://meet.google.com/abc-defg-hij", decision: "quiet", reason: "Joined quietly while you were presenting", created_at: at(DAY + 5 * HOUR), expires_at: at(DAY + 5 * HOUR), status: "joined", meeting_id: null },
+    { id: "det-1f6d", app: "slack", source: "desktop", title: "Huddle in #launch", url: "", decision: "ignore", reason: "Your setting for Slack huddles: never join", created_at: at(DAY + 2 * HOUR), expires_at: at(DAY + 2 * HOUR), status: "declined", meeting_id: null },
+    { id: "det-0e88", app: "google_meet", source: "desktop", title: "Spring launch review", url: "https://meet.google.com/abc-defg-hij", decision: "quiet", reason: "Joined quietly while you were presenting", created_at: at(DAY + 5 * HOUR), expires_at: at(DAY + 5 * HOUR), status: "joined", meeting_id: null },
   ];
 }
 
 /** A detection that the demo "notices" a few seconds after the dashboard opens, to show the live prompt. */
 export function demoIncomingDetection(now = Date.now()): Detection {
-  return { id: `det-${Math.random().toString(16).slice(2, 6)}`, app: "zoom", source: "desktop", title: "Weekly product sync", url: "", decision: "ask", reason: "Your default: always ask", created_at: iso(now), expires_at: iso(now + 45_000), status: "pending", meeting_id: null };
+  return { id: `det-${Math.random().toString(16).slice(2, 6)}`, app: "zoom", source: "desktop", title: "Photo shoot check-in", url: "", decision: "ask", reason: "Your default: always ask", created_at: iso(now), expires_at: iso(now + 45_000), status: "pending", meeting_id: null };
 }
 
 /** First-run setup. `ready: false` shows the setup banner (open the demo with `&setup=1`). */

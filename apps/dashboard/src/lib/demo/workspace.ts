@@ -22,9 +22,9 @@ export function decorateDetails(details: MeetingDetail[]): void {
     let items: WorkItem[] = [];
     if (m.id === LIVE_ID) {
       items = [
-        item("a-live-1", "Benchmark HNSW with m=16 and ef_construction=64", "Sam Okafor", "Next week"),
-        item("a-live-2", "Move live events to Redis Streams", "Lena Fischer", "Next sprint"),
-        item("a-live-3", "Check the German summaries with the Munich office", "Diego Alvarez", "", { source: "you" }),
+        item("a-live-1", "Confirm the Riverside Hall booking for the 14th", "Sam Okafor", "Friday"),
+        item("a-live-2", "Approve the catalog proof with Pressworks", "Lena Fischer", "End of month"),
+        item("a-live-3", "Ask Northwind which product photos they want for the stores", "Diego Alvarez", "", { source: "you" }),
       ];
     } else if (m.summary) {
       const old = Date.now() - Date.parse(m.started_at ?? m.created_at) > 2 * DAY;
@@ -61,37 +61,39 @@ export function layoutBoard(groups: string[], cards: [group: string, text: strin
   });
 }
 
-const CAPTURE_PLAN = `# Extension audio capture plan
+const RUN_OF_SHOW = `# Launch evening run of show
 
-**Goal:** capture tab audio in the background without a visible recorder tab.
+**Goal:** a relaxed evening where guests can try on the collection, with a livestream for everyone who can't come.
 
-## Approach
-- The service worker calls \`tabCapture.getMediaStreamId()\` when the user starts Lumi in a Meet tab.
-- It passes the ID to an **offscreen document**, which records the tab audio and streams it to Lumi.
-- The tab keeps playing audio for the user, so nothing changes for them.
+## Timing
+- 18:00 Doors open, drinks at the two bars
+- 18:45 Priya welcomes everyone from the stage, and the livestream starts
+- 19:00 Lena walks through the catalog and the new jackets
+- 19:30 Try-on corners open; Northwind's store team answers questions
+- 21:00 Doors close
 
 ## Steps
-1. Prototype the offscreen document (Lena, Friday)
-2. Add a reconnect when the stream drops
-3. Measure CPU use on a 45-minute call
+1. Confirm the booking with Riverside Hall (Sam, Friday)
+2. Test the livestream over the hall's wired connection
+3. Print name cards for the press table
 
 ## Open questions
-- Does this work when the Meet tab is in another window?
-- What do we show if capture is blocked by a policy?
+- Do we sell on the night, or only take pre-orders?
+- Is the livestream public, or invite-only?
 `;
 
-const SCOPE_DOC = `# Q1 scope
+const SCOPE_DOC = `# Spring launch scope
 
-## Shipping
-- [x] Chrome extension as the default way to use Lumi
-- [ ] Live events on Redis Streams
-- [ ] Semantic memory across meetings
+## Agreed
+- [x] The launch moves from the 7th to the 14th
+- [ ] Book Riverside Hall for the evening
+- [ ] Early-access invites out by Jan 20
 
-## Not this quarter
-- Per-workspace encryption keys (open question)
-- Large models by default: they stay optional
+## Not decided yet
+- Selling at the event, or only taking pre-orders
+- A public livestream, or invite-only
 
-> Self-hosting on a single 8 GB machine stays a hard requirement.
+> The printed catalogs have to be at the hall before the doors open.
 `;
 
 export function buildArtifacts(now = Date.now()): Artifact[] {
@@ -101,24 +103,24 @@ export function buildArtifacts(now = Date.now()): Artifact[] {
       id: "art_live_doc",
       meeting_id: LIVE_ID,
       kind: "doc",
-      title: "Extension audio capture plan",
+      title: "Launch evening run of show",
       status: "ready",
-      request: "draft a plan for capturing tab audio in the extension",
+      request: "draft a run of show for the launch evening",
       requested_by: "Priya Raman",
       created_at: iso(now - 9 * MIN),
       updated_at: iso(now - 4 * MIN),
       version: 2,
       error: "",
-      content: { markdown: CAPTURE_PLAN },
+      content: { markdown: RUN_OF_SHOW },
     },
     {
       id: "art_live_board",
       meeting_id: LIVE_ID,
       kind: "whiteboard",
-      title: "Event bus options",
+      title: "Venue options",
       status: "ready",
-      request: "put the event bus options on a whiteboard",
-      requested_by: "Lena Fischer",
+      request: "put the venue options on a whiteboard",
+      requested_by: "Sam Okafor",
       created_at: iso(now - 12 * MIN),
       updated_at: iso(now - 11 * MIN),
       version: 1,
@@ -126,13 +128,13 @@ export function buildArtifacts(now = Date.now()): Artifact[] {
       content: {
         groups: board,
         notes: layoutBoard(board, [
-          ["Options", "Redis Streams"],
-          ["Options", "In-process pub/sub (today)", "red"],
-          ["Options", "Postgres LISTEN/NOTIFY", "blue"],
-          ["Pros", "Streams keep messages, so a tab that reconnects catches up", "green"],
-          ["Pros", "Consumer groups share work across API workers", "green"],
-          ["Open questions", "How long do we keep stream entries?", "violet"],
-          ["Open questions", "Who owns the migration?", "violet"],
+          ["Options", "Riverside Hall"],
+          ["Options", "Our own shop floor (too small)", "red"],
+          ["Options", "The brewery rooftop on Dock Street", "blue"],
+          ["Pros", "Riverside Hall holds 200 standing, so most of the list fits", "green"],
+          ["Pros", "The hall has a wired connection for the livestream", "green"],
+          ["Open questions", "What do we do if it rains on the rooftop?", "violet"],
+          ["Open questions", "Who signs the contract?", "violet"],
         ]),
       },
     },
@@ -140,9 +142,9 @@ export function buildArtifacts(now = Date.now()): Artifact[] {
       id: "art_roadmap_doc",
       meeting_id: "b7e21f04",
       kind: "doc",
-      title: "Q1 scope",
+      title: "Spring launch scope",
       status: "ready",
-      request: "write up the Q1 scope we agreed",
+      request: "write up the launch plan we agreed",
       requested_by: "Priya Raman",
       created_at: iso(now - DAY - 2 * HOUR + 40 * MIN),
       updated_at: iso(now - DAY - 2 * HOUR + 44 * MIN),
@@ -216,10 +218,10 @@ export function buildCalendar(now = Date.now()): CalendarEvent[] {
     lumi: "auto",
   });
   return [
-    ev("evt-design-review", "Design review", at(2 * HOUR), "teams", ["priya.raman@northwind.example", "lena.fischer@northwind.example"], false, "https://teams.microsoft.com/l/meetup-join/19%3ameeting_design"),
-    ev("evt-acme-pilot", "Acme pilot check-in", at(DAY + HOUR), "google_meet", ["priya.raman@northwind.example", "jordan@acme.example", "kim@acme.example"], true, "https://meet.google.com/pqr-stuv-wxy"),
-    ev("evt-1on1-sam", "1:1 with Sam", at(DAY + 4 * HOUR), "zoom", ["sam.okafor@northwind.example"], false),
-    ev("evt-weekly-sync", "Platform weekly sync", at(7 * DAY - 19 * MIN), "google_meet", ["priya.raman@northwind.example", "sam.okafor@northwind.example", "lena.fischer@northwind.example", "diego.alvarez@northwind.example"], false, "https://meet.google.com/abc-defg-hij"),
+    ev("evt-design-review", "Design review", at(2 * HOUR), "teams", ["priya.raman@harborpine.example", "lena.fischer@harborpine.example"], false, "https://teams.microsoft.com/l/meetup-join/19%3ameeting_design"),
+    ev("evt-acme-pilot", "Northwind pilot check-in", at(DAY + HOUR), "google_meet", ["priya.raman@harborpine.example", "marcus.lee@northwind.example", "hanna.berg@northwind.example"], true, "https://meet.google.com/pqr-stuv-wxy"),
+    ev("evt-1on1-sam", "1:1 with Sam", at(DAY + 4 * HOUR), "zoom", ["sam.okafor@harborpine.example"], false),
+    ev("evt-weekly-sync", "Weekly launch sync", at(7 * DAY - 19 * MIN), "google_meet", ["priya.raman@harborpine.example", "sam.okafor@harborpine.example", "lena.fischer@harborpine.example", "diego.alvarez@harborpine.example"], false, "https://meet.google.com/abc-defg-hij"),
   ];
 }
 
@@ -227,7 +229,7 @@ export function buildCalendar(now = Date.now()): CalendarEvent[] {
 
 const STOP = new Set("a an and are as at be but by can did do does for from had has have how i in is it its me my of on or our so that the their them then there these they this to us was we were what when where which who why will with you your about any anything decide decided said say tell".split(" "));
 
-/** Content words of a question, cut to a simple stem so "benchmarking" finds "benchmark". */
+/** Content words of a question, cut to a simple stem so "booking" finds "book". */
 export function keywords(q: string): string[] {
   const words = (q.toLowerCase().match(/[a-z0-9äöüéèáíóúñ]+/g) ?? []).filter((w) => w.length > 2 && !STOP.has(w));
   return [...new Set(words.map((w) => (w.length > 5 ? w.replace(/(ing|ed|es|s)$/, "") : w)))];

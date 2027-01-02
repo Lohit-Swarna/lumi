@@ -41,7 +41,7 @@ export function demoSnapshot(kind: string): Snapshot {
     detection_id: "d1",
     app: "google_meet",
     app_label: "Google Meet",
-    title: "Weekly product sync",
+    title: "Weekly launch sync",
     started_ms: now - 754_000,
     mode: "listen_local" as const,
     quiet: false,
@@ -58,7 +58,7 @@ export function demoSnapshot(kind: string): Snapshot {
         mascot: "asking",
         mode: "prompt",
         prompt: {
-          detection: { id: "d1", app: "google_meet", title: "Weekly product sync", url: null, decision: "ask", reason: null, expires_at: null, has_guests: true },
+          detection: { id: "d1", app: "google_meet", title: "Weekly launch sync", url: null, decision: "ask", reason: null, expires_at: null, has_guests: true },
           app_label: "Google Meet",
           deadline_ms: now + 31_000,
           timeout_s: 45,
@@ -101,18 +101,15 @@ export function demoSnapshot(kind: string): Snapshot {
         answers: [
           {
             id: 2,
-            question: "What was the churn rate in Q3?",
-            answer: "Monthly churn was 2.1% in Q3, down from 2.6% in Q2 [1]. My take: the onboarding changes are the likely cause.",
-            sources: [{ index: 1, url: "https://example.com/q3-report", domain: "example.com", title: "Q3 report" }],
+            question: "How many people fit in Riverside Hall standing?",
+            answer: "Riverside Hall holds 200 standing, or 120 at tables [1]. My take: standing works if the talk stays under 20 minutes.",
+            sources: [{ index: 1, url: "https://riversidehall.example/events", domain: "riversidehall.example", title: "Riverside Hall: events" }],
           },
           {
             id: 1,
-            question: "When does the EU AI Act apply to general-purpose models?",
-            answer: "Obligations for general-purpose AI models apply from 2 August 2025 [1][2].",
-            sources: [
-              { index: 1, url: "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai", domain: "digital-strategy.ec.europa.eu" },
-              { index: 2, url: "https://en.wikipedia.org/wiki/Artificial_Intelligence_Act", domain: "en.wikipedia.org" },
-            ],
+            question: "How long does the printer need for the catalog?",
+            answer: "Pressworks prints catalogs of up to 48 pages in 8 working days after the final proof, plus 2 days to deliver [1].",
+            sources: [{ index: 1, url: "https://pressworks.example/catalogs", domain: "pressworks.example", title: "Pressworks: catalogs" }],
           },
         ],
       };

@@ -85,8 +85,20 @@
   .live-ring::after { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: currentColor; animation: ring 1.8s var(--mm-ease) infinite; }
   .eq-bar { transform-origin: bottom; animation: bar 0.9s ease-in-out infinite; }
   .tabular { font-variant-numeric: tabular-nums; }
-  mark.hit { background: color-mix(in oklab, var(--mm-amber) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
-  mark.hit-current { background: color-mix(in oklab, var(--mm-amber) 62%, transparent); }
+  mark.hit { background: var(--mm-mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+  mark.hit-current { background: var(--mm-mark-strong); color: #1e1c22; }
+  /* Highlighter: a slightly uneven swipe behind the words that matter (decisions, the line you're on). */
+  .lumi-mark {
+    background-image: linear-gradient(100deg, transparent 0.4%, var(--mm-mark) 1.2%, var(--mm-mark) 97%, transparent 99.4%);
+    background-size: 100% 0.78em;
+    background-position: 0 88%;
+    background-repeat: no-repeat;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    padding: 0 0.12em;
+    margin: 0 -0.12em;
+  }
+  h1, h2, h3 { letter-spacing: -0.015em; }
 }
 
 @media (prefers-reduced-motion: reduce) {

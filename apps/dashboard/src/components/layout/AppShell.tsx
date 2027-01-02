@@ -9,6 +9,7 @@ import { SetupBanner } from "../SetupBanner";
 import { CrashReportBanner } from "../support/CrashReportBanner";
 import { Dot } from "../ui/badge";
 import { CommandPalette, useCommandShortcut } from "./CommandPalette";
+import { KeyboardShortcuts } from "./Shortcuts";
 import { Sidebar } from "./Sidebar";
 
 /** The search box in the top bar: searches every meeting (opens /search?q=). */
@@ -44,6 +45,7 @@ export function TopSearch({ className }: { className?: string }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const [palette, setPalette] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [keys, setKeys] = useState(false);
   const toggle = useCallback((fn: (o: boolean) => boolean) => setPalette(fn), []);
   useCommandShortcut(toggle);
   const loc = useLocation();
@@ -52,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex h-full">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[90] focus:rounded-sm focus:bg-surface-3 focus:px-3 focus:py-2">Skip to content</a>
       {/* desktop: full sidebar; tablet: icon rail */}
-      <aside className="hidden shrink-0 border-r border-line lg:block"><Sidebar onSearch={() => setPalette(true)} /></aside>
+      <aside className="hidden shrink-0 border-r border-line lg:block"><Sidebar onSearch={() => setPalette(true)} onShortcuts={() => setKeys(true)} /></aside>
       <aside className="hidden shrink-0 border-r border-line md:block lg:hidden"><Sidebar rail onSearch={() => setPalette(true)} /></aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -83,6 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       <CommandPalette open={palette} onOpenChange={setPalette} />
+      <KeyboardShortcuts open={keys} onOpenChange={setKeys} />
     </div>
   );
 }

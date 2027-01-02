@@ -1,4 +1,4 @@
-import { LogOut, Moon, Search, Sun } from "lucide-react";
+import { Keyboard, LogOut, Moon, Search, Sun } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useMeetings } from "../../hooks/useMeetings";
 import { useTheme } from "../../hooks/useTheme";
@@ -14,7 +14,7 @@ import { NAV } from "./nav";
 /**
  * Left navigation. `rail` renders the icon-only variant used at tablet widths.
  */
-export function Sidebar({ onSearch, rail = false, onNavigate }: { onSearch: () => void; rail?: boolean; onNavigate?: () => void }) {
+export function Sidebar({ onSearch, onShortcuts, rail = false, onNavigate }: { onSearch: () => void; onShortcuts?: () => void; rail?: boolean; onNavigate?: () => void }) {
   const { meetings } = useMeetings();
   const { resolved, toggle } = useTheme();
   const live = (meetings ?? []).filter((m) => isActive(m.status)).slice(0, 4);
@@ -54,9 +54,9 @@ export function Sidebar({ onSearch, rail = false, onNavigate }: { onSearch: () =
 
       <nav className="scroll-thin min-h-0 w-full flex-1 overflow-y-auto pb-4" aria-label="Main">
         {NAV.map((section) => (
-          <div key={section.title} className={cn("mt-4", rail ? "px-2" : "px-3")}>
-            {!rail && <div className="mb-1 px-2 text-[11px] font-medium text-faint">{section.title}</div>}
-            {rail && <div className="mx-auto mb-2 h-px w-6 bg-line" />}
+          <div key={section.title || "main"} className={cn(section.title ? "mt-5" : "mt-2", rail ? "px-2" : "px-3")}>
+            {!rail && section.title && <div className="mb-1 px-2 text-[12px] text-faint">{section.title}</div>}
+            {rail && section.title && <div className="mx-auto mb-2 h-px w-6 bg-line" />}
             <ul className="space-y-px">
               {section.items.map(({ to, label, icon: Icon, end }) => (
                 <li key={to}>
@@ -91,7 +91,7 @@ export function Sidebar({ onSearch, rail = false, onNavigate }: { onSearch: () =
 
         {live.length > 0 && (
           <div className={cn("mt-5", rail ? "px-2" : "px-3")}>
-            {!rail && <div className="mb-1 px-2 text-[11px] font-medium text-faint">Live now</div>}
+            {!rail && <div className="mb-1 px-2 text-[12px] text-faint">Live now</div>}
             {rail && <div className="mx-auto mb-2 h-px w-6 bg-line" />}
             <ul className="space-y-px">
               {live.map((m) => (
@@ -117,12 +117,19 @@ export function Sidebar({ onSearch, rail = false, onNavigate }: { onSearch: () =
 
       <div className={cn("flex shrink-0 items-center gap-1 border-t border-line py-2.5", rail ? "flex-col px-2" : "px-3")}>
         {demo && !rail && (
-          <span className="mr-auto inline-flex h-6 items-center gap-1.5 rounded-[5px] border border-dashed border-warn/50 px-2 text-[11.5px] font-medium text-warn" title="Sample data served in the browser; no backend calls">
-            <Dot tone="amber" />Demo data
+          <span className="mr-auto inline-flex h-6 items-center gap-1.5 rounded-[5px] border border-dashed border-warn/50 px-2 text-[11.5px] font-medium text-warn" title="Made-up meetings to explore Lumi with; nothing here is real">
+            <Dot tone="amber" />Sample meetings
           </span>
         )}
-        {!demo && !rail && <span className="mr-auto px-1 text-[11.5px] text-faint">Self-hosted</span>}
+        {!demo && !rail && <span className="mr-auto px-1 text-[11.5px] text-faint">On this computer</span>}
         {demo && rail && tip("Demo data: sample data served in the browser", <span className="flex size-7 items-center justify-center" aria-label="Demo data"><Dot tone="amber" /></span>)}
+        {onShortcuts &&
+          tip(
+            "Keyboard shortcuts (?)",
+            <button type="button" onClick={onShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" className="rounded-sm p-1.5 text-muted transition-colors hover:bg-hover hover:text-fg">
+              <Keyboard className="size-4" />
+            </button>,
+          )}
         {tip(
           resolved === "dark" ? "Light theme" : "Dark theme",
           <button type="button" onClick={toggle} aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"} className="rounded-sm p-1.5 text-muted transition-colors hover:bg-hover hover:text-fg">

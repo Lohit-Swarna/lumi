@@ -43,7 +43,7 @@ html.companion body { color: var(--mm-text); }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.94) translateY(4px); } to { opacity: 1; transform: none; } }
 .bubble-card {
   position: relative; padding: 16px 16px 14px; border-radius: 16px;
-  background: linear-gradient(180deg, rgba(36, 34, 48, 0.97), rgba(22, 21, 29, 0.97));
+  background: rgba(31, 28, 35, 0.98);
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 12px 26px -10px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.3);
   overflow: hidden;
@@ -80,7 +80,7 @@ html.companion body { color: var(--mm-text); }
 .actions .btn-primary { flex: 1.3; }
 .actions .btn:not(.more) { flex: 1; }
 .timer { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, 0.05); }
-.timer > i { display: block; height: 100%; background: linear-gradient(90deg, #7aa2f7, #a78bfa); transform-origin: left; transition: transform 250ms linear; }
+.timer > i { display: block; height: 100%; background: var(--mm-violet); transform-origin: left; transition: transform 250ms linear; }
 .menu {
   position: absolute; z-index: 5; min-width: 210px; padding: 5px;
   background: #1f1e28; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 11px;
@@ -92,14 +92,14 @@ html.companion body { color: var(--mm-text); }
   display: block; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--mm-text);
   background: none; border: 0; padding: 7px 10px; border-radius: 7px; cursor: pointer;
 }
-.menu button:hover, .menu button:focus-visible { background: rgba(167, 139, 250, 0.14); outline: none; }
+.menu button:hover, .menu button:focus-visible { background: var(--mm-violet-soft); outline: none; }
 
 /* --- toast ------------------------------------------------------------------- */
 .stage[data-mode="toast"] .toast { display: block; flex: 1; min-width: 0; }
 .toast-card {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 10px 10px 14px; border-radius: 14px;
-  background: linear-gradient(180deg, rgba(36, 34, 48, 0.97), rgba(22, 21, 29, 0.97));
+  background: rgba(31, 28, 35, 0.98);
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 10px 22px -10px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.25);
   animation: pop-in 280ms var(--mm-ease) both;
@@ -119,7 +119,7 @@ html.companion body { color: var(--mm-text); }
 .panel-card {
   height: 100%; display: flex; flex-direction: column; position: relative;
   border-radius: 16px; overflow: hidden;
-  background: linear-gradient(180deg, rgba(30, 29, 40, 0.98), rgba(18, 18, 24, 0.98));
+  background: rgba(28, 26, 32, 0.98);
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 12px 26px -12px rgba(0, 0, 0, 0.75), 0 2px 8px rgba(0, 0, 0, 0.3);
   animation: pop-in 260ms var(--mm-ease) both;
@@ -145,7 +145,7 @@ html.companion body { color: var(--mm-text); }
 .meeting-top { display: flex; align-items: center; justify-content: space-between; }
 .meeting-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rec { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #fca5a5; }
-.rec i { width: 8px; height: 8px; border-radius: 50%; background: #f25555; box-shadow: 0 0 8px rgba(242, 85, 85, 0.8); animation: blinkrec 1.6s ease-in-out infinite; }
+.rec i { width: 8px; height: 8px; border-radius: 50%; background: #f25555;  animation: blinkrec 1.6s ease-in-out infinite; }
 .rec.off { color: var(--mm-text-muted); }
 @keyframes blinkrec { 50% { opacity: 0.35; } }
 .meeting-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -158,15 +158,15 @@ html.companion body { color: var(--mm-text); }
 .answer .q { font-size: 12.5px; color: var(--mm-text-muted); margin-bottom: 3px; }
 .answer .a { font-size: 13px; line-height: 1.5; user-select: text; -webkit-user-select: text; }
 .answer .a em { color: #c4b5fd; font-style: normal; font-weight: 600; }
-sup.cite { font-size: 10px; color: #a78bfa; margin-left: 1px; }
+sup.cite { font-size: 10px; color: var(--mm-violet); margin-left: 1px; }
 .sources { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .src {
   font: inherit; font-size: 11.5px; color: #c9c3dc; cursor: pointer;
   padding: 2px 8px; border-radius: 6px;
-  background: rgba(122, 162, 247, 0.1); border: 1px solid rgba(122, 162, 247, 0.2);
+  background: var(--mm-surface-3); border: 1px solid var(--mm-border);
 }
 .src sup { color: #93b4fa; margin-right: 4px; }
-.src:hover { background: rgba(122, 162, 247, 0.18); }
+.src:hover { background: var(--mm-border); }
 .empty { padding: 4px 2px; }
 .ask { display: flex; gap: 8px; padding: 10px 12px 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
 .ask input { background: rgba(0, 0, 0, 0.25); border-color: rgba(255, 255, 255, 0.1); border-radius: 10px; }

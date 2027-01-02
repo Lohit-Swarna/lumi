@@ -5,31 +5,31 @@ export interface NavSection { title: string; items: NavItem[] }
 
 export const NAV: NavSection[] = [
   {
-    title: "Workspace",
+    title: "",
     items: [
-      { to: "/", label: "Overview", icon: LayoutDashboard, end: true, keywords: "home dashboard stats" },
+      { to: "/", label: "Home", icon: LayoutDashboard, end: true, keywords: "overview home dashboard stats today" },
       { to: "/meetings", label: "Meetings", icon: Video, end: true, keywords: "history calls list" },
-      { to: "/transcripts", label: "Transcripts", icon: ScrollText, keywords: "transcript text captions" },
+      { to: "/ask", label: "Ask Lumi", icon: MessagesSquare, keywords: "ask your meetings memory question past meetings search recall" },
+      { to: "/search", label: "Search", icon: SearchCheck, keywords: "search meetings find transcript notes action items docs" },
       { to: "/summaries", label: "Summaries", icon: FileText, keywords: "minutes notes action items" },
-      { to: "/search", label: "Search meetings", icon: SearchCheck, keywords: "find search transcript notes action items docs" },
-      { to: "/ask", label: "Ask your meetings", icon: MessagesSquare, keywords: "memory question past meetings search recall" },
+      { to: "/transcripts", label: "Transcripts", icon: ScrollText, keywords: "transcript text captions" },
     ],
   },
   {
-    title: "Intelligence",
+    title: "What Lumi looked up",
     items: [
-      { to: "/searches", label: "Searches", icon: Search, keywords: "web search history queries" },
+      { to: "/searches", label: "Web searches", icon: Search, keywords: "searches web search history queries" },
       { to: "/sources", label: "Sources", icon: BookOpen, keywords: "references citations links" },
-      { to: "/activity", label: "Agent activity", icon: Activity, keywords: "agents monitor pipeline logs" },
+      { to: "/activity", label: "What Lumi did", icon: Activity, keywords: "agent activity monitor pipeline logs" },
     ],
   },
   {
-    title: "System",
+    title: "Settings and help",
     items: [
       { to: "/settings", label: "Settings", icon: Settings, keywords: "preferences models audio privacy" },
-      { to: "/health", label: "System health", icon: HeartPulse, keywords: "status components" },
-      { to: "/playground", label: "Playground", icon: FlaskConical, keywords: "try ask translate voice" },
       { to: "/help", label: "Help", icon: LifeBuoy, keywords: "support crash report bug problem fix restart" },
+      { to: "/health", label: "Check-up", icon: HeartPulse, keywords: "system health status components" },
+      { to: "/playground", label: "Try things out", icon: FlaskConical, keywords: "playground try ask translate voice" },
     ],
   },
 ];

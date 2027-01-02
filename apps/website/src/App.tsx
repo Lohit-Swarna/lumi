@@ -1,32 +1,38 @@
 import { domAnimation, LazyMotion } from "motion/react";
+import type { ComponentType } from "react";
+import { AccountDialogs } from "./components/AccountUI";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
-import { Demo } from "./sections/Demo";
-import { Downloads } from "./sections/Downloads";
-import { FAQ } from "./sections/FAQ";
-import { Features } from "./sections/Features";
-import { Hero } from "./sections/Hero";
-import { HowItWorks } from "./sections/HowItWorks";
-import { Permissions } from "./sections/Permissions";
-import { Pricing } from "./sections/Pricing";
-import { Privacy } from "./sections/Privacy";
+import { AccountProvider } from "./lib/account/AccountProvider";
+import { currentPage, type Page } from "./lib/page";
+import { CodeSigningPage } from "./pages/CodeSigningPage";
+import { DownloadPage } from "./pages/DownloadPage";
+import { HelpPage } from "./pages/HelpPage";
+import { HomePage } from "./pages/HomePage";
+import { PrivacyPage } from "./pages/PrivacyPage";
+import { UseCasesPage } from "./pages/UseCasesPage";
 
-export function App() {
+const VIEWS: Record<Page, ComponentType> = {
+  home: HomePage,
+  "use-cases": UseCasesPage,
+  privacy: PrivacyPage,
+  download: DownloadPage,
+  "code-signing": CodeSigningPage,
+  help: HelpPage,
+};
+
+export function App({ page }: { page?: Page }) {
+  const View = VIEWS[page ?? currentPage()];
   return (
-    <LazyMotion features={domAnimation} strict>
-      <Header />
-      <main id="main" tabIndex={-1} className="outline-none">
-        <Hero />
-        <HowItWorks />
-        <Permissions />
-        <Features />
-        <Demo />
-        <Privacy />
-        <Pricing />
-        <Downloads />
-        <FAQ />
-      </main>
-      <Footer />
-    </LazyMotion>
+    <AccountProvider>
+      <LazyMotion features={domAnimation}>
+        <Header />
+        <main id="main" tabIndex={-1} className="outline-none">
+          <View />
+        </main>
+        <Footer />
+        <AccountDialogs />
+      </LazyMotion>
+    </AccountProvider>
   );
 }

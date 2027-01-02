@@ -1,77 +1,63 @@
-import { GITHUB_URL, ISSUES_URL } from "../config";
-import { GitHubIcon } from "./GitHubIcon";
+import { GITHUB_URL } from "../config";
+import { link } from "../lib/page";
 import { Logo } from "./Logo";
 
-const COLS: { title: string; links: { label: string; href: string; ext?: boolean }[] }[] = [
+const GROUPS: { title: string; links: { label: string; href: string; ext?: boolean }[] }[] = [
   {
     title: "Lumi",
     links: [
-      { label: "How it works", href: "#how-it-works" },
-      { label: "Permissions", href: "#permissions" },
-      { label: "Features", href: "#features" },
-      { label: "Demo", href: "#demo" },
+      { label: "Home", href: link("home") },
+      { label: "Use cases", href: link("use-cases") },
+      { label: "Try the demo", href: link("use-cases", "demo") },
+      { label: "Privacy policy", href: link("privacy", "policy") },
     ],
   },
   {
     title: "Get it",
     links: [
-      { label: "Download", href: "#download" },
-      { label: "Pricing", href: "#pricing" },
-      { label: "Privacy", href: "#privacy" },
-      { label: "FAQ", href: "#faq" },
+      { label: "Windows", href: link("download") },
+      { label: "Mac", href: link("download") },
+      { label: "Linux", href: link("download") },
+      { label: "Questions", href: link("download", "faq") },
+      { label: "Help", href: link("help") },
     ],
   },
   {
-    title: "Project",
+    title: "Open source",
     links: [
       { label: "GitHub", href: GITHUB_URL, ext: true },
-      { label: "Report a problem", href: ISSUES_URL, ext: true },
+      { label: "Report a problem", href: link("help", "report") },
+      { label: "Code signing policy", href: link("code-signing") },
     ],
   },
 ];
 
 export function Footer() {
   return (
-    <footer className="border-t border-line">
-      <div className="page grid gap-12 py-16 md:grid-cols-[1.3fr_2fr]">
+    <footer className="border-t border-line px-5">
+      <div className="mx-auto grid max-w-[1120px] gap-10 py-16 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <div>
           <Logo />
-          <p className="mt-4 max-w-xs text-[14px] leading-relaxed text-muted">Your meeting companion. Private by design.</p>
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-6 inline-flex items-center gap-2 text-[13.5px] text-muted transition-colors duration-150 hover:text-fg"
-          >
-            <GitHubIcon size={15} /> Lumi on GitHub
-          </a>
+          <p className="mt-4 max-w-xs text-[14.5px] leading-relaxed text-muted">Meetings, remembered. A free companion for Windows and Mac.</p>
         </div>
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-3">
-          {COLS.map((c) => (
-            <div key={c.title}>
-              <h2 className="text-[12.5px] font-medium text-faint">{c.title}</h2>
-              <ul className="mt-4 space-y-2.5">
-                {c.links.map((l) => (
-                  <li key={l.label}>
-                    <a
-                      href={l.href}
-                      {...(l.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                      className="text-[14px] text-muted transition-colors duration-150 hover:text-fg"
-                    >
-                      {l.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
+        {GROUPS.map((g) => (
+          <nav key={g.title} aria-label={g.title}>
+            <p className="text-[13px] text-muted">{g.title}</p>
+            <ul className="mt-4 space-y-2.5">
+              {g.links.map((l) => (
+                <li key={l.label}>
+                  <a href={l.href} {...(l.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="text-[15px] text-ink/85 transition-colors hover:text-lilac">
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
       </div>
-      <div className="border-t border-line">
-        <div className="page flex flex-col gap-2 py-6 text-[12.5px] text-faint sm:flex-row sm:items-center sm:justify-between">
-          <span>Lumi is free and open source.</span>
-          <span>Not affiliated with Google, Microsoft, Zoom or Botato.</span>
-        </div>
+      <div className="mx-auto flex max-w-[1120px] flex-col gap-2 border-t border-line py-6 text-[13px] text-muted sm:flex-row sm:items-center sm:justify-between">
+        <span>Lumi is free and open source. Built by Lohit Swarna.</span>
+        <span>Not affiliated with Google, Microsoft or Zoom.</span>
       </div>
     </footer>
   );

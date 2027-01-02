@@ -6,17 +6,20 @@
  * build makes its own names with the version in them (see BUNDLE_NAMES); the release workflow uploads a copy of
  * each under the stable names in RELEASE_ASSETS, so the buttons never need changing for a new version.
  *
- * PLACEHOLDERS until the first public release:
- * - GITHUB_OWNER: the account that publishes the releases.
- * - SITE_URL: where this site is hosted (the Chrome extension's "Get Lumi" button points to it).
+ * The site asks GitHub at load time whether a release is out (src/lib/release.ts). Until one is published,
+ * every download shows "Coming soon" instead of a link that goes nowhere; once it is, the buttons light up
+ * without a rebuild.
  * - CHROME_STORE_URL: empty until the Chrome Web Store listing exists; the site shows "Coming soon" for it.
  */
-export const GITHUB_OWNER = "lumi-ai";
+export const GITHUB_OWNER = "Lohit-Swarna";
 export const GITHUB_REPO = "lumi";
 export const GITHUB_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;
 
 /** This site. Keep in step with apps/extension/src/shared/pairing.ts GET_LUMI_URL (its #download section). */
-export const SITE_URL = "https://lumi-ai.github.io/lumi/";
+export const SITE_URL = "https://lohit-swarna.github.io/lumi/";
+
+/** GitHub's public API for the newest published release (drafts are not visible here). */
+export const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 
 /** The releases page (every version, release notes). */
 export const RELEASES_URL = `${GITHUB_URL}/releases`;

@@ -183,7 +183,7 @@ function Avatar({ name, speaking, mood }: { name: string; speaking: boolean; moo
         }
         aria-hidden
       >
-        {sp.ai ? <Mascot size={40} glow={false} state={mood ?? "listening"} /> : sp.initials}
+        {sp.ai ? <Mascot size={32} state={mood ?? "listening"} /> : sp.initials}
       </span>
       <span className={cn("text-[11.5px]", speaking ? "text-fg" : "text-muted")}>
         {sp.name}
@@ -268,7 +268,7 @@ export default function DemoApp() {
   const asking = player.status !== "idle" && state.presence === "asking";
 
   return (
-    <div className="card overflow-hidden shadow-[var(--mm-shadow)]">
+    <div className="sticker overflow-hidden">
       {/* toolbar */}
       <div className="flex flex-col gap-3 border-b border-line px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
@@ -384,7 +384,7 @@ export default function DemoApp() {
           >
             {player.status === "idle" ? (
               <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-                <Mascot size={56} state="idle" />
+                <Mascot size={46} state="idle" />
                 <p className="max-w-[320px] text-[13.5px] leading-relaxed text-muted">
                   {declined ? (
                     <>Okay, Lumi stayed out of this one. Nothing was heard or saved.</>
@@ -417,7 +417,7 @@ export default function DemoApp() {
                       </div>
                     </Bubble>
                   </m.div>
-                  <Mascot size={60} state="asking" className="mb-1" />
+                  <Mascot size={50} state="asking" className="mb-1" />
                 </div>
                 <p className="text-[12px] text-faint">Choose, or the demo presses Join for you.</p>
               </div>
@@ -503,7 +503,7 @@ export default function DemoApp() {
                   <>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="flex items-center gap-2 text-[13px] font-medium text-fg">
-                        <Mascot size={20} glow={false} state={answer.done ? "idle" : "thinking"} /> Lumi
+                        <Mascot size={16} state={answer.done ? "idle" : "thinking"} /> Lumi
                       </span>
                       {answer.done && state.answer.sources.length > 0 && (
                         <Badge tone="ok">{state.answer.sources.length} sources</Badge>

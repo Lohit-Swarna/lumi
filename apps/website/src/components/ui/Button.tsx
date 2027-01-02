@@ -1,25 +1,27 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
-type Variant = "primary" | "secondary" | "ghost";
+type Variant = "primary" | "secondary" | "ghost" | "ink";
 type Size = "sm" | "md" | "lg";
 
 const base =
   "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium select-none " +
-  "transition-[background-color,border-color,color,box-shadow,transform] duration-[180ms] ease-[var(--mm-ease)] " +
-  "disabled:pointer-events-none disabled:opacity-50 active:translate-y-px " +
+  "transition-[background-color,border-color,color] duration-[180ms] ease-[var(--mm-ease)] " +
+  "disabled:pointer-events-none disabled:opacity-50 " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet";
 
+/* Soft pills: a warm white one for the main action, a glass one beside it. */
 const variants: Record<Variant, string> = {
-  primary: "bg-fg text-bg hover:bg-fg/90 shadow-[0_1px_0_rgba(255,255,255,0.12)_inset]",
-  secondary: "bg-surface-2 text-fg border border-line hover:border-line-strong hover:bg-surface-3",
-  ghost: "text-muted hover:text-fg hover:bg-surface-2",
+  primary: "bg-ink text-paper shadow-[0_0_0_1px_rgb(var(--fx)/0.1),0_10px_30px_-10px_rgba(214,204,255,0.45)] hover:bg-ink/90",
+  secondary: "glass text-ink hover:bg-fx/10",
+  ink: "bg-ink text-paper hover:bg-ink/90",
+  ghost: "text-ink/80 hover:text-ink hover:bg-fx/5",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-[13px] rounded-sm",
-  md: "h-10 px-4 text-sm rounded-md",
-  lg: "h-11 px-5 text-[15px] rounded-md",
+  sm: "h-9 px-4 text-[14px] rounded-full",
+  md: "h-11 px-5 text-[15px] rounded-full",
+  lg: "h-13 px-7 text-[16px] rounded-full",
 };
 
 interface Common {

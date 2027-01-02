@@ -7,10 +7,10 @@
     <title>Lumi - your meeting companion</title>
     <meta
       name="description"
-      content="Lumi is a free, open-source meeting companion that lives on your desktop. It asks before it joins, takes notes, answers with sources and translates live. It runs on your computer, so your meetings never leave it."
+      content="Meetings, remembered. Lumi is a free, open-source meeting companion for Windows and Mac that asks before it joins, keeps the notes, answers when you say Hey Lumi and opens a whiteboard on screen."
     />
-    <meta name="theme-color" content="#0b0b0e" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#fafaf8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09080d" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f8f7f3" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -20,27 +20,36 @@
     <meta property="og:title" content="Lumi - your meeting companion" />
     <meta
       property="og:description"
-      content="The meeting companion that asks before it joins. Notes, answers with sources and live translation, on your computer. Free and open source."
+      content="Meetings, remembered. A meeting companion for Windows and Mac that asks before it joins. Free and open source."
     />
-    <meta property="og:image" content="./og.png" />
+    <meta property="og:image" content="https://lohit-swarna.github.io/lumi/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Lumi, a glowing orb with eyes, asking: Hey, can I join in?" />
+    <meta property="og:image:alt" content="Lumi, a round glowing light with two eyes, above the words: Meetings, remembered." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Lumi - your meeting companion" />
     <meta name="twitter:description" content="The meeting companion that asks before it joins. Free and open source." />
-    <meta name="twitter:image" content="./og.png" />
+    <meta name="twitter:image" content="https://lohit-swarna.github.io/lumi/og.png" />
 
     <script src="./theme-init.js"></script>
   </head>
-  <body>
+  <body data-page="home" data-root="./">
     <noscript>
       <p style="padding: 24px; font-family: system-ui, sans-serif">
         Lumi is a free, open-source meeting companion for your desktop. This page needs JavaScript for its interactive
         parts.
       </p>
     </noscript>
-    <div id="root"></div>
+    <div id="root">
+      <!-- What Lumi is, as plain HTML for readers and checkers that do not run the page's script. The page
+           replaces it when it starts. -->
+      <main id="main" style="max-width: 760px; margin: 0 auto; padding: 24px; font-family: system-ui, sans-serif; line-height: 1.6">
+        <h1>Lumi, your meeting companion</h1>
+        <p>Lumi is a free, open-source meeting companion for Windows, Mac and Linux, made by Lohit Swarna. It sits on the edge of your screen, notices when a Google Meet, Microsoft Teams or Zoom call starts, and asks "Hey, can I join in?" before it listens. Then it takes notes, answers questions with sources and translates. Everything runs on your computer.</p>
+        <p>If you sign in with Google and connect your Google Calendar, Lumi reads your upcoming meetings, read-only, to show them and to join them when they start. Your calendar stays on your computer.</p>
+        <p><a href="./download/">Download Lumi</a> · <a href="./privacy/#policy">Privacy policy</a> · <a href="./use-cases/">Use cases</a> · <a href="https://github.com/Lohit-Swarna/lumi">Lumi on GitHub</a></p>
+      </main>
+    </div>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Privacy - Lumi</title>
+    <meta
+      name="description"
+      content="Lumi runs on your computer. It keeps words, not audio, asks before it searches the web, and is open source so anyone can check."
+    />
+    <meta name="theme-color" content="#09080d" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f8f7f3" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lumi" />
+    <meta property="og:title" content="Privacy - Lumi" />
+    <meta
+      property="og:description"
+      content="Meetings, remembered. A meeting companion for Windows and Mac that asks before it joins. Free and open source."
+    />
+    <meta property="og:image" content="https://lohit-swarna.github.io/lumi/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Lumi, a round glowing light with two eyes, above the words: Meetings, remembered." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Privacy - Lumi" />
+    <meta name="twitter:description" content="The meeting companion that asks before it joins. Free and open source." />
+    <meta name="twitter:image" content="https://lohit-swarna.github.io/lumi/og.png" />
+
+    <script src="../theme-init.js"></script>
+  </head>
+  <body data-page="privacy" data-root="../">
+    <noscript>
+      <p style="padding: 24px; font-family: system-ui, sans-serif">
+        Lumi is a free, open-source meeting companion for your desktop. This page needs JavaScript for its interactive
+        parts.
+      </p>
+    </noscript>
+    <div id="root">
+      <!-- The written policy as plain HTML, for readers and checkers that do not run the page's script.
+           The page replaces it with the same text (src/pages/privacyPolicy.ts; src/site.test.tsx keeps them equal). -->
+      <main id="main" class="static-policy" style="max-width: 760px; margin: 0 auto; padding: 24px; font-family: system-ui, sans-serif; line-height: 1.6">
+        <h1>Lumi privacy policy</h1>
+        <p>Lumi runs on your computer. It keeps words, not audio, asks before it searches the web, and is open source so anyone can check.</p>
+        <p>Last updated 2 January 2027.</p>
+        <h2 id="who">Who we are</h2>
+        <p>Lumi is a free, open-source meeting companion for Windows, Mac and Linux, made by Lohit Swarna. This policy covers the Lumi app, the Lumi extension for Chrome and this website.</p>
+        <h2 id="google">Your Google account and calendar</h2>
+        <p>Signing in to Lumi with Google is optional. When you do, Lumi receives your name, email address and profile picture from Google, to show which account you are using.</p>
+        <p>Connecting your calendar is a separate, optional step. If you allow it, Lumi reads the events in your main Google Calendar from one day back to two days ahead, with read-only access: each event's title, start and end time, the meeting link (from the event's video call details, location or description), and the email addresses of the organizer and guests.</p>
+        <p>Lumi uses this only to show your upcoming meetings, to recognise a meeting when it starts so it can ask to join (or join, if you chose that), and to tell whether people outside your organization are in the call. It never changes, creates or deletes anything in your calendar.</p>
+        <p>Your calendar events and your account details stay on your computer. Lumi reads them directly from Google and does not send them to us or to anyone else. Lumi keeps the sign-in in your computer's own password store (such as Keychain on Mac or Credential Manager on Windows) and the short-lived calendar access only in memory.</p>
+        <p>Lumi doesn't sell Google data, use it for advertising, or use it to develop, improve or train AI models. Nobody else can see it, because it never leaves your computer.</p>
+        <p>You can disconnect at any time: signing out in Lumi removes the account from your computer and cancels Lumi's access with Google, and you can also remove Lumi from your <a href="https://myaccount.google.com/connections">Google account's connections page</a>. Meetings Lumi already saved stay on your computer until you delete them in Lumi.</p>
+        <p>Lumi's use and transfer of information received from Google APIs to any other app will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+        <h2 id="meetings">Your meetings</h2>
+        <p>When you let Lumi join a meeting, it listens on your computer, turns speech into text and writes notes there. It keeps the transcript and the notes on your computer and never keeps the audio. You can delete one meeting or everything in one click.</p>
+        <p>When an answer needs the web, Lumi asks you first, and only the search words go out to the search service. You can switch web search off.</p>
+        <h2 id="extension">The Chrome extension</h2>
+        <p>The Lumi extension works in your own Google Meet tab, only after you press Start or Join and confirm you have told the other people in the call. It then sends the call's sound, the names of the people in the call and the chat messages to the Lumi app on your computer, or to a Lumi server run by your organization if you set one up. It can type an answer into the Meet chat when you approve it, and it takes a picture of the meeting tab only when you ask Lumi to describe the screen.</p>
+        <p>The extension keeps its settings in your browser and does not sync them. It has no analytics or ads, sends nothing to us, and sells nothing.</p>
+        <h2 id="website">This website</h2>
+        <p>This website has no analytics or ads. If you sign in here with Google or GitHub, we receive your name and email address, to give you the download and, if you ask, to tell you about new versions. You can ask us to delete them at any time.</p>
+        <h2 id="contact">Questions and changes</h2>
+        <p>Ask a question or ask for your data to be deleted on <a href="https://github.com/Lohit-Swarna/lumi/issues">Lumi's GitHub page</a>. If this policy changes how Lumi uses your data, we will update this page and say so in Lumi before the change applies.</p>
+        <p><a href="../">Lumi home</a> · <a href="../download/">Download</a></p>
+      </main>
+    </div>
+    <script type="module" src="../src/main.tsx"></script>
+  </body>
+</html>

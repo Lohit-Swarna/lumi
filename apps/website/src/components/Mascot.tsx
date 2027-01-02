@@ -4,37 +4,41 @@ import { cn } from "../lib/cn";
 export type MascotState = "idle" | "asking" | "listening" | "thinking" | "speaking" | "paused";
 
 /**
- * Lumi, drawn from the same shapes as packages/ui/mascot.svg (a glowing orb with two eyes).
- * Every state is pure CSS (see `.lumi` in styles.css), so it costs nothing to keep on screen and
- * settles into a still pose when the visitor prefers reduced motion.
+ * Lumi: a round violet light with two eyes, the same shape as public/logo.svg. Every state is pure CSS
+ * (see `.lumi` in styles.css), so it costs nothing to keep on screen and settles into a still pose when
+ * the visitor prefers reduced motion. `size` is the width and the height: Lumi is round.
  */
 export function Mascot({
   state = "idle",
   size = 64,
-  glow = true,
+  tone = "glow",
   label,
   className,
   style,
+  look,
 }: {
   state?: MascotState;
   size?: number;
-  /** the soft halo around the orb; off for tiny sizes such as the header logo */
-  glow?: boolean;
+  /** glow: a soft white-to-violet light with dark eyes (the site's Lumi); violet: flat brand mark with white eyes */
+  tone?: "glow" | "violet" | "lilac";
   /** when set, the mascot is announced as an image with this label; otherwise it is decorative */
   label?: string;
   className?: string;
   style?: CSSProperties;
+  /** where the eyes look, each from -1 to 1 (the hero's Lumi follows the pointer); only used when idle */
+  look?: { x: number; y: number };
 }) {
   const id = useId().replace(/:/g, "");
-  const body = `lumi-body-${id}`;
-  const halo = `lumi-halo-${id}`;
   const clip = `lumi-clip-${id}`;
   const shine = `lumi-shine-${id}`;
+  const grad = `lumi-grad-${id}`;
+  const body = tone === "glow" ? `url(#${grad})` : tone === "violet" ? "#7b5cff" : "#b9a6ff";
+  const eye = tone === "violet" ? "#ffffff" : "#16131f";
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 256 256"
+      viewBox="0 0 200 200"
       fill="none"
       data-state={state}
       className={cn("lumi", className)}
@@ -42,41 +46,37 @@ export function Mascot({
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     >
       <defs>
-        <radialGradient id={body} cx="0.38" cy="0.32" r="0.78">
-          <stop offset="0" stopColor="#e9e3ff" />
-          <stop offset="0.35" stopColor="#b9a4ff" />
-          <stop offset="0.75" stopColor="#7f6cf2" />
-          <stop offset="1" stopColor="#5b7be8" />
-        </radialGradient>
-        <radialGradient id={halo} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0.55" stopColor="#a78bfa" stopOpacity="0.35" />
-          <stop offset="1" stopColor="#a78bfa" stopOpacity="0" />
+        <radialGradient id={grad} cx="0.42" cy="0.36" r="0.75">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.45" stopColor="#e7e0ff" />
+          <stop offset="1" stopColor="#9f86ff" />
         </radialGradient>
         <linearGradient id={shine} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="#ffffff" stopOpacity="0" />
-          <stop offset="0.5" stopColor="#ffffff" stopOpacity="0.45" />
+          <stop offset="0.5" stopColor="#ffffff" stopOpacity="0.5" />
           <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
         </linearGradient>
         <clipPath id={clip}>
-          <circle cx="128" cy="128" r="84" />
+          <circle cx="100" cy="100" r="88" />
         </clipPath>
       </defs>
-      {glow && <circle className="lumi-glow" cx="128" cy="128" r="124" fill={`url(#${halo})`} />}
-      <circle className="lumi-ring" cx="128" cy="128" r="84" />
-      <circle className="lumi-ring lumi-ring-2" cx="128" cy="128" r="84" />
+      <circle className="lumi-ring" cx="100" cy="100" r="92" />
+      <circle className="lumi-ring lumi-ring-2" cx="100" cy="100" r="88" />
       <g className="lumi-hop">
         <g className="lumi-orb">
-          <circle cx="128" cy="128" r="84" fill={`url(#${body})`} />
-          <ellipse cx="100" cy="92" rx="26" ry="15" fill="#ffffff" fillOpacity="0.35" transform="rotate(-24 100 92)" />
+          <circle cx="100" cy="100" r="88" fill={body} />
           <g clipPath={`url(#${clip})`}>
-            <rect className="lumi-shimmer" x="-60" y="30" width="70" height="200" fill={`url(#${shine})`} transform="rotate(18 128 128)" />
+            <rect className="lumi-shimmer" x="-60" y="-10" width="70" height="220" fill={`url(#${shine})`} transform="rotate(18 100 100)" />
           </g>
         </g>
-        <g className="lumi-eyes">
-          <rect className="lumi-eye" x="100" y="116" width="16" height="30" rx="8" fill="#17161f" />
-          <rect className="lumi-eye lumi-eye-r" x="140" y="116" width="16" height="30" rx="8" fill="#17161f" />
-          <rect className="lumi-eye-closed" x="96" y="132" width="24" height="7" rx="3.5" fill="#17161f" />
-          <rect className="lumi-eye-closed" x="136" y="132" width="24" height="7" rx="3.5" fill="#17161f" />
+        <g
+          className="lumi-eyes"
+          style={look && state === "idle" ? { transform: `translate(${(look.x * 12).toFixed(1)}px, ${(look.y * 10).toFixed(1)}px)` } : undefined}
+        >
+          <rect className="lumi-eye" x="68" y="82" width="18" height="36" rx="9" fill={eye} />
+          <rect className="lumi-eye lumi-eye-r" x="114" y="82" width="18" height="36" rx="9" fill={eye} />
+          <rect className="lumi-eye-closed" x="64" y="100" width="26" height="8" rx="4" fill={eye} />
+          <rect className="lumi-eye-closed" x="110" y="100" width="26" height="8" rx="4" fill={eye} />
         </g>
       </g>
     </svg>

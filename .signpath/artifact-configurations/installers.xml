@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "installers" (slug: installers).
+  The two Windows installers, made from the already signed programs. Paste this into the Lumi project on
+  signpath.io. The release workflow passes the version as a parameter.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="*_x64-setup.exe" product-name="Lumi" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <msi-file path="*_x64_*.msi">
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

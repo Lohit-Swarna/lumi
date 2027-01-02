@@ -295,13 +295,14 @@ everything plus `latest.json` to a **draft** release; a last job adds `SHA256SUM
 | `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID` | notarization and stapling |
 | `WINDOWS_CERTIFICATE` (base64 .pfx), `WINDOWS_CERTIFICATE_PASSWORD` | Authenticode (thumbprint config) |
 | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` + variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` | Azure Trusted Signing instead of a .pfx (`trusted-signing-cli` as `signCommand`) |
+| `SIGNPATH_API_TOKEN` + variable `SIGNPATH_ORGANIZATION_ID` (optional `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_POLICY_SLUG`) | free SignPath Foundation signing for tagged Windows releases, in two approved requests (programs, then installers); see `docs/release/windows-signing.md` |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` + variable `LUMI_UPDATER_PUBKEY` | updater signatures (`createUpdaterArtifacts`) and `latest.json`; the public key is compiled into the app |
 | variable `LUMI_UPDATE_OWNER` (default: this repository) | update endpoint `https://github.com/<OWNER>/lumi/releases/latest/download/latest.json` (`owner/repo` also accepted) |
 | `LUMI_GOOGLE_CLIENT_ID`, `LUMI_GOOGLE_CLIENT_SECRET`, `LUMI_GITHUB_CLIENT_ID`, `LUMI_GITHUB_CLIENT_SECRET`, `LUMI_MICROSOFT_CLIENT_ID`, `LUMI_CLAUDE_CLIENT_ID` | sign-in providers compiled into the app (a provider without an ID is hidden) |
 | variable `LUMI_EXTENSION_IDS` | store IDs of the extension added to the native host's `allowed_origins` |
 
-Every secret is optional: without them the installers are unsigned (Gatekeeper / SmartScreen
-warn) and the app does not update itself. `ci.yml` runs the desktop tests, clippy, the real Linux
+Every secret is optional: without them the Windows installers are unsigned and the Mac app is ad-hoc
+signed (Smart App Control blocks it; Gatekeeper asks for Open Anyway) and the app does not update itself. `ci.yml` runs the desktop tests, clippy, the real Linux
 tests and the smoke test on every push.
 
 ### Developing without models

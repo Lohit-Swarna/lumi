@@ -77,14 +77,20 @@ def manifest_paths(home: Path) -> list[Path]:
             home / ".config" / "BraveSoftware" / "Brave-Browser" / "NativeMessagingHosts" / name]
 
 
-def diagnose(home: Path, proc: subprocess.Popen) -> str:
+def tail(path: Path, n: int = 4000) -> str:
+    try:
+        return path.read_bytes()[-n:].decode(errors="replace")
+    except OSError as e:
+        return f"(no output: {e})"
+
+
+def diagnose(home: Path, proc: subprocess.Popen, log: Path) -> str:
     """What the app left behind, to tell "never got to setup" from "wrote elsewhere"."""
     lines = [f"Lumi is {'still running' if proc.poll() is None else f'stopped ({proc.returncode})'}",
              f"files under {home}:"]
     found = sorted(str(p.relative_to(home)) for p in home.rglob("*") if p.is_file())
     lines += [f"  {f}" for f in found[:80]] or ["  (none)"]
-    if proc.poll() is not None and proc.stdout:
-        lines.append(proc.stdout.read().decode(errors="replace")[-4000:])
+    lines += ["Lumi's output (last 4000 bytes):", tail(log)]
     if platform.system() == "Windows" and proc.poll() is None:
         lines += windows_diagnosis(proc.pid)
     return "\n".join(lines)
@@ -126,17 +132,21 @@ def check_launch(exe: Path, seconds: int, base_env: dict[str, str]) -> None:
     # app's config and data) through USERPROFILE and fails for folders that do not exist.
     for d in (home / "AppData" / "Roaming", home / "AppData" / "Local", home / ".config", home / ".local" / "share"):
         d.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.Popen([str(exe), "--background"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    # Lumi's output goes to a file, not a pipe: nobody reads a pipe while we wait, and once its small
+    # buffer (a few KB on Windows) is full, Lumi blocks on its next write and never reaches setup.
+    log = Path(tempfile.mkdtemp(prefix="lumi-smoke-log-")) / "lumi-output.txt"
+    log_file = open(log, "wb")
+    proc = subprocess.Popen([str(exe), "--background"], env=env, stdout=log_file, stderr=subprocess.STDOUT)
+    log_file.close()
     engine = data_dir(home) / "engine.json"
     deadline = time.time() + seconds
     try:
         while time.time() < deadline and not engine.exists():
             if proc.poll() is not None:
-                out = proc.stdout.read().decode(errors="replace") if proc.stdout else ""
-                raise AssertionError(f"Lumi exited early with {proc.returncode}:\n{out[-4000:]}")
+                raise AssertionError(f"Lumi exited early with {proc.returncode}:\n{tail(log)}")
             time.sleep(0.5)
         if not engine.exists():
-            raise AssertionError(f"{engine} was not written within {seconds} s\n" + diagnose(home, proc))
+            raise AssertionError(f"{engine} was not written within {seconds} s\n" + diagnose(home, proc, log))
         info = json.loads(engine.read_text())
         print(f"engine.json: port {info.get('port')}, pid {info.get('pid')}, version {info.get('app_version')}, "
               f"extension token {'present' if info.get('extension_token') else 'MISSING'}")

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "programs" (slug: programs).
+  Lumi's own Windows programs, signed before they are packed into the installers, so the copies that end
+  up on people's computers are signed too. Paste this into the Lumi project on signpath.io.
+  The release workflow (.github/workflows/desktop-release.yml) passes the version as a parameter.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="Lumi" product-version="${version}">
+      <include path="lumi.exe" />
+      <include path="lumi-api.exe" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

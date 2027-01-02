@@ -19,25 +19,25 @@ Interfaces used: [docs/architecture/interfaces.md](../architecture/interfaces.md
 | Windows 10/11 x64 | `Lumi_<version>_x64-setup.exe` (NSIS) or `.msi` | WebView2 is fetched by the installer when missing. |
 | Linux x86_64 | `Lumi_<version>_amd64.deb` or `Lumi_<version>_amd64.AppImage` | `.deb` depends on WebKitGTK 4.1, GTK 3, ayatana-appindicator and `libpulse0` (present on desktops with PulseAudio or PipeWire). |
 
-First launch opens the welcome window (`onboarding.html`):
+First launch opens the welcome window (`onboarding.html`). First run is three screens (older saved steps map onto them, so an interrupted first run resumes):
 
-1. **Welcome**: the orb says hi.
-2. **Privacy**: everything runs on this computer; Lumi asks before it joins; only search words leave
-   (built-in web search queries public sources without an account); delete anything any time.
-3. **Set up**: Standard or Light, with download size and memory guidance. The app reads the total
-   RAM (sysinfo) and recommends Standard with 12 GB or more, Light below.
-4. **Download**: `POST /api/setup/install {"profile"}`; progress from WS `setup_progress` /
-   `setup_done` (plus a 5 s `GET /api/setup/status` poll as a safety net): an overall ring with
-   percentage, speed and time left, one row per component (generic names only: Language model,
-   Speech recognition, Search memory, Voice), Pause (`POST /api/setup/cancel`), Resume
-   (install again; partial files are resumed by the engine), Cancel / Choose again. People can
-   continue the remaining steps while it downloads; a small progress bar stays in the sidebar.
-   An interrupted download resumes on the next launch. Errors are shown in plain words
+1. **Sign in**: "Continue with ..." (then, for Google or Microsoft, the optional calendar step).
+2. **Get ready**: the privacy promise in four short cards (everything runs on this computer; Lumi
+   asks before it joins; only search words leave; delete anything any time) and the download choice,
+   Standard or Light, with the size that fits this computer already picked (the app reads the total
+   RAM and recommends Standard with 12 GB or more, Light below). "Download and continue" starts
+   `POST /api/setup/install {"profile"}` and moves straight on; the download keeps going in the
+   background with a progress bar under the steps. Clicking it (or "Details") opens the download
+   page: an overall ring with percentage, speed and time left, one row per component (generic names
+   only: Language model, Speech recognition, Search memory, Voice), Pause (`POST /api/setup/cancel`),
+   Resume (install again; partial files are resumed by the engine), Stop and choose again. Progress
+   comes from WS `setup_progress` / `setup_done` (plus a 5 s `GET /api/setup/status` poll as a safety
+   net). An interrupted download resumes on the next launch. Errors are shown in plain words
    ("I couldn't reach the download server..."), never with file or model names.
-5. **Permissions**: per OS (below).
-6. **Joining**: the five permission levels as radio cards (Always ask is the default).
-7. **Done**: "Open Lumi when I log in" (on) and "Show me on the edge of the screen" (on). Finish
-   writes `companion.launch_at_login` / `show_companion` through `PUT /api/settings`, enables the
+3. **Almost done**: the microphone (and on macOS, Screen & System Audio Recording) per OS (below;
+   left out on Linux, where nothing needs allowing), when to join (one menu with the five levels,
+   Always ask by default), "Open Lumi when I log in" (on) and "Show me on the edge of the screen"
+   (on). Finish writes `companion.launch_at_login` / `show_companion` through `PUT /api/settings`, enables the
    login item, closes the window and shows the orb with a short hello.
 
 The UI never names models or libraries; technical names appear only in Settings > About

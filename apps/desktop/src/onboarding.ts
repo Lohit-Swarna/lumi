@@ -1,6 +1,8 @@
-// First launch: welcome, privacy promise, Standard / Light, model download with progress,
-// permissions, how Lumi may join, launch at login. Models are downloaded by the engine
-// (POST /api/setup/install); progress arrives as `setup_progress` events.
+// First launch, kept short: sign in (and, for Google or Microsoft, the calendar), then one "Get ready"
+// screen (the privacy promise and what to download, the right size already picked for this computer),
+// then one "Almost done" screen (microphone, when to join, launch at login). The download runs in the
+// background from the moment it starts; its details are one click away. Models are downloaded by the
+// engine (POST /api/setup/install); progress arrives as `setup_progress` events.
 import "../../../packages/ui/tokens.css";
 import "./lib/base.css";
 import "./lib/mascot.css";
@@ -13,15 +15,14 @@ import { api, call, esc, inTauri, on, setDemo } from "./lib/tauri";
 import { calendarView, canLeaveWelcome, loadAuth, onAccountClick, watchAuth, welcomeView } from "./account/onboarding";
 import type { CompanionSettings, JoinPolicy, SetupComponent, SetupStatus, SystemInfo } from "./lib/types";
 
-type Step = "welcome" | "calendar" | "privacy" | "setup" | "download" | "permissions" | "joining" | "finish";
-const STEPS: Step[] = ["welcome", "calendar", "privacy", "setup", "download", "permissions", "joining", "finish"];
+type Step = "welcome" | "calendar" | "privacy" | "download" | "prefs";
+const STEPS: Step[] = ["welcome", "calendar", "privacy", "download", "prefs"];
+/** Steps saved by earlier versions of the app, so an interrupted first run picks up in the right place. */
+const OLD_STEPS: Record<string, Step> = { setup: "privacy", permissions: "prefs", joining: "prefs", finish: "prefs" };
 const RAIL: { step: Step; label: string }[] = [
-  { step: "welcome", label: "Welcome" },
-  { step: "privacy", label: "Your privacy" },
-  { step: "setup", label: "Set up" },
-  { step: "permissions", label: "Permissions" },
-  { step: "joining", label: "Joining" },
-  { step: "finish", label: "Done" },
+  { step: "welcome", label: "Sign in" },
+  { step: "privacy", label: "Get ready" },
+  { step: "prefs", label: "Almost done" },
 ];
 
 const app = document.getElementById("app")!;
@@ -34,25 +35,29 @@ const ui = {
   policy: "ask" as JoinPolicy,
   launchAtLogin: true,
   showCompanion: true,
+  /** "Choose again" was pressed: the download is stopped and the size can be picked again */
+  choosing: false,
   mic: "unknown" as "unknown" | "granted" | "denied" | "checking",
   busy: false,
   error: "",
 };
 
 function dispatch(ev: SetupEvent) {
+  const before = ui.setup.phase;
   ui.setup = reduce(ui.setup, ev);
-  if (ui.step === "download" || ui.step === "setup") render();
+  // the pages that show the download follow every byte; the others only change when the phase does
+  if (ui.step === "download" || ui.step === "privacy" || before !== ui.setup.phase) render();
   else renderMiniProgress();
 }
 
 // ------------------------------------------------------------------------------- views
 function rail() {
-  const current = ui.step === "download" ? "setup" : ui.step === "calendar" ? "welcome" : ui.step;
+  const current = ui.step === "download" ? "privacy" : ui.step === "calendar" ? "welcome" : ui.step;
   const idx = RAIL.findIndex((r) => r.step === current);
   return `<aside class="rail">
     <div class="rail-brand"><span class="rail-orb">${mascotSvg("rail-lumi")}</span><span class="word">Lumi</span></div>
     <ol>${RAIL.map((r, i) => `<li class="${i < idx ? "done" : i === idx ? "now" : ""}"><span class="n">${i < idx ? "\u2713" : i + 1}</span>${r.label}</li>`).join("")}</ol>
-    <div class="mini-progress" ${ui.setup.phase === "downloading" && ui.step !== "download" ? "" : "hidden"}></div>
+    <button class="mini-progress" data-go="download" hidden></button>
   </aside>`;
 }
 
@@ -67,55 +72,67 @@ function welcome() {
 }
 
 const ICONS = {
-  device: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><rect x="3" y="4.5" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 20h7M12 16.5V20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
-  ask: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M5 5.5h14a1.5 1.5 0 011.5 1.5v8a1.5 1.5 0 01-1.5 1.5h-7l-4.5 3.5v-3.5H5A1.5 1.5 0 013.5 15V7A1.5 1.5 0 015 5.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
-  search: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.6"/><path d="M15.5 15.5L20 20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
-  trash: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  mic: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><rect x="9" y="3.5" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6 11.5a6 6 0 0012 0M12 17.5V20.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
-  screen: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><rect x="3" y="4.5" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7 20h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9.5 10.5l2 2 3.5-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  device: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><rect x="3" y="4.5" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 20h7M12 16.5V20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  ask: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M5 5.5h14a1.5 1.5 0 011.5 1.5v8a1.5 1.5 0 01-1.5 1.5h-7l-4.5 3.5v-3.5H5A1.5 1.5 0 013.5 15V7A1.5 1.5 0 015 5.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+  search: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.6"/><path d="M15.5 15.5L20 20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  trash: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  mic: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><rect x="9" y="3.5" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6 11.5a6 6 0 0012 0M12 17.5V20.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  screen: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><rect x="3" y="4.5" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7 20h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9.5 10.5l2 2 3.5-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
-function privacy() {
-  const row = (icon: string, title: string, text: string) =>
-    `<li><span class="ico">${icon}</span><div><b>${title}</b><p class="muted">${text}</p></div></li>`;
-  return `<div class="page">
-    <p class="eyebrow">Your privacy</p>
-    <h1>Everything runs on this computer.</h1>
-    <ul class="promises">
-      ${row(ICONS.device, "Audio and notes stay here", "Listening, transcripts, summaries and answers are made on this computer. Nothing is sent to an AI service in the cloud.")}
-      ${row(ICONS.ask, "I ask before I join", "You decide when I join a meeting, and you can stop me with one click.")}
-      ${row(ICONS.search, "Only search words leave", "When I look something up, only the search words go to public search sites. No account, no tracking.")}
-      ${row(ICONS.trash, "Your data, your call", "Delete a meeting, or everything, at any time.")}
-    </ul>
-    <div class="nav"><button class="btn btn-ghost" data-go="welcome">Back</button><button class="btn btn-primary btn-lg" data-go="setup">Sounds good</button></div>
-  </div>`;
+/** The download in one line, for the pages that aren't about it. */
+function downloadLine(): string {
+  const s = ui.setup;
+  const t = totals(s);
+  const left = eta(s);
+  if (s.phase === "done") return `<span class="ok-dot"></span>Everything is downloaded. I'm ready for your next meeting.`;
+  if (s.phase === "error") return `<span class="bad-dot"></span>${esc(friendlyError(visibleComponents(s).find((c) => c.status === "error")?.error ?? s.error))}`;
+  if (s.phase === "paused") return `Download paused at ${t.percent}%.`;
+  if (s.phase === "downloading") return `Downloading in the background: ${t.percent}%${left != null ? `, ${formatEta(left)}` : ""}.`;
+  return "";
 }
 
-function setupView() {
+/** "Get ready": the privacy promise and what to download, on one screen. */
+function privacy() {
   const rec = ui.sys?.recommended_profile ?? "standard";
   const chosen = ui.profile ?? rec;
-  const mem = ui.sys ? formatBytes(ui.sys.total_memory_bytes).replace(/\.\d/, "") : "";
+  const s = ui.setup;
+  const started = !ui.choosing && (s.phase === "downloading" || s.phase === "paused" || s.phase === "done" || s.phase === "error");
+  const promise = (icon: string, title: string, text: string) =>
+    `<li><span class="ico">${icon}</span><div><b>${title}</b><p class="muted">${text}</p></div></li>`;
   const card = (p: "standard" | "light") => {
     const info = PROFILE_INFO[p];
     return `<label class="rcard profile">
-      <input type="radio" name="profile" value="${p}" ${chosen === p ? "checked" : ""}/>
+      <input type="radio" name="profile" value="${p}" ${chosen === p ? "checked" : ""} ${started && s.phase !== "error" ? "disabled" : ""}/>
       <span class="dot"></span>
-      <span class="grow"><b>${info.title} ${p === rec ? `<span class="badge">Recommended for this computer</span>` : ""}</b>
+      <span class="grow"><b>${info.title} ${p === rec ? `<span class="badge">Best for this computer</span>` : ""}</b>
         <small>${info.detail}</small>
-        <span class="meta"><span>${info.size} download</span><span>${info.memory}</span></span></span>
+        <span class="meta"><span>${info.size}</span><span>${info.memory}</span></span></span>
     </label>`;
   };
-  const free = ui.setup.diskFree;
+  const free = s.diskFree;
+  const sameDone = s.phase === "done" && (s.profile ?? chosen) === chosen;
+  const primary = !ui.backendUp
+    ? `<button class="btn btn-primary btn-lg" disabled><span class="spinner"></span> Getting ready\u2026</button>`
+    : started && s.phase !== "error"
+      ? `<button class="btn btn-primary btn-lg" data-go="prefs" autofocus>Continue</button>`
+      : `<button class="btn btn-primary btn-lg" data-act="install" ${ui.busy ? "disabled" : ""} autofocus>${sameDone ? "Continue" : "Download and continue"}</button>`;
   return `<div class="page">
-    <p class="eyebrow">Set up</p>
-    <h1>How should I think?</h1>
-    <p class="muted lead">I download what I need once, then everything works offline.${mem ? ` This computer has ${esc(mem)} of memory.` : ""}</p>
-    <div class="cards">${card("standard")}${card("light")}</div>
-    ${free != null ? `<p class="small muted">${formatBytes(free)} free on this disk.</p>` : ""}
-    ${!ui.backendUp ? `<p class="small muted waiting"><span class="spinner"></span> Getting my engine ready\u2026</p>` : ""}
+    <p class="eyebrow">Get ready</p>
+    <h1>Everything runs on this computer.</h1>
+    <ul class="promises grid2">
+      ${promise(ICONS.device, "Audio and notes stay here", "Nothing goes to an AI service in the cloud.")}
+      ${promise(ICONS.ask, "I ask before I join", "And you can stop me with one click.")}
+      ${promise(ICONS.search, "Only search words leave", "When I look something up. No account, no tracking.")}
+      ${promise(ICONS.trash, "Your data, your call", "Delete a meeting, or everything, any time.")}
+    </ul>
+    <h2 class="section">What I download once</h2>
+    <div class="cards two">${card("standard")}${card("light")}</div>
+    ${started
+      ? s.phase === "error" ? `<button class="dl-inline" data-go="download">${downloadLine()} <span class="link">See why</span></button>` : ""
+      : `<p class="small muted">Then I work offline.${free != null ? ` ${formatBytes(free)} free on this disk.` : ""}</p>`}
     ${ui.error ? `<p class="error">${esc(ui.error)}</p>` : ""}
-    <div class="nav"><button class="btn btn-ghost" data-go="privacy">Back</button>
-      <button class="btn btn-primary btn-lg" data-act="install" ${!ui.backendUp || ui.busy ? "disabled" : ""}>Download and continue</button></div>
+    <div class="nav"><button class="btn btn-ghost" data-go="welcome">Back</button>${primary}</div>
   </div>`;
 }
 
@@ -131,6 +148,7 @@ function componentRow(c: SetupComponent) {
   </li>`;
 }
 
+/** The download in detail: reached from the progress in the rail or "Details". */
 function downloadView() {
   const s = ui.setup;
   const t = totals(s);
@@ -141,7 +159,7 @@ function downloadView() {
   const title =
     s.phase === "done" ? "All set." : s.phase === "paused" ? "Paused." : s.phase === "error" ? "I couldn't finish the download." : "Downloading what I need\u2026";
   return `<div class="page">
-    <p class="eyebrow">Set up \u00b7 ${esc(PROFILE_INFO[s.profile ?? ui.profile ?? "standard"].title)}</p>
+    <p class="eyebrow">Download \u00b7 ${esc(PROFILE_INFO[s.profile ?? ui.profile ?? "standard"].title)}</p>
     <div class="dl-head">
       <div class="ring" style="--p:${t.percent}"><span>${t.percent}<small>%</small></span></div>
       <div><h1>${title}</h1>
@@ -150,67 +168,48 @@ function downloadView() {
     <ul class="comps">${comps.map(componentRow).join("")}</ul>
     ${s.phase === "error" ? `<p class="error">${esc(friendlyError(failed?.error ?? s.error))}</p>` : ""}
     <div class="nav">
-      ${s.phase === "downloading" ? `<button class="btn btn-ghost" data-act="cancel">Cancel</button><button class="btn" data-act="pause">Pause</button>` : ""}
+      ${s.phase === "downloading" ? `<button class="btn btn-ghost" data-act="cancel">Stop and choose again</button><button class="btn" data-act="pause">Pause</button>` : ""}
       ${s.phase === "paused" || s.phase === "error" ? `<button class="btn btn-ghost" data-act="cancel">Choose again</button><button class="btn" data-act="resume">${s.phase === "error" ? "Try again" : "Resume"}</button>` : ""}
-      <button class="btn btn-primary btn-lg" data-go="permissions">${s.phase === "done" ? "Continue" : s.phase === "downloading" ? "Continue while I download" : "Continue for now"}</button>
+      <button class="btn btn-primary btn-lg" data-go="prefs" autofocus>${s.phase === "done" ? "Continue" : "Keep going while I download"}</button>
     </div>
   </div>`;
 }
 
-function permissions() {
+/** "Almost done": what to allow, when to join, and how Lumi starts, on one screen. */
+function prefs() {
   const os = ui.sys?.os ?? "linux";
-  const micState =
-    ui.mic === "granted" ? `<span class="badge badge-green">Allowed</span>` : ui.mic === "denied" ? `<span class="badge">Not allowed yet</span>` : "";
   const mac = os === "macos";
   const win = os === "windows";
-  return `<div class="page">
-    <p class="eyebrow">Permissions</p>
-    <h1>What I need to listen.</h1>
-    <p class="muted lead">I only listen after you say I can join a meeting.</p>
-    <ul class="perms">
-      <li><span class="ico">${ICONS.mic}</span><div class="grow"><b>Microphone ${micState}</b>
-        <p class="muted">${mac ? "macOS asks once. Choose Allow when it does." : win ? "Make sure \u201cLet desktop apps access your microphone\u201d is on in Windows privacy settings." : "Nothing to allow on Linux: I use your sound system's default microphone."}</p></div>
-        ${mac ? `<button class="btn" data-act="mic">${ui.mic === "checking" ? "Checking\u2026" : "Allow microphone"}</button>` : win ? `<button class="btn" data-act="open-mic">Open settings</button>` : ""}
-      </li>
-      ${mac ? `<li><span class="ico">${ICONS.screen}</span><div class="grow"><b>Screen &amp; System Audio Recording</b>
-        <p class="muted">Lets me notice meetings in your browser by their window title. I never record your screen. Hearing the other people's voices directly is coming soon on Mac; today I listen through your microphone, so use speakers or tell me to join as a participant.</p></div>
-        <button class="btn" data-act="open-screen">Open settings</button></li>` : ""}
-      ${!mac ? `<li><span class="ico">${ICONS.screen}</span><div class="grow"><b>What you hear</b>
-        <p class="muted">${win ? "I listen to your speakers or headphones too, so I hear everyone in the call. No extra permission." : "I listen to your speakers or headphones too (your sound system's monitor), so I hear everyone in the call."}</p></div></li>` : ""}
-    </ul>
-    <div class="nav"><button class="btn btn-ghost" data-go="${ui.setup.phase === "unknown" ? "setup" : "download"}">Back</button><button class="btn btn-primary btn-lg" data-go="joining">Continue</button></div>
-  </div>`;
-}
-
-function joining() {
-  return `<div class="page">
-    <p class="eyebrow">Joining</p>
-    <h1>When should I join?</h1>
-    <p class="muted lead">You can change this any time, also per app, in Settings.</p>
-    <div class="cards compact">${POLICY_CARDS.map(
-      (c) => `<label class="rcard"><input type="radio" name="policy" value="${c.value}" ${ui.policy === c.value ? "checked" : ""}/>
-        <span class="dot"></span><span><b>${esc(c.title)}${c.value === "ask" ? ` <span class="badge">Default</span>` : ""}</b><small>${esc(c.detail)}</small></span></label>`,
-    ).join("")}</div>
-    <div class="nav"><button class="btn btn-ghost" data-go="permissions">Back</button><button class="btn btn-primary btn-lg" data-go="finish">Continue</button></div>
-  </div>`;
-}
-
-function finish() {
-  const t = totals(ui.setup);
-  const downloading = ui.setup.phase === "downloading" || ui.setup.phase === "paused";
-  return `<div class="page finish">
-    <div class="hero-orb small">${mascotSvg("big")}</div>
-    <h1>You're all set.</h1>
-    <p class="muted lead">I'll wait on the edge of your screen. Click me any time, drag me to the other side, or right-click for more.</p>
-    <div class="toggles">
-      <label class="toggle"><span><b>Open Lumi when I log in</b><small class="muted">So I'm ready for your first meeting of the day.</small></span>
+  const micState =
+    ui.mic === "granted" ? `<span class="badge badge-green">Allowed</span>` : ui.mic === "denied" ? `<span class="badge">Not allowed yet</span>` : "";
+  // Linux needs nothing allowed, so the section is left out there
+  const perms = mac || win
+    ? `<div class="group">
+      <div class="row"><span class="ico sm">${ICONS.mic}</span><span class="grow"><b>Microphone ${micState}</b>
+        <small class="muted">${mac ? "macOS asks once. Choose Allow when it does." : "Turn on \u201cLet desktop apps access your microphone\u201d."}</small></span>
+        ${mac ? `<button class="btn" data-act="mic">${ui.mic === "checking" ? "Checking\u2026" : ui.mic === "granted" ? "Allowed" : "Allow"}</button>` : `<button class="btn" data-act="open-mic">Open settings</button>`}
+      </div>
+      ${mac ? `<div class="row"><span class="ico sm">${ICONS.screen}</span><span class="grow"><b>Screen &amp; System Audio Recording</b>
+        <small class="muted">Lets me spot meetings in your browser. I never record your screen.</small></span>
+        <button class="btn" data-act="open-screen">Open settings</button></div>` : ""}
+    </div>`
+    : "";
+  const policy = POLICY_CARDS.find((c) => c.value === ui.policy) ?? POLICY_CARDS[0];
+  return `<div class="page prefs">
+    <p class="eyebrow">Almost done</p>
+    <h1>A few choices, then you're set.</h1>
+    ${perms}
+    <div class="group">
+      <label class="row"><span class="grow"><b>When a meeting starts</b><small class="muted">${esc(policy.detail)}</small></span>
+        <select name="policy" aria-label="When a meeting starts">${POLICY_CARDS.map((c) => `<option value="${c.value}" ${ui.policy === c.value ? "selected" : ""}>${esc(c.title)}</option>`).join("")}</select></label>
+      <label class="row"><span class="grow"><b>Open Lumi when I log in</b><small class="muted">So I'm ready for your first meeting of the day.</small></span>
         <span class="switch"><input type="checkbox" name="login" ${ui.launchAtLogin ? "checked" : ""}/><span></span></span></label>
-      <label class="toggle"><span><b>Show me on the edge of the screen</b><small class="muted">Turn off to keep me in the ${ui.sys?.os === "macos" ? "menu bar" : "tray"} only.</small></span>
+      <label class="row"><span class="grow"><b>Show me on the edge of the screen</b><small class="muted">Turn off to keep me in the ${mac ? "menu bar" : "tray"} only.</small></span>
         <span class="switch"><input type="checkbox" name="companion" ${ui.showCompanion ? "checked" : ""}/><span></span></span></label>
     </div>
-    ${downloading ? `<p class="small muted">${ui.setup.phase === "paused" ? "The download is paused" : `Still downloading (${t.percent}%)`}. I'll be ready to join meetings once it's done.</p>` : ""}
+    ${ui.setup.phase === "error" ? `<button class="dl-inline" data-go="download">${downloadLine()} <span class="link">See why</span></button>` : ""}
     ${ui.error ? `<p class="error">${esc(ui.error)}</p>` : ""}
-    <div class="nav"><button class="btn btn-ghost" data-go="joining">Back</button><button class="btn btn-primary btn-lg" data-act="finish" ${ui.busy ? "disabled" : ""}>Finish</button></div>
+    <div class="nav"><button class="btn btn-ghost" data-go="privacy">Back</button><span class="small muted">You can change any of this later in Settings.</span><button class="btn btn-primary btn-lg" data-act="finish" ${ui.busy ? "disabled" : ""} autofocus>Finish</button></div>
   </div>`;
 }
 
@@ -219,26 +218,31 @@ let renderedStep: Step | null = null;
 function render() {
   const fresh = renderedStep !== ui.step;
   renderedStep = ui.step;
-  // v4: the welcome is the sign-in screen ("Continue with ..."), then the calendar step
-  const view = { welcome: () => welcomeView(mascotSvg("big"), welcome), calendar: calendarView, privacy, setup: setupView, download: downloadView, permissions, joining, finish }[ui.step]();
+  // the welcome is the sign-in screen ("Continue with ..."), then the calendar step
+  const view = { welcome: () => welcomeView(mascotSvg("big"), welcome), calendar: calendarView, privacy, download: downloadView, prefs }[ui.step]();
   const scroll = app.querySelector(".content")?.scrollTop ?? 0;
   app.innerHTML = `<div class="shell ${ui.step} ${fresh ? "" : "settled"}">${rail()}<main class="content" data-step="${ui.step}">${view}</main></div>`;
   if (!fresh) app.querySelector(".content")!.scrollTop = scroll;
-  setMascot(app.querySelector<HTMLElement>(".rail .lumi"), ui.step === "download" && ui.setup.phase === "downloading" ? "thinking" : "idle");
+  setMascot(app.querySelector<HTMLElement>(".rail .lumi"), ui.setup.phase === "downloading" ? "thinking" : "idle");
   const big = app.querySelector<HTMLElement>(".hero-orb .lumi");
   setMascot(big, ui.step === "welcome" ? "asking" : "idle");
   renderMiniProgress();
-  if (fresh) app.querySelector<HTMLElement>("[autofocus]")?.focus();
+  if (fresh) app.querySelector<HTMLElement>("[autofocus]:not([disabled])")?.focus({ preventScroll: true });
 }
 
+/** The download's progress under the steps, on every page but the download's own. */
 function renderMiniProgress() {
   const el = app.querySelector<HTMLElement>(".mini-progress");
   if (!el) return;
-  const show = (ui.setup.phase === "downloading" || ui.setup.phase === "paused") && ui.step !== "download";
+  const phase = ui.setup.phase;
+  const show = (phase === "downloading" || phase === "paused" || phase === "error" || phase === "done") && ui.step !== "download";
   el.hidden = !show;
+  el.classList.toggle("bad", phase === "error");
   if (show) {
     const t = totals(ui.setup);
-    el.innerHTML = `<span class="small muted">${ui.setup.phase === "paused" ? "Download paused" : "Downloading"} \u00b7 ${t.percent}%</span><div class="bar thin"><i style="width:${t.percent}%"></i></div>`;
+    const label = phase === "error" ? "Download stopped" : phase === "paused" ? "Download paused" : phase === "done" ? "Download complete" : "Downloading";
+    el.innerHTML = `<span class="small"><span class="muted">${label}</span><span class="pct">${phase === "error" ? "See why" : `${t.percent}%`}</span></span><span class="bar thin"><i style="width:${phase === "done" ? 100 : t.percent}%"></i></span>`;
+    el.setAttribute("aria-label", `${label}, ${t.percent}%. Show details.`);
   }
 }
 
@@ -250,7 +254,7 @@ async function go(step: Step) {
   ui.error = "";
   render();
   await call("onboarding_set_step", { step, profile: ui.profile }).catch(() => {});
-  if (step === "setup") void refreshStatus();
+  if (step === "privacy") void refreshStatus();
 }
 
 async function refreshStatus() {
@@ -263,15 +267,18 @@ async function refreshStatus() {
   }
 }
 
-async function install(profile?: "standard" | "light") {
+/** Start (or resume) the download. From "Get ready" the first run moves on at once: the download keeps going. */
+async function install(profile?: "standard" | "light", moveOn = false) {
   ui.busy = true;
+  ui.choosing = false;
   ui.error = "";
   render();
   try {
     await api("POST", "/api/setup/install", profile ? { profile } : {});
     dispatch({ type: "started" });
-    await call("onboarding_set_step", { step: "download", profile: profile ?? ui.profile, setupStarted: true });
-    ui.step = "download";
+    const next: Step = moveOn ? "prefs" : ui.step;
+    await call("onboarding_set_step", { step: next, profile: profile ?? ui.profile, setupStarted: true });
+    ui.step = next;
     await refreshStatus();
   } catch (e) {
     ui.error = `I couldn't start the download: ${String(e).replace(/^Error:\s*/, "")}`;
@@ -291,8 +298,8 @@ app.addEventListener("click", async (ev) => {
     case "install": {
       const p = (app.querySelector<HTMLInputElement>("input[name=profile]:checked")?.value ?? "standard") as "standard" | "light";
       ui.profile = p;
-      if (ui.setup.phase === "done" && ui.setup.profile === p) return go("permissions");
-      return install(p);
+      if (ui.setup.phase === "done" && ui.setup.profile === p) return go("prefs");
+      return install(p, true);
     }
     case "pause":
       await api("POST", "/api/setup/cancel").catch(() => {});
@@ -303,8 +310,9 @@ app.addEventListener("click", async (ev) => {
     case "cancel":
       await api("POST", "/api/setup/cancel").catch(() => {});
       dispatch({ type: "paused" });
-      await call("onboarding_set_step", { step: "setup", setupStarted: false }).catch(() => {});
-      return go("setup");
+      ui.choosing = true;
+      await call("onboarding_set_step", { step: "privacy", setupStarted: false }).catch(() => {});
+      return go("privacy");
     case "mic":
       ui.mic = "checking";
       render();
@@ -335,6 +343,7 @@ app.addEventListener("change", (ev) => {
   if (t.name === "profile") ui.profile = t.value as "standard" | "light";
   if (t.name === "policy") {
     ui.policy = t.value as JoinPolicy;
+    render();
     void call("companion_update_settings", { patch: { join_policy: ui.policy } }).catch(() => {});
   }
   if (t.name === "login") ui.launchAtLogin = t.checked;
@@ -359,7 +368,8 @@ async function start() {
   if (s) {
     ui.profile = s.setup_profile;
     ui.policy = s.companion?.join_policy ?? "ask";
-    if (s.onboarding_step && STEPS.includes(s.onboarding_step as Step)) ui.step = s.onboarding_step as Step;
+    const saved = s.onboarding_step ? (OLD_STEPS[s.onboarding_step] ?? s.onboarding_step) : null;
+    if (saved && STEPS.includes(saved as Step)) ui.step = saved as Step;
   }
   if (inTauri) {
     await loadAuth();
@@ -399,8 +409,12 @@ async function start() {
 }
 
 function installDemo() {
-  const step = new URLSearchParams(location.search).get("step");
-  if (step) ui.step = step as Step;
+  const q = new URLSearchParams(location.search);
+  const step = q.get("step");
+  if (step) ui.step = (OLD_STEPS[step] ?? step) as Step;
+  // ?dl=none: nothing downloaded yet (the first look at "Get ready"); ?os=windows|linux for the other systems
+  const none = q.get("dl") === "none";
+  const os = q.get("os") ?? "macos";
   const comps: SetupComponent[] = [
     { id: "llm", name: "", description: "", size_bytes: 2_497_000_000, downloaded_bytes: 1_120_000_000, status: "downloading" },
     { id: "whisper", name: "", description: "", size_bytes: 486_000_000, downloaded_bytes: 486_000_000, status: "ready" },
@@ -408,8 +422,9 @@ function installDemo() {
     { id: "voice", name: "", description: "", size_bytes: 63_500_000, downloaded_bytes: 63_500_000, status: "ready" },
     { id: "vad", name: "", description: "", size_bytes: 2_300_000, downloaded_bytes: 2_300_000, status: "ready" },
   ];
+  if (none) for (const c of comps) Object.assign(c, { downloaded_bytes: 0, status: "missing" });
   setDemo((cmd, args) => {
-    if (cmd === "system_info") return { os: "macos", arch: "aarch64", total_memory_bytes: 17_179_869_184, recommended_profile: "standard", version: "1.0.0" };
+    if (cmd === "system_info") return { os, arch: "aarch64", total_memory_bytes: 17_179_869_184, recommended_profile: "standard", version: "1.0.0" };
     if (cmd === "get_status") return { backend: { up: true } };
     if (cmd === "get_settings") return { onboarding_step: step, setup_profile: "standard", setup_started: false, companion: { join_policy: "ask" } };
     if (cmd === "api_request" && (args as { path: string }).path === "/api/setup/status")

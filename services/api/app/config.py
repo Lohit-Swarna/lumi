@@ -150,6 +150,12 @@ class Settings(BaseSettings):
     calendar_lead_s: int = 180  # a meeting is reported this long before it starts (and while it runs)
     detection_dedupe_s: int = 600  # the same meeting reported again within this window is one detection
 
+    # --- phone reading (off until the user turns it on; see docs/architecture/phone.md) -----------
+    phone_host: str = "0.0.0.0"  # the phone listener's address; the main API always stays on 127.0.0.1
+    phone_port: int = 8766  # first choice of port; another free one is picked and kept if it is taken
+    phone_pair_ttl_s: float = 300.0  # how long a pairing QR code works (it works once)
+    phone_allow_server: bool = False  # MA_PHONE_ALLOW_SERVER=1: offer phone reading outside the desktop app
+
     @model_validator(mode="after")
     def _desktop_defaults(self) -> "Settings":
         given = self.model_fields_set

@@ -22,6 +22,8 @@ dependencies = [
   "trafilatura>=1.8",       # Apache-2.0 (since 1.8) - main-text extraction from web pages
   "icalendar>=6.0",         # BSD-2-Clause - calendar (ICS) parsing for the desktop companion
   "python-dateutil>=2.8",   # Apache-2.0 / BSD-3-Clause dual - recurring calendar events (also required by icalendar)
+  "cryptography>=42",       # Apache-2.0 / BSD-3-Clause dual - ChaCha20-Poly1305 for phone reading
+  "segno>=1.6",             # BSD-3-Clause - pure-Python QR codes for pairing a phone
 ]
 
 [project.optional-dependencies]

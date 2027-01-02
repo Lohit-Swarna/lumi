@@ -182,6 +182,11 @@ retention job (and at start-up).
 | GET | `/api/stats` | | `{"meetings_total", "meetings_live", "minutes_transcribed", "questions_answered", "searches", "avg_answer_latency_ms", "last_7_days": [{"date", "meetings", "questions"}]}` (`questions_answered` counts answered + approved) |
 | DELETE | `/api/data` | `confirm=true` | `{"deleted_meetings": n}`: all meetings, transcripts, interactions, searches, activity, semantic memory and the search cache. Runtime settings are kept. 400 without `confirm=true`, 409 while meetings are live |
 
+### Phone reading
+
+`GET/PUT /api/phone`, `POST /api/phone/pairings`, `DELETE /api/phone/devices[/{id}]`: see
+interfaces.md, "Phone reading", and phone.md.
+
 ### Playground (no meeting)
 
 `POST /api/assistant/ask` (`{"question", "force_search", "language"}` -> adds `grounded`),

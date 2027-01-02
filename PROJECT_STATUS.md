@@ -2,6 +2,19 @@
 
 _Last updated: 2026-12-24 (v4: final product build)._
 
+## Phone reading (2027-01-02)
+Read past meetings from a phone's browser on the same Wi-Fi: Settings › Phone, switch on, scan the QR code.
+Off by default, read-only, desktop app only. A separate listener serves the phone page; the main API stays
+on 127.0.0.1. Pairing key in the QR link's fragment, every request and answer sealed with ChaCha20-Poly1305
+under the phone's own key, local-network clients only, phones removable. Design and threat model:
+`docs/architecture/phone.md`.
+
+- Tested: engine `tests/test_phone.py` (26), dashboard `src/test/phone.test.tsx` (12), and
+  `tests/integration/phone-flow.mjs` against a real engine with a phone-sized Chromium (pair, read, search,
+  nothing readable on the wire, remove, turn off).
+- Not verified: a real Android phone on a real Wi-Fi, the Windows and macOS firewall prompts, and the
+  PyInstaller sidecar with the two new Python dependencies (`cryptography`, `segno`).
+
 ## v4 summary: the final product
 Built to Lohitt's final brief. Contract and every deviation: `docs/architecture/interfaces.md` ("v4" and the
 "v4 notes" sections). Live-call checklist: `docs/testing/live-calls.md`.

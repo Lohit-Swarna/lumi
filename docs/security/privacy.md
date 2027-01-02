@@ -15,6 +15,11 @@
 - **Authentication.** `MA_ADMIN_PASSWORD` enables dashboard sign-in (HMAC-signed 7-day session tokens,
   login rate limiting); `MA_API_TOKEN` protects the API for scripts and the extension. Both are
   constant-time compared. Set them before exposing any port.
+- **Phone reading** (off by default; `docs/architecture/phone.md`). When it is on, a separate read-only
+  listener on the local network serves a phone page; the main API stays on 127.0.0.1. Phones pair with a
+  one-time QR code whose key never crosses the network, and every request and answer is sealed with
+  ChaCha20-Poly1305 under that phone's own key. Only local-network addresses may connect, and a phone can
+  be removed at any time. Meeting links, settings and diagnostics are never sent to a phone.
 - **Transport.** Behind the Caddy profile everything is HTTPS with HSTS. The extension only talks to the
   backend URL you configure (non-local URLs need an explicit host permission grant).
 - **Input validation.** Pydantic models with length limits on every body; WebSocket frames over 1 MB

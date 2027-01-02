@@ -1142,3 +1142,23 @@ export async function demoRequest(method: string, path: string, body?: unknown):
   }
   throw new ApiError(404, `Demo server has no route for ${method} ${url.pathname}`);
 }
+
+// ------------------------------------------------------------------ phone reading (Settings › Phone)
+const demoPhone = {
+  available: true, reason: "", enabled: true, running: true, port: 8766, urls: ["http://192.168.1.24:8766/"], error: "", page_ready: true,
+  devices: [{ id: "ph_demo", name: "Android phone · Chrome", paired_at: iso(Date.now() - 3 * 86400000), last_seen: iso(Date.now() - 2 * 3600000) }],
+};
+on("GET", "/api/phone", () => demoPhone);
+on("PUT", "/api/phone", (_m, _q, b) => Object.assign(demoPhone, { enabled: !!(b as { enabled?: boolean })?.enabled, running: !!(b as { enabled?: boolean })?.enabled }));
+on("POST", "/api/phone/pairings", () => {
+  // A picture of a code, not a working one: demo mode has no phone listener.
+  const n = 29;
+  const qr = Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => {
+    const finder = (cx: number, cy: number) => x >= cx && x < cx + 7 && y >= cy && y < cy + 7 && (x === cx || x === cx + 6 || y === cy || y === cy + 6 || (x >= cx + 2 && x <= cx + 4 && y >= cy + 2 && y <= cy + 4));
+    if ((x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8)) return finder(0, 0) || finder(n - 7, 0) || finder(0, n - 7) ? "1" : "0";
+    return (x * 7 + y * 13 + x * y) % 3 === 0 ? "1" : "0";
+  }).join(""));
+  return { url: "http://192.168.1.24:8766/#p=demo", urls: [], expires_in: 300, qr };
+});
+on("DELETE", "/api/phone/devices/:id", (m) => Object.assign(demoPhone, { devices: demoPhone.devices.filter((d) => d.id !== m[1]) }));
+on("DELETE", "/api/phone/devices", () => Object.assign(demoPhone, { devices: [] }));

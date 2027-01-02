@@ -1,4 +1,4 @@
-import { AlertTriangle, AudioLines, Bot, Brain, CalendarDays, Check, CircleUserRound, Copy, DoorOpen, Download, Eye, EyeOff, Globe, History, Languages, Puzzle, ShieldCheck, Trash2, UserRoundX, Video, Wrench } from "lucide-react";
+import { AlertTriangle, AudioLines, Bot, Brain, CalendarDays, Check, CircleUserRound, Copy, DoorOpen, Download, Eye, EyeOff, Globe, History, Languages, Puzzle, ShieldCheck, Smartphone, Trash2, UserRoundX, Video, Wrench } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -27,6 +27,7 @@ import { AccountSummary, CallSettings, MemorySettings } from "./settings/Account
 import { CalendarSettings } from "./settings/Calendar";
 import { GuestsSettings } from "./settings/Guests";
 import { JoiningSettings } from "./settings/Joining";
+import { PhoneSettings } from "./settings/Phone";
 import { ToolsSettings } from "./settings/Tools";
 
 const SECTIONS = [
@@ -41,6 +42,7 @@ const SECTIONS = [
   { id: "language", label: "Language & translation", icon: Languages, group: "General" },
   { id: "privacy", label: "Privacy & data", icon: ShieldCheck, group: "General" },
   { id: "extension", label: "Chrome extension", icon: Puzzle, group: "General" },
+  { id: "phone", label: "Phone", icon: Smartphone, group: "General" },
   { id: "models", label: "Models", icon: Brain, group: "Advanced" },
   { id: "audio", label: "Audio", icon: AudioLines, group: "Advanced" },
   { id: "search", label: "Web search", icon: Globe, group: "Advanced" },
@@ -459,6 +461,10 @@ export default function SettingsPage() {
                 )}
               </div>
               <div className="flex items-center gap-2 text-[12px] text-muted"><Badge tone="blue"><Puzzle />Extension sessions</Badge>default to “Suggest for approval” and never speak unless you approve with voice.</div>
+            </Section>
+
+            <Section id="phone" title="Phone" description="Read past meetings on your phone. Notetaking stays on this computer.">
+              <PhoneSettings />
             </Section>
           </div>
         )}

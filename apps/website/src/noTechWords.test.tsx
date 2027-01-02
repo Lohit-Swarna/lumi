@@ -115,7 +115,7 @@ afterEach(cleanup);
 
 describe("no technology names on the website", () => {
   it("the rendered pages never name the technology behind Lumi", async () => {
-    for (const page of ["home", "privacy", "download"] as const) {
+    for (const page of ["home", "privacy", "download", "help"] as const) {
       render(<App page={page} />);
       const text = pageText();
       expect(text).toMatch(/Lumi/);

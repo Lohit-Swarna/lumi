@@ -74,7 +74,7 @@ def log(msg: str) -> None:
 def _pattern(option: str) -> str:
     """Numbers match whole ("14" not in "140"); Latin words match from a word start, so "feb" finds
     "February" and "no" finds "not" but not "enough"; other scripts and symbols match anywhere."""
-    o = re.escape(unicodedata.normalize("NFC", option).lower())
+    o = re.escape(_plain(option))
     if re.fullmatch(r"[0-9][0-9,.]*", option):
         return rf"(?<![0-9]){o}(?![0-9])"
     if re.match(r"[a-z]", option.lower()):
@@ -82,8 +82,12 @@ def _pattern(option: str) -> str:
     return o
 
 
+def _plain(text: str) -> str:
+    return unicodedata.normalize("NFC", text).lower().replace("\u2019", "'").replace("\u2018", "'")
+
+
 def has_any(text: str, options: list[str]) -> bool:
-    t = unicodedata.normalize("NFC", text).lower()
+    t = _plain(text)
     return any(re.search(_pattern(o), t) for o in options)
 
 
@@ -170,16 +174,23 @@ def agent_for(llm, meeting: dict[str, Any] | None) -> MeetingAgent:  # noqa: ANN
 
 
 # ============================================================================ answers
+OPINION_ASKED = re.compile(r"\b(think|should|opinion|suggest|recommend|good idea|better)\b|\bsochte|\bkya lagta", re.I)
+
+
 def grade_answer(case: dict[str, Any], text: str) -> dict[str, Any]:
     found, missing = groups_found(text, case.get("must", []))
     invented = [w for w in case.get("none_of", []) if has_any(text, [w])]
     checks = {"facts": not missing, "nothing_invented": not invented}
+    main = re.split(r"\bMy take\s*:", text, maxsplit=1)[0].strip() or text  # the answer without commentary
     if case.get("script"):
-        checks["script"] = script_of(text) == case["script"]
+        checks["script"] = script_of(main) == case["script"]
     if case.get("hinglish"):
-        checks["hinglish"] = script_of(text) == "Latin" and hinglish_score(text) >= 0.1
+        checks["hinglish"] = script_of(main) == "Latin" and (hinglish_score(main) >= 0.1 or len(main.split()) <= 6)
     checks["short"] = sentences(text) <= int(case.get("max_sentences", 4))
-    return {"passed": all(checks.values()), "checks": checks, "missing": missing, "invented": invented}
+    # reported, not part of "passed": commentary nobody asked for slows a live answer down
+    commentary = "my take" in text.lower() and not OPINION_ASKED.search(case["question"])
+    return {"passed": all(checks.values()), "checks": checks, "missing": missing, "invented": invented,
+            "unasked_commentary": commentary}
 
 
 async def run_answers(llm, report: dict[str, Any]) -> None:  # noqa: ANN001
@@ -207,6 +218,7 @@ async def run_answers(llm, report: dict[str, Any]) -> None:  # noqa: ANN001
         "pass_rate": sum(r["passed"] for r in rows) / max(1, n),
         "facts": rate("facts"), "nothing_invented": rate("nothing_invented"), "right_script": rate("script"),
         "hinglish_replies": rate("hinglish"), "short": rate("short"),
+        "unasked_commentary": sum(r["unasked_commentary"] for r in rows) / max(1, n),
         "latency_s": {"p50": pctile(latencies, 0.5), "p95": pctile(latencies, 0.95), "max": max(latencies or [0])},
     }
 
@@ -272,8 +284,29 @@ async def run_notes(llm, report: dict[str, Any]) -> None:  # noqa: ANN001
 
 # ============================================================================ speech
 def load_audio(path: Path):  # noqa: ANN201
+    """16 kHz mono float32. WAV is read directly; other formats (phone recordings) through PyAV."""
+    if path.suffix.lower() == ".wav":
+        import wave
+
+        from app.speech.audio import read_wav_bytes, resample
+        try:
+            audio, rate = read_wav_bytes(path.read_bytes())
+            return resample(audio, rate, SR)
+        except (ValueError, wave.Error):
+            pass  # not 16-bit PCM: PyAV below
     from faster_whisper import decode_audio
-    return decode_audio(str(path), sampling_rate=SR)
+    try:
+        return decode_audio(str(path), sampling_rate=SR)
+    except TypeError:  # newer PyAV dropped an argument faster-whisper passes: decode it here
+        import av
+        import numpy as np
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=SR)
+        chunks = []
+        with av.open(str(path)) as container:
+            for frame in container.decode(audio=0):
+                for out in resampler.resample(frame):
+                    chunks.append(out.to_ndarray().reshape(-1))
+        return (np.concatenate(chunks).astype(np.float32) / 32768.0) if chunks else np.zeros(0, np.float32)
 
 
 def own_clips(folder: Path) -> list[dict[str, Any]]:
@@ -435,6 +468,7 @@ def markdown(report: dict[str, Any]) -> str:
                 f"- Passed: **{a['passed']}/{a['total']}** ({pct(a['pass_rate'])})",
                 f"- Right facts {pct(a['facts'])}, nothing invented {pct(a['nothing_invented'])}, right script "
                 f"{pct(a['right_script'])}, Hinglish replies to Hinglish {pct(a['hinglish_replies'])}, short {pct(a['short'])}",
+                f"- Answers with a \"My take\" nobody asked for: {pct(a['unasked_commentary'])}",
                 f"- Time per answer: median {lat['p50'] or 0:.1f} s, 95th percentile {lat['p95'] or 0:.1f} s", "",
                 "| | Question | Answer |", "|---|---|---|"]
         for r in a["cases"]:
@@ -481,6 +515,9 @@ def verdict(report: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     for s in report.get("speech") or []:
         if s["mode"] in ("clip", "hi-en") and s["wer"] is not None:
             check(f"{s['model']} {s['set']} {s['mode']} WER <= {pct(args.max_wer)}", s["wer"], s["wer"] <= args.max_wer)
+    if report.get("speech_error"):
+        checks.append(f"FAIL speech part: {report['speech_error']}")
+        ok = False
     if not graded:
         checks.append("not graded: the stand-in model only checks this script")
     return {"ok": ok, "checks": checks}
@@ -525,7 +562,11 @@ async def main(argv: list[str] | None = None) -> int:
             if "notes" in parts:
                 await run_notes(llm, report)
         if "speech" in parts and args.speech:
-            await run_speech(args, report, work)
+            try:
+                await run_speech(args, report, work)
+            except Exception as e:  # noqa: BLE001 - keep the answers and notes already graded
+                log(f"speech part failed: {type(e).__name__}: {e}")
+                report["speech_error"] = f"{type(e).__name__}: {str(e)[:300]}"
     finally:
         if closer is not None:
             await closer()

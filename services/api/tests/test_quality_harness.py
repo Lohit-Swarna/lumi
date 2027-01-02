@@ -124,3 +124,15 @@ async def test_speech_part_with_a_stand_in_recogniser(tmp_path, monkeypatch):
     assert auto["clips"] == 3 and auto["urdu_script"] > 0.3 and clip["urdu_script"] == 0.0
     assert clip["wer"] == 0.0 and auto["wer"] > 0.0
     assert set(clip["wer_by_clip_language"]) == {"en-in", "hi-en", "hi"}
+
+
+def test_commentary_nobody_asked_for_is_reported():
+    cases = {c["question"]: c for c in Q.load_answers()}
+    g = Q.grade_answer(cases["what is the capital of Portugal?"], "Lisbon. My take: a lovely city.")
+    assert g["passed"] and g["unasked_commentary"]
+    assert not Q.grade_answer(cases["what is the capital of Portugal?"], "Lisbon is the capital.")["unasked_commentary"]
+    # the language checks look at the answer, not at an English "My take" after a Hinglish answer
+    g = Q.grade_answer(cases["Neha naya design kab tak share karegi?"],
+                       "Neha Thursday tak design share karegi. My take: This is confirmed in the transcript.")
+    assert g["checks"]["hinglish"]
+    assert Q.has_any("The budget isn\u2019t mentioned", ["isn't mention"])

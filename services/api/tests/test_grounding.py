@@ -38,7 +38,7 @@ async def test_answer_prompt_asks_for_citations_and_my_take():
             return '{"action": "search", "query": "capital of France"}'
         seen["system"] = system
         return "Paris is the capital of France [1]. Its population is 2.1 million [9]. My take: lovely city."
-    ans = await make_agent(handler).answer("What is the capital of France?")
+    ans = await make_agent(handler).answer("What is the capital of France, and should we visit?")
     assert "[1]" in seen["system"] and "My take:" in seen["system"]
     assert "[9]" not in ans.text and ans.text.endswith("My take: lovely city.")
     assert not ans.grounded  # the population sentence lost its invalid citation
@@ -50,9 +50,20 @@ async def test_grounded_answer():
         if "### task: route" in messages[0]["content"]:
             return '{"action": "search", "query": "capital of France"}'
         return "Paris is the capital of France [1]. France is in Western Europe [2]. My take: easy one."
-    ans = await make_agent(handler).answer("What is the capital of France?")
+    ans = await make_agent(handler).answer("What is the capital of France? What do you think of it?")
     assert ans.grounded and [s["index"] for s in ans.sources] == [1, 2]
     assert "My take" in ans.spoken and "[1]" not in ans.spoken
+
+
+async def test_my_take_only_when_asked():
+    def handler(messages):
+        if "### task: route" in messages[0]["content"]:
+            return '{"action": "search", "query": "capital of France"}'
+        return "Paris is the capital of France [1]. My take: a lovely city."
+    ans = await make_agent(handler).answer("What is the capital of France?")
+    assert ans.text == "Paris is the capital of France [1]." and ans.grounded
+    ans = await make_agent(handler).answer("Should we hold the offsite in Paris?")
+    assert ans.text.endswith("My take: a lovely city.")
 
 
 async def test_answer_without_search_is_not_grounded():

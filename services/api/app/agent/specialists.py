@@ -305,11 +305,27 @@ class AnswerAgent:
             text, dropped = _normalize_citations(raw, len(results))
             # links: only the pages Lumi actually retrieved (a page or a message can't smuggle one in)
             text, links = strip_foreign_urls(text, [r.url for r in results])
+            text = drop_unasked_take(text, question)
             grounded = is_grounded(text, len(results))
             step.detail = (f"{len(results)} source(s), {'grounded' if grounded else 'not grounded'}"
                            f"{f', dropped {dropped} invalid citation(s)' if dropped > 0 else ''}"
                            f"{f', removed {links} link(s) not from the sources' if links else ''}")
         return Drafted(text, cited_sources(text, results), grounded)
+
+
+# questions that ask for a view; anything else gets the answer without a "My take:" (the small local models
+# add one to most answers even when told not to, and in a live call it only delays the answer)
+OPINION_ASKED = re.compile(
+    r"\b(think|thoughts?|should|opinion|suggest|recommend|advice|advise|good idea|worth it|better|prefer|"
+    r"your take|what would you|sochte|sochti|kya lagta|lagta hai|salah|raay|rai)\b|राय|सलाह|सोचते|सोचती|लगता", re.I)
+
+
+def drop_unasked_take(text: str, question: str) -> str:
+    """Remove a trailing "My take: ..." when the question didn't ask for a view."""
+    if OPINION_ASKED.search(question or ""):
+        return text
+    cut = re.split(r"\s*\bMy take\s*:", text, maxsplit=1)[0].strip()
+    return cut or text
 
 
 # ============================================================================ translation

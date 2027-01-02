@@ -423,6 +423,9 @@ export default function SettingsPage() {
                 </Field>
               </div>
               <SwitchRow label="Require consent" hint="Post a notice in the meeting chat before transcription starts, so everyone knows Lumi is listening." checked={d.privacy.require_consent} onCheckedChange={(v) => set("privacy.require_consent", v)} disabled={readOnly} />
+              {d.privacy.crash_reports !== undefined && (
+                <SwitchRow label="Crash reports" hint="After a crash, show me a short report I can choose to post for the developer. It never includes anything from your meetings, and nothing is sent unless you post it. Off keeps no reports." checked={d.privacy.crash_reports === "on"} onCheckedChange={(v) => set("privacy.crash_reports", v ? "on" : "off")} disabled={readOnly} />
+              )}
 
               <div className="rounded-sm border border-line p-4">
                 <div className="text-[13px] font-medium">Delete a meeting's memory</div>

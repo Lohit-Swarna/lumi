@@ -301,7 +301,7 @@ export interface Settings {
   };
   audio: { vad_engine: "silero" | "energy"; vad_threshold_db: number; vad_silence_ms: number };
   language: { spoken_language: string; translate_to: string; post_translations: boolean; summary_language: string };
-  privacy: { retention_days: number; require_consent: boolean };
+  privacy: { retention_days: number; require_consent: boolean; crash_reports?: "not_asked" | "on" | "off" };
   search: { results: number; pages_to_read: number; cache_ttl_s: number; safe_search: number };
   /** v2 (Lumi desktop companion). Older servers omit it; the client fills in the documented defaults. */
   companion: CompanionSettings;

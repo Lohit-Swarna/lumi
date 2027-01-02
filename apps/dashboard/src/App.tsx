@@ -23,6 +23,7 @@ const SourcesPage = lazy(() => import("./pages/Sources"));
 const ActivityPage = lazy(() => import("./pages/Activity"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
 const HealthPage = lazy(() => import("./pages/Health"));
+const HelpPage = lazy(() => import("./pages/Help"));
 const PlaygroundPage = lazy(() => import("./pages/Playground"));
 const NotFoundPage = lazy(() => import("./pages/NotFound"));
 
@@ -112,6 +113,7 @@ export default function App() {
                   <Route path="/activity" element={<ActivityPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/health" element={<HealthPage />} />
+                  <Route path="/help" element={<HelpPage />} />
                   <Route path="/playground" element={<PlaygroundPage />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>

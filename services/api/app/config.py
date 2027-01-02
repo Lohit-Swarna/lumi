@@ -143,6 +143,8 @@ class Settings(BaseSettings):
     min_question_chars: int = 6
     retention_days: int = 0  # 0 = keep meetings forever
     require_consent: bool = True
+    # Where "Report on GitHub" opens a prefilled issue (owner/repo). Crash reports are never sent by Lumi itself.
+    support_repo: str = "Lohit-Swarna/lumi"
 
     # --- desktop companion -----------------------------------------------------------
     calendar_refresh_s: int = 600  # how often the configured calendar (ICS) links are fetched

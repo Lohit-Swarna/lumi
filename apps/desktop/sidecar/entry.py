@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 
+RESTART_EXIT_CODE = 75  # keep in step with services/api/app/api/support.py and src-tauri/src/sidecar.rs
 
 def _pid_alive(pid: int) -> bool:
     if pid <= 0:
@@ -129,9 +130,20 @@ def main(argv: list[str] | None = None) -> int:
                   f"ctranslate2 {ctranslate2.__version__} ok")
         return 0
 
-    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level,
-                proxy_headers=False, server_header=False)
-    return 0
+    config = uvicorn.Config(app, host=args.host, port=args.port, log_level=args.log_level,
+                            proxy_headers=False, server_header=False)
+    server = uvicorn.Server(config)
+    restart = threading.Event()
+
+    def request_restart() -> None:
+        # "Restart Lumi's engine" (dashboard Help page): shut down cleanly, then exit with RESTART_EXIT_CODE,
+        # which the desktop app answers by starting the engine again without counting it as a crash.
+        restart.set()
+        server.should_exit = True
+
+    app.state.request_restart = request_restart
+    server.run()
+    return RESTART_EXIT_CODE if restart.is_set() else 0
 
 
 if __name__ == "__main__":

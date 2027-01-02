@@ -12,6 +12,7 @@ pub mod auth;
 pub mod capture;
 pub mod commands;
 pub mod companion;
+pub mod crash;
 pub mod detect;
 pub mod docker;
 pub mod engine_link;
@@ -191,6 +192,11 @@ pub fn shutdown_for_update(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // opt-in crash reports (crash.rs): where the engine keeps its data until the settings say otherwise
+    if let Some(dir) = engine_link::app_data_dir() {
+        crash::set_dir(&dir.join("data"));
+    }
+    crash::install_panic_hook();
     let autostarted = std::env::args().any(|a| a == "--minimized" || a == "--autostart" || a == nmhost::BACKGROUND_ARG);
 
     let app = tauri::Builder::default()
@@ -214,6 +220,7 @@ pub fn run() {
             }
             let store = SettingsStore::open(config_dir.join("settings.json"));
             let settings = store.get();
+            crash::set_dir(&sidecar::resolve_paths(app.handle(), &settings).data_dir);
             engine_link::publish(&settings);
             std::thread::spawn(|| {
                 let r = nmhost::install_manifests();

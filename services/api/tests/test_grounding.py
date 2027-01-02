@@ -93,3 +93,11 @@ def test_intent_dedupes_and_ignores_fragments():
     assert intent.on_utterance("um").action == "ignore"  # fragment: keeps waiting for the question
     assert intent.on_utterance("what time is it in Tokyo").action == "answer"
     assert intent.on_utterance("Lumi is a nice name").action == "ignore"
+
+
+async def test_transcript_echo_is_cut():
+    from app.agent.specialists import cut_transcript_echo
+    said = "Sam is updating the Figma file by Tuesday.\nAlex: I'll write the migration doc.\nJordan: ok"
+    assert cut_transcript_echo(said, ["Alex", "Jordan", "Sam"]) == "Sam is updating the Figma file by Tuesday."
+    assert cut_transcript_echo("Alex: hi", ["Alex"]) == "Alex: hi"  # nothing before it: keep
+    assert cut_transcript_echo("Ratio 2:1 is fine.", ["Alex"]) == "Ratio 2:1 is fine."

@@ -305,7 +305,7 @@ class AnswerAgent:
             text, dropped = _normalize_citations(raw, len(results))
             # links: only the pages Lumi actually retrieved (a page or a message can't smuggle one in)
             text, links = strip_foreign_urls(text, [r.url for r in results])
-            text = drop_unasked_take(text, question)
+            text = drop_unasked_take(cut_transcript_echo(text, [ln.speaker for ln in a.memory.lines]), question)
             grounded = is_grounded(text, len(results))
             step.detail = (f"{len(results)} source(s), {'grounded' if grounded else 'not grounded'}"
                            f"{f', dropped {dropped} invalid citation(s)' if dropped > 0 else ''}"
@@ -326,6 +326,16 @@ def drop_unasked_take(text: str, question: str) -> str:
         return text
     cut = re.split(r"\s*\bMy take\s*:", text, maxsplit=1)[0].strip()
     return cut or text
+
+
+def cut_transcript_echo(text: str, speakers: list[str]) -> str:
+    """Small models sometimes carry on writing the meeting transcript after the answer ("...by Tuesday.
+    Alex: I'll write the migration doc"). Cut the answer where a line starts with a speaker's name."""
+    names = sorted({s.strip() for s in speakers if s and s.strip()}, key=len, reverse=True)
+    if not names:
+        return text
+    m = re.search(r"\n\s*(?:" + "|".join(re.escape(n) for n in names) + r")\s*:", text)
+    return text[:m.start()].strip() if m and text[:m.start()].strip() else text
 
 
 # ============================================================================ translation

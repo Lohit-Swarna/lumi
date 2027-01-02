@@ -255,18 +255,37 @@ def grade_notes(meeting: dict[str, Any], minutes: dict[str, Any], live: list[dic
             "owner_accuracy": a_owner_ok / max(1, n_act)}
 
 
+class Recorder:
+    """Passes calls to the model and keeps the raw replies, so a report can show what the model wrote."""
+
+    def __init__(self, llm):  # noqa: ANN001
+        self.llm = llm
+        self.raw: list[tuple[str, str]] = []
+
+    def __getattr__(self, name: str):  # noqa: ANN204
+        return getattr(self.llm, name)
+
+    async def chat(self, messages, **kw):  # noqa: ANN001,ANN003,ANN201
+        out = await self.llm.chat(messages, **kw)
+        task = (messages[0]["content"].split("\n", 1)[0] if messages else "").replace("### task: ", "")
+        self.raw.append((task, out))
+        return out
+
+
 async def run_notes(llm, report: dict[str, Any]) -> None:  # noqa: ANN001
     rows = []
     for m in load_meetings().values():
-        agent = agent_for(llm, m)
+        rec = Recorder(llm)
+        agent = agent_for(rec, m)
         transcript = "\n".join(f"{s}: {t}" for s, t in m["lines"])
         t0 = time.perf_counter()
         minutes = await agent.summarize_meeting(transcript, notes_language(m.get("language", "")))
         t_min = time.perf_counter() - t0
         live = await agent.extract_action_items([])
         g = grade_notes(m, minutes, [i for i in live if isinstance(i, dict)])
+        raw_minutes = next((out for task, out in rec.raw if task == "summary"), "")
         rows.append({"meeting": m["id"], "title": m["title"], "minutes": minutes, "live_action_items": live,
-                     "minutes_seconds": round(t_min, 1), **g})
+                     "raw_minutes": raw_minutes, "minutes_seconds": round(t_min, 1), **g})
         log(f"notes {m['id']:26s} score {pct(g['score'])}  decisions {g['decisions']}  actions {g['action_items']} "
             f"(owners {g['owners_right']})  invented {g['invented'] or 'nothing'}")
     report["notes"] = {
@@ -493,7 +512,9 @@ def markdown(report: dict[str, Any]) -> str:
                 out += [f"**{r['title']}**: missing {json.dumps(r['missing'], ensure_ascii=False)}",
                         f"- Overview: {str(mins.get('overview', ''))[:300]}",
                         f"- Decisions: {json.dumps(mins.get('decisions', []), ensure_ascii=False)[:300]}",
-                        f"- Key points: {json.dumps(mins.get('key_points', []), ensure_ascii=False)[:300]}", ""]
+                        f"- Key points: {json.dumps(mins.get('key_points', []), ensure_ascii=False)[:300]}",
+                        f"- The model's reply ({len(r.get('raw_minutes', ''))} characters): "
+                        f"{json.dumps(r.get('raw_minutes', '')[:600], ensure_ascii=False)}", ""]
     if report.get("speech"):
         out += ["## Speech recognition", "", "| Model | Clips | Mode | WER | CER | Romanized CER | Urdu script | Seconds per second of audio |",
                 "|---|---|---|---|---|---|---|---|"]

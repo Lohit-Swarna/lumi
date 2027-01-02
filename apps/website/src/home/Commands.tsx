@@ -31,7 +31,7 @@ export const COMMANDS: Cmd[] = [
     say: "Start a whiteboard.",
     icon: PenLine,
     view: () => (
-      <Panel title="Whiteboard · Offsite planning">
+      <Panel title="Whiteboard · Venue options">
         <div className="absolute inset-0" style={{ backgroundImage: "radial-gradient(rgb(var(--fx) / 0.1) 1px, transparent 1px)", backgroundSize: "18px 18px" }} />
         <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <g stroke="rgba(214,204,255,0.35)" strokeWidth="0.4" vectorEffect="non-scaling-stroke" fill="none">
@@ -41,11 +41,11 @@ export const COMMANDS: Cmd[] = [
             <line x1="52" y1="52" x2="76" y2="80" vectorEffect="non-scaling-stroke" />
           </g>
         </svg>
-        <Note style={{ left: "6%", top: "10%" }}>Lisbon or Porto?</Note>
-        <Note c="var(--note-amber)" style={{ right: "6%", top: "12%" }}>Budget: 40 people</Note>
-        <Note c="var(--note-violet)" style={{ left: "50%", top: "44%", transform: "translateX(-50%)" }}>Team offsite in May</Note>
-        <Note c="var(--note-green)" style={{ left: "6%", bottom: "10%" }}>Book venue by Friday</Note>
-        <Note style={{ right: "6%", bottom: "10%" }}>Workshop on day two</Note>
+        <Note style={{ left: "6%", top: "10%" }}>Riverside Hall or the loft?</Note>
+        <Note c="var(--note-amber)" style={{ right: "6%", top: "12%" }}>120 seats, 40 online</Note>
+        <Note c="var(--note-violet)" style={{ left: "50%", top: "44%", transform: "translateX(-50%)" }}>Launch evening, the 14th</Note>
+        <Note c="var(--note-green)" style={{ left: "6%", bottom: "10%" }}>Book the hall by Friday</Note>
+        <Note style={{ right: "6%", bottom: "10%" }}>Livestream for the rest</Note>
       </Panel>
     ),
   },
@@ -58,7 +58,7 @@ export const COMMANDS: Cmd[] = [
         <div className="space-y-3">
           <p className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-[13.5px] text-paper">What did we decide last week?</p>
           <div className="max-w-[88%] rounded-2xl rounded-bl-md border border-fx/10 bg-fx/[0.04] px-3.5 py-3 text-[13.5px] leading-relaxed">
-            Two things. The launch moved to the 14th, and Sam is booking the venue for the offsite.
+            Two things. The launch moved to the 14th, and Sam is booking Riverside Hall.
             <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11.5px] text-muted">
               <span className="rounded-full border border-fx/10 px-2 py-0.5">Launch review · Tue</span>
               <span className="rounded-full border border-fx/10 px-2 py-0.5">Weekly sync · Thu</span>
@@ -111,16 +111,16 @@ export const COMMANDS: Cmd[] = [
   },
   {
     id: "draft",
-    say: "Draft a plan for the offsite.",
+    say: "Draft a plan for the launch evening.",
     icon: FileText,
     view: () => (
       <Panel title="Drafting a doc">
         <div className="rounded-xl border border-fx/10 bg-[var(--well)] p-5">
-          <p className="text-[17px] font-medium tracking-[-0.02em]">Offsite plan</p>
-          <p className="mt-3 text-[11.5px] uppercase tracking-[0.12em] text-muted">Where and when</p>
-          <p className="mt-1 text-[13.5px] text-ink/85">May, in Lisbon or Porto. 40 people.</p>
-          <p className="mt-3 text-[11.5px] uppercase tracking-[0.12em] text-muted">Next steps</p>
-          <p className="mt-1 flex items-center gap-1.5 text-[13.5px] text-ink/85"><Check size={13} className="text-lilac" /> Sam books the venue by Friday</p>
+          <p className="text-[17px] font-medium tracking-[-0.02em]">Launch evening plan</p>
+          <p className="mt-3 text-[11.5px] text-muted">Where and when</p>
+          <p className="mt-1 text-[13.5px] text-ink/85">The 14th, at Riverside Hall. 120 seats, with a livestream.</p>
+          <p className="mt-3 text-[11.5px] text-muted">Next steps</p>
+          <p className="mt-1 flex items-center gap-1.5 text-[13.5px] text-ink/85"><Check size={13} className="text-lilac" /> Sam books the hall by Friday</p>
           <span className="mt-2 inline-block h-3 w-2/3 animate-[pulse-soft_1.4s_ease-in-out_infinite] rounded bg-fx/10" />
         </div>
       </Panel>
@@ -163,6 +163,15 @@ export const COMMANDS: Cmd[] = [
   },
 ];
 
+const SLASH: [string, string][] = [
+  ["/summary", "the notes so far"],
+  ["/actions", "who's doing what"],
+  ["/translate hi", "the last few minutes in Hindi"],
+  ["/search", "find where it was said"],
+  ["/recap", "draft the follow-up email"],
+  ["/stop", "Lumi stops listening"],
+];
+
 export function Commands() {
   const reduced = useReducedMotion();
   const [i, setI] = useState(0);
@@ -188,7 +197,7 @@ export function Commands() {
     <section id="hey-lumi" aria-labelledby="hey-lumi-title" className="relative px-5 py-28 sm:py-36">
       <div className="mx-auto max-w-[1120px]">
         <div className="max-w-[720px]">
-          <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Hey Lumi</p>
+          <p className="text-[15px] font-medium text-violet-brand">Hey Lumi</p>
           <h2 id="hey-lumi-title" className="mt-5 text-title text-ink">
             Say it out loud. <em>It appears on screen.</em>
           </h2>
@@ -214,7 +223,7 @@ export function Commands() {
                     }}
                     className={cn(
                       "group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl px-4 py-3.5 text-left transition-colors",
-                      on ? "bg-fx/[0.06]" : "hover:bg-fx/[0.03]",
+                      on ? "glass-strong" : "hover:bg-fx/[0.04]",
                     )}
                   >
                     <c.icon size={18} strokeWidth={1.5} className={on ? "text-lilac" : "text-muted"} />
@@ -231,8 +240,8 @@ export function Commands() {
             })}
           </ul>
 
-          <div id="hey-lumi-view" role="tabpanel" className="frame-light h-[400px] sm:h-[440px]">
-            <div className="h-full overflow-hidden rounded-[21px] bg-[var(--panel)]">
+          <div id="hey-lumi-view" role="tabpanel" className="glass h-[400px] rounded-2xl p-1.5 sm:h-[440px]">
+            <div className="h-full overflow-hidden rounded-[11px] bg-[var(--panel)]">
               <AnimatePresence mode="wait" initial={false}>
                 <m.div
                   key={cmd.id}
@@ -247,6 +256,19 @@ export function Commands() {
               </AnimatePresence>
             </div>
           </div>
+        </div>
+        <div className="glass mt-10 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
+          <div className="sm:w-56 sm:shrink-0">
+            <p className="text-[16px] font-semibold text-ink">Rather type?</p>
+            <p className="mt-1 text-[14px] text-muted">The same things work as slash commands in the call's chat and in Lumi.</p>
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {SLASH.map(([c, what]) => (
+              <li key={c} className="glass-strong rounded-xl px-3 py-2 text-[14px]">
+                <code className="font-semibold text-violet-brand">{c}</code> <span className="text-muted">{what}</span>
+              </li>
+            ))}
+          </ul>
         </div>
         <a href={link("use-cases")} className="mt-10 inline-flex items-center gap-2 text-[15px] text-ink/85 hover:text-lilac">
           See every use case <ArrowRight size={15} />

@@ -36,7 +36,7 @@ function Section({ id, title, intro, children }: { id: string; title: ReactNode;
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Reveal className="frame-light">
-      <div className="h-full rounded-[21px] bg-[var(--card-bg)] p-7">
+      <div className="h-full rounded-[11px] bg-[var(--card-bg)] p-7">
         <h3 className="text-[19px] tracking-[-0.025em] text-ink">{title}</h3>
         <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-muted">{children}</div>
       </div>
@@ -156,9 +156,9 @@ export function HelpPage() {
   return (
     <>
       <section aria-labelledby="hero-title" className="relative overflow-hidden px-5 pb-16 pt-36 sm:pt-44">
-        <div aria-hidden className="spotlight breathe pointer-events-none absolute left-1/2 top-[-320px] h-[900px] w-[1300px] -translate-x-1/2" />
+        <div className="mesh overflow-hidden" aria-hidden><i /></div>
         <m.div {...fade} className="relative mx-auto max-w-[880px] text-center">
-          <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Help</p>
+          <p className="mono text-[12px] text-muted">Help</p>
           <h1 id="hero-title" className="mx-auto mt-6 text-display text-ink">
             <span className="ink-fade">Get Lumi</span> <em>working.</em>
           </h1>

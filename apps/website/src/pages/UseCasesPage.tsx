@@ -3,7 +3,7 @@ import { m } from "motion/react";
 import { Reveal } from "../components/ui/Reveal";
 import { COMMANDS } from "../home/Commands";
 import { AskFirst } from "../home/Bento";
-import { Closing } from "../home/Rest";
+import { Closing } from "../home/Closing";
 import { cn } from "../lib/cn";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { LEVELS } from "../sections/permissions";
@@ -47,9 +47,9 @@ export function UseCasesPage() {
   return (
     <>
       <section aria-labelledby="hero-title" className="relative overflow-hidden px-5 pb-24 pt-36 sm:pt-44">
-        <div aria-hidden className="spotlight breathe pointer-events-none absolute left-1/2 top-[-300px] h-[900px] w-[1300px] -translate-x-1/2" />
+        <div className="mesh overflow-hidden" aria-hidden><i /></div>
         <m.div {...fade} className="relative mx-auto max-w-[1120px] text-center">
-          <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Use cases</p>
+          <p className="mono text-[12px] text-muted">Use cases</p>
           <h1 id="hero-title" className="mx-auto mt-6 max-w-[900px] text-display text-ink">
             <span className="ink-fade">One sentence</span> <em>away.</em>
           </h1>
@@ -66,7 +66,7 @@ export function UseCasesPage() {
             return (
               <Reveal key={c.id} className={cn("grid items-center gap-10 lg:grid-cols-2 lg:gap-16")}>
                 <div className={cn(i % 2 === 1 && "lg:order-2")}>
-                  <p className="flex items-center gap-2 text-[13px] uppercase tracking-[0.16em] text-muted">
+                  <p className="flex items-center gap-2 text-[15px] font-medium text-violet-brand">
                     <c.icon size={15} strokeWidth={1.5} className="text-lilac" /> {story.when}
                   </p>
                   <h2 className="mt-5 text-[clamp(2.2rem,1.4rem+2.6vw,3.8rem)] leading-[1.02] tracking-[-0.045em] text-ink">
@@ -75,7 +75,7 @@ export function UseCasesPage() {
                   <p className="mt-6 max-w-[480px] text-[17px] leading-relaxed text-muted">{story.body}</p>
                 </div>
                 <div className="frame-light h-[380px] sm:h-[420px]">
-                  <div className="h-full overflow-hidden rounded-[21px] bg-[var(--panel)]">{c.view()}</div>
+                  <div className="h-full overflow-hidden rounded-[11px] bg-[var(--panel)]">{c.view()}</div>
                 </div>
               </Reveal>
             );
@@ -86,7 +86,7 @@ export function UseCasesPage() {
       <section id="rules" aria-labelledby="rules-title" className="px-5 pb-32">
         <div className="mx-auto max-w-[1120px]">
           <div className="max-w-[720px]">
-            <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Your rules</p>
+            <p className="mono text-[12px] text-muted">Your rules</p>
             <h2 id="rules-title" className="mt-5 text-title text-ink">
               You decide <em>when it joins.</em>
             </h2>
@@ -95,13 +95,13 @@ export function UseCasesPage() {
             </p>
           </div>
           <div className="mt-14 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-            <div className="frame-light">
-              <div className="h-full rounded-[21px] bg-[var(--card-bg)]">
+            <div id="permissions" className="frame-light">
+              <div className="h-full rounded-[11px] bg-[var(--card-bg)]">
                 <AskFirst />
               </div>
             </div>
             <div className="frame-light">
-              <ul className="h-full divide-y divide-fx/[0.07] rounded-[21px] bg-[var(--card-bg)]">
+              <ul className="h-full divide-y divide-fx/[0.07] rounded-[11px] bg-[var(--card-bg)]">
                 {LEVELS.map((l) => (
                   <li key={l.id} className="px-6 py-4">
                     <p className="text-[15.5px]">
@@ -119,7 +119,7 @@ export function UseCasesPage() {
       <section id="demo" aria-labelledby="demo-title" className="px-5 pb-32">
         <div className="mx-auto max-w-[1120px]">
           <div className="max-w-[720px]">
-            <p className="text-[13px] uppercase tracking-[0.16em] text-muted">Try it</p>
+            <p className="mono text-[12px] text-muted">Try it</p>
             <h2 id="demo-title" className="mt-5 text-title text-ink">
               Sit in on a <em>pretend meeting.</em>
             </h2>

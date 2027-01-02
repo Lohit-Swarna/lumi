@@ -10,18 +10,18 @@ const base =
   "disabled:pointer-events-none disabled:opacity-50 " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet";
 
-/* Soft pills: a warm white one for the main action, a glass one beside it. */
+/* Rectangles with small corners: ink for the main action, an outline beside it. */
 const variants: Record<Variant, string> = {
-  primary: "bg-ink text-paper shadow-[0_0_0_1px_rgb(var(--fx)/0.1),0_10px_30px_-10px_rgba(214,204,255,0.45)] hover:bg-ink/90",
-  secondary: "glass text-ink hover:bg-fx/10",
+  primary: "bg-ink text-paper hover:bg-ink/85",
+  secondary: "border border-[rgb(var(--fx)/0.22)] text-ink hover:border-[rgb(var(--fx)/0.45)]",
   ink: "bg-ink text-paper hover:bg-ink/90",
   ghost: "text-ink/80 hover:text-ink hover:bg-fx/5",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-9 px-4 text-[14px] rounded-full",
-  md: "h-11 px-5 text-[15px] rounded-full",
-  lg: "h-13 px-7 text-[16px] rounded-full",
+  sm: "h-9 px-4 text-[14px] rounded-md",
+  md: "h-11 px-5 text-[15px] rounded-lg",
+  lg: "h-12 px-6 text-[16px] rounded-lg",
 };
 
 interface Common {

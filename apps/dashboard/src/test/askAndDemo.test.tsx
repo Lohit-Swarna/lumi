@@ -193,12 +193,12 @@ describe("demo mode (v3)", () => {
   });
 
   it("answers questions about past meetings from what was said", async () => {
-    const r = (await demoRequest("POST", "/api/memory/ask", { question: "Who is benchmarking HNSW?" })) as MemoryAnswer;
+    const r = (await demoRequest("POST", "/api/memory/ask", { question: "Who is booking Riverside Hall?" })) as MemoryAnswer;
     expect(r.citations.length).toBeGreaterThan(0);
     expect(r.answer).toMatch(/\[1\]/);
     const none = (await demoRequest("POST", "/api/memory/ask", { question: "zebra xylophone" })) as MemoryAnswer;
     expect(none.citations).toEqual([]);
-    const scoped = (await demoRequest("POST", "/api/memory/ask", { question: "HNSW benchmark", meeting_ids: ["b7e21f04"] })) as MemoryAnswer;
+    const scoped = (await demoRequest("POST", "/api/memory/ask", { question: "Riverside Hall booking", meeting_ids: ["b7e21f04"] })) as MemoryAnswer;
     expect(scoped.citations.every((c) => c.meeting_id === "b7e21f04")).toBe(true);
   });
 });
@@ -232,10 +232,10 @@ describe("meeting page", () => {
 
   it("has notes, action items, docs, transcript and answers tabs after the meeting (no empty whiteboard), with the doc from the meeting", async () => {
     renderAt("/meetings/b7e21f04?tab=docs");
-    expect(await screen.findByRole("heading", { name: "Q1 roadmap review", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Spring launch review", level: 1 })).toBeInTheDocument();
     expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, "").trim())).toEqual(["Notes", "Action items", "Docs", "Transcript", "Answers"]);
     expect(screen.getByRole("tab", { name: /Docs/ })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByRole("textbox", { name: "Title" })).toHaveValue("Q1 scope");
+    expect(await screen.findByRole("textbox", { name: "Title" })).toHaveValue("Spring launch scope");
     expect(screen.getByRole("button", { name: "Copy recap" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Share recap in the call" })).not.toBeInTheDocument();
   });
@@ -258,7 +258,7 @@ describe("meeting page", () => {
     renderAt("/meetings/b7e21f04?tab=transcript");
     const box = await screen.findByRole("searchbox", { name: "Find in the transcript" });
     const before = document.querySelectorAll("li[id^=seg-]").length;
-    fireEvent.change(box, { target: { value: "redis" } });
+    fireEvent.change(box, { target: { value: "catalog" } });
     await waitFor(() => expect(document.querySelectorAll("li[id^=seg-] mark").length).toBeGreaterThan(0));
     expect(document.querySelectorAll("li[id^=seg-]").length).toBeLessThan(before);
     fireEvent.change(box, { target: { value: "zzzz-nothing" } });

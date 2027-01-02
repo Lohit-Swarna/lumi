@@ -153,19 +153,19 @@ describe("demo mode (v4)", () => {
   });
 
   it("answers search, the recap email and the account", async () => {
-    const hits = await api.search("HNSW");
+    const hits = await api.search("Riverside");
     expect(hits.length).toBeGreaterThan(1);
     expect(new Set(hits.map((h) => h.kind)).size).toBeGreaterThan(1);
-    expect(hits.every((h) => /hnsw/i.test(h.snippet))).toBe(true);
+    expect(hits.every((h) => /riverside/i.test(h.snippet))).toBe(true);
     expect(await api.search("zebra xylophone")).toEqual([]);
     const r = await api.recapEmail(LIVE_ID);
     expect(r.subject).toMatch(/^Recap: /);
-    expect(r.to).toContain("sam.okafor@northwind.example");
-    expect(r.to).not.toContain("priya.raman@northwind.example"); // the signed-in user
+    expect(r.to).toContain("sam.okafor@harborpine.example");
+    expect(r.to).not.toContain("priya.raman@harborpine.example"); // the signed-in user
     expect(r.compose.gmail).toMatch(/^https:\/\/mail\.google\.com\//);
     const acc = (await api.account()) as AccountStatus;
     expect(acc.account?.provider).toBe("google");
-    expect(demoEmail("Diego Álvarez")).toBe("diego.alvarez@northwind.example");
+    expect(demoEmail("Diego Álvarez")).toBe("diego.alvarez@harborpine.example");
     expect(demoSearch([], [], "x")).toEqual([]);
     expect(demoRecapEmail((await api.meeting(LIVE_ID)) as MeetingDetail).to.length).toBeGreaterThan(1);
     expect(((await demoRequest("POST", `/api/meetings/${LIVE_ID}/screen`)) as { segment: { source: string } }).segment.source).toBe("screen");
@@ -191,7 +191,7 @@ describe("demo mode (v4)", () => {
   }
 
   it("search page: results grouped by meeting, each linking to its place", async () => {
-    renderAt("/search?q=HNSW", [{ path: "/search", el: <SearchPage /> }]);
+    renderAt("/search?q=Riverside", [{ path: "/search", el: <SearchPage /> }]);
     expect(await screen.findByText(/results? in \d+ meetings?/)).toBeInTheDocument();
     const regions = screen.getAllByRole("region");
     expect(regions.length).toBeGreaterThan(0);

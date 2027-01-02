@@ -120,12 +120,12 @@ const demoFlagOff = (name: string) => {
 
 function demoSettings(): Settings {
   const s = structuredClone(DEFAULT_SETTINGS);
-  s.companion.calendar_ics_urls = ["https://calendar.google.com/calendar/ical/priya.raman%40northwind.example/private-5f2c9a/basic.ics"];
+  s.companion.calendar_ics_urls = ["https://calendar.google.com/calendar/ical/priya.raman%40harborpine.example/private-5f2c9a/basic.ics"];
   s.companion.apps.slack = "never";
   // The demo answers "Can I join?" prompts by listening on this computer (no bot can join a pretend call).
   s.companion.join_mode = "listen_local";
   s.companion.event_choices = { "evt-weekly-sync": "join", "evt-1on1-sam": "skip" };
-  s.guests = { mode: "notes_only", team_domains: ["northwind.example"], team_names: ["Priya Raman", "Sam Okafor", "Lena Fischer", "Diego Alvarez"] };
+  s.guests = { mode: "notes_only", team_domains: ["harborpine.example"], team_names: ["Priya Raman", "Sam Okafor", "Lena Fischer", "Diego Alvarez"] };
   return s;
 }
 
@@ -284,46 +284,46 @@ type ScriptStep =
   | { notice: "muted_by_host" };
 
 const SCRIPT: ScriptStep[] = [
-  { say: ["Lena Fischer", "I'd rather not keep a recorder tab open. People close it by accident."] },
-  { say: ["Priya Raman", "Agreed. Sam, how's the consent banner coming along?"] },
-  { say: ["Sam Okafor", "Copy is done. It posts a notice in chat as soon as the assistant starts listening."] },
-  { say: ["Diego Alvarez", "Y en alemán para la oficina de Múnich, ¿verdad?", { language: "es", translation: "And in German for the Munich office, right?" }] },
-  { say: ["Priya Raman", "Yes, the summary language setting covers that."] },
+  { say: ["Lena Fischer", "I'd rather not rely on the guest Wi-Fi. It always slows down once the room fills up."] },
+  { say: ["Priya Raman", "Agreed. Sam, how's the guest list coming along?"] },
+  { say: ["Sam Okafor", "The invites are drafted. The early-access people get theirs a week before everyone else."] },
+  { say: ["Diego Alvarez", "Y también en español para la tienda de Valencia, ¿verdad?", { language: "es", translation: "And in Spanish too for the Valencia store, right?" }] },
+  { say: ["Priya Raman", "Yes, we'll send a Spanish version from the same design."] },
   {
-    line: "Hey Lumi, what's a good default silence timeout for voice activity detection?",
+    line: "Hey Lumi, how far ahead should we send invites for an evening event?",
     ask: {
       channel: "voice",
       asked_by: "Sam Okafor",
-      question: "What's a good default silence timeout for voice activity detection?",
+      question: "How far ahead should we send invites for an evening event?",
       answer:
-        "Silero VAD's reference pipeline closes a speech segment after about 500 to 1000 ms of silence [1]. Shorter timeouts split sentences at natural pauses, while longer ones add delay before transcription starts [1]. My take: 700 ms is a good default for meetings; raise it to 1000 ms for slow, deliberate speakers.",
+        "For an evening event, most planners send invitations three to four weeks ahead, with a short reminder two or three days before [1]. An early-access group can get theirs a week earlier, so they feel first in line [1]. My take: send the early-access invites by the 20th and everyone else's a week later, with a reminder two days before the launch.",
       status: "suggested",
-      sources: [{ index: 1, title: "snakers4/silero-vad: pre-trained enterprise-grade voice activity detector", url: "https://github.com/snakers4/silero-vad", domain: "github.com", snippet: "min_silence_duration_ms: in the end of each speech chunk wait for this long before separating it.", score: 0.9, engine: "google" }],
+      sources: [{ index: 1, title: "When to send invitations for a launch event", url: "https://eventplannersguide.example/invitation-timing", domain: "eventplannersguide.example", snippet: "Send invitations three to four weeks ahead for an evening event, and a short reminder two or three days before.", score: 0.9, engine: "google" }],
       used_search: true,
       grounded: true,
       latency_ms: 1720,
     },
   },
-  { say: ["Lena Fischer", "Seven hundred milliseconds sounds right. Shorter cuts people off mid-sentence."] },
-  { notes: "- Vector search: pgvector HNSW looks like the default for 2M chunks; Sam benchmarks next week.\n- Live events: Redis Streams over pub/sub so consumers can resume.\n- Extension: tabCapture + offscreen document, no visible recorder tab.\n- Consent banner copy is done; German summaries for the Munich office.\n- VAD silence timeout: keep 700 ms." },
-  { say: ["Priya Raman", "Okay, let's wrap the extension item. Anything else?"] },
-  { say: ["Diego Alvarez", "Just a reminder that retention defaults to keep forever. We should change that before launch."] },
+  { say: ["Lena Fischer", "Three weeks sounds right. Any later and people already have plans."] },
+  { notes: "- Venue: Riverside Hall holds 200 standing; Sam confirms the booking by Friday.\n- Catalog: Pressworks needs 8 working days after the final proof.\n- Livestream: use the hall's wired connection, not the guest Wi-Fi.\n- Invites: early-access list first, plus a Spanish version for the Valencia store.\n- Send invites three weeks ahead, with a reminder two days before." },
+  { say: ["Priya Raman", "Okay, let's wrap the livestream item. Anything else?"] },
+  { say: ["Diego Alvarez", "Just a reminder that we still haven't decided whether we sell on the night or only take pre-orders."] },
   { say: ["Priya Raman", "Good catch. Let's put it on next week's agenda."] },
-  { item: { id: "a-live-4", text: "Propose a default retention period before launch", owner: "Diego Alvarez", due: "Next sync", done: false, source: "lumi", edited: false } },
+  { item: { id: "a-live-4", text: "Decide whether we sell at the event or only take pre-orders", owner: "Diego Alvarez", due: "Next sync", done: false, source: "lumi", edited: false } },
   {
     search: {
       asker: "Lena Fischer",
-      line: "Hey Lumi, which Chrome version added offscreen documents for audio?",
-      question: "Which Chrome version added offscreen documents for audio?",
-      query: "chrome offscreen document audio capture version",
-      answer: "Offscreen documents arrived in Chrome 109, and since Chrome 116 a service worker can pass a tab capture stream to one [1].",
-      offline: "I didn't search the web for this. From what I know, offscreen documents arrived around Chrome 109, but please check the release notes.",
-      sources: [{ index: 1, title: "Audio recording and screen capture", url: "https://developer.chrome.com/docs/extensions/how-to/web-platform/screen-capture", domain: "developer.chrome.com", snippet: "Since Chrome 116 you can call getMediaStreamId in a service worker and consume the stream in an offscreen document.", score: 0.88, engine: "bing" }],
+      line: "Hey Lumi, can we bring our own caterer to Riverside Hall?",
+      question: "Can we bring our own caterer to Riverside Hall?",
+      query: "riverside hall outside caterers",
+      answer: "Riverside Hall has its own catering team, and outside caterers are allowed if they are on the hall's approved list [1].",
+      offline: "I didn't search the web for this. Many halls like this one have their own caterer, so please check with Riverside Hall before booking anyone.",
+      sources: [{ index: 1, title: "Riverside Hall: food and drink", url: "https://riversidehall.example/catering", domain: "riversidehall.example", snippet: "Our own team caters every event. Outside caterers are welcome if they are on our approved list.", score: 0.88, engine: "bing" }],
     },
   },
   { artifact: { kind: "doc", request: "draft an agenda for next week's sync", by: "Priya Raman", line: "Lumi, draft an agenda for next week's sync." } },
-  { say: ["Sam Okafor", "Let me share the latency dashboard."] },
-  { screen: { by: "Lena Fischer", line: "Lumi, what's on the screen?", text: "A dashboard titled “Answer latency” with a line chart: the p95 drops from 4.1 s to 2.3 s after Tuesday. A table below lists the three slowest questions." } },
+  { say: ["Sam Okafor", "Let me share the guest list numbers."] },
+  { screen: { by: "Lena Fischer", line: "Lumi, what's on the screen?", text: "A spreadsheet titled “Launch guest list” with a bar chart: 150 invited, 96 confirmed and 21 declined so far. A table below lists the press contacts still to call." } },
   { approval: { tool: "create_board", by: "Diego Alvarez", request: "ideas for the launch checklist", line: "Lumi, put ideas for the launch checklist on a whiteboard." } },
   { notice: "muted_by_host" },
 ];
@@ -590,16 +590,16 @@ function demoSummary(d: MeetingDetail): Summary {
     title: d.meeting.title,
     overview: `${speakers.length || "No"} participants discussed ${d.interactions.length ? d.interactions.map((i) => i.question.replace(/\?$/, "").toLowerCase()).slice(0, 2).join(" and ") : "the agenda"}. ${d.meeting.bot_name} answered ${d.interactions.length} question${d.interactions.length === 1 ? "" : "s"} with cited sources.`,
     key_points: d.interactions.slice(0, 4).map((i) => i.answer.split(/(?<=\.)\s/)[0].replace(/\s*\[\d+\]/g, "")),
-    decisions: d.meeting.id === LIVE_ID ? ["Use HNSW indexes for transcript embeddings.", "Move live events to Redis Streams next sprint.", "Keep the VAD silence timeout at 700 ms."] : [],
+    decisions: d.meeting.id === LIVE_ID ? ["Hold the launch evening at Riverside Hall, standing, for up to 200 guests.", "Approve the catalog proof by the end of the month.", "Stream over the hall's wired connection, not the guest Wi-Fi."] : [],
     action_items: d.meeting.id === LIVE_ID
       ? [
-          { owner: "Sam Okafor", task: "Benchmark HNSW with m=16, ef_construction=64", due: "Next week" },
-          { owner: "Lena Fischer", task: "Prototype tab audio capture with an offscreen document", due: "Friday" },
-          { owner: "Diego Alvarez", task: "Propose a default retention period", due: "Next sync" },
+          { owner: "Sam Okafor", task: "Confirm the Riverside Hall booking for the 14th", due: "Friday" },
+          { owner: "Lena Fischer", task: "Finish the cover so the proof can go to Pressworks", due: "Friday" },
+          { owner: "Diego Alvarez", task: "Decide whether we sell at the event or only take pre-orders", due: "Next sync" },
         ]
       : [],
-    open_questions: d.meeting.id === LIVE_ID ? ["What should the default retention period be?"] : [],
-    topics: d.meeting.id === LIVE_ID ? ["Vector search", "Event bus", "Chrome extension", "Privacy"] : [],
+    open_questions: d.meeting.id === LIVE_ID ? ["Do we sell at the event, or only take pre-orders?"] : [],
+    topics: d.meeting.id === LIVE_ID ? ["Venue", "Guest list", "Catalog", "Livestream"] : [],
   };
 }
 
@@ -705,7 +705,7 @@ on("POST", "/api/meetings/:id/ask", async (m, _q, b) => {
     asked_by: "You",
     question,
     answer: d.interactions.length
-      ? `So far the meeting covered ${d.interactions.map((i) => i.question.replace(/\?$/, "").toLowerCase()).slice(0, 2).join(", and ")} [1]. My take: ${notes ? "the open item is the default retention period, which Diego raised." : "nothing is decided yet."}`
+      ? `So far the meeting covered ${d.interactions.map((i) => i.question.replace(/\?$/, "").toLowerCase()).slice(0, 2).join(", and ")} [1]. My take: ${notes ? "the open item is whether we sell at the event, which Diego raised." : "nothing is decided yet."}`
       : "Nothing has been discussed yet.",
     status: "answered",
     sources: d.interactions[0]?.sources.slice(0, 1) ?? [],
@@ -741,9 +741,9 @@ on("POST", "/api/meetings/:id/simulate", (m, _q, b) => {
         question: q.charAt(0).toUpperCase() + q.slice(1),
         answer: paris
           ? "Paris is the capital and largest city of France [1]. About 2.1 million people live in the city proper [1]."
-          : "Here is what I found: the top results agree on the main point [1], and the documentation adds the details [2]. My take: start with the documented default and adjust after measuring.",
+          : "Here is what I found: the top results agree on the main point [1], and a second guide adds the details [2]. My take: start with the simple option and adjust once you've tried it.",
         status: d.meeting.response_policy === "suggest" ? "suggested" : "answered",
-        sources: paris ? src(["paris"], [0.97]) : src(["searxng", "p95"]),
+        sources: paris ? src(["paris"], [0.97]) : src(["eventPlanning", "invitations"]),
         used_search: true,
         grounded: true,
         latency_ms: 1380,
@@ -994,8 +994,8 @@ on("POST", "/api/assistant/ask", async (_m, _q, b) => {
   await sleep(800);
   const question = String((b as { question?: string })?.question ?? "");
   const r: AskResult = {
-    answer: /capital of france/i.test(question) ? "Paris is the capital and largest city of France [1]." : "The documentation covers this directly [1]. My take: try the default first.",
-    sources: /capital of france/i.test(question) ? src(["paris"]) : src(["searxng"]),
+    answer: /capital of france/i.test(question) ? "Paris is the capital and largest city of France [1]." : "The guide covers this directly [1]. My take: try the simple option first.",
+    sources: /capital of france/i.test(question) ? src(["paris"]) : src(["eventPlanning"]),
     used_search: true,
     latency_ms: 1180,
     action: "search",

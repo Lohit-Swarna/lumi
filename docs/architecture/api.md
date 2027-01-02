@@ -204,6 +204,11 @@ Connections (`/api/sharing/connections…`) and preview-then-send shares of one 
 (`POST /api/meetings/{id}/share/preview`, `POST /api/meetings/{id}/share`, `GET /api/meetings/{id}/shares`):
 see [docs/integrations/sharing.md](../integrations/sharing.md#api). Not in the extension token's scope.
 
+### Phone reading
+
+`GET/PUT /api/phone`, `POST /api/phone/pairings`, `DELETE /api/phone/devices[/{id}]`: see
+interfaces.md, "Phone reading", and phone.md.
+
 ### Playground (no meeting)
 
 `POST /api/assistant/ask` (`{"question", "force_search", "language"}` -> adds `grounded`),

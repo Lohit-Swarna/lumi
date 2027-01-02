@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
-from .api import admin, auth, companion, diagnostics, extension, sharing, support, workspace
+from .api import admin, auth, companion, diagnostics, extension, phone, sharing, support, workspace
 from .api import setup as setup_api
 from .api.routes import VERSION, router, ws_router
 from .account.api import router as account_router
@@ -19,6 +19,7 @@ from .companion.calendar_providers import ProviderCalendar
 from .companion.service import CompanionService
 from .config import Settings, get_settings
 from .logging_setup import configure_logging
+from .phone.server import PhoneAccess, default_dist
 from .services.container import Services, build_services
 from .services.manager import SessionManager
 from .services.retention import retention_loop
@@ -58,6 +59,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         calendar.add_source(ProviderCalendar(svc.account, user_agent=cfg.user_agent))
         svc.account.on_calendar_change(calendar.request_refresh)
         app.state.companion = CompanionService(svc, app.state.manager, calendar)
+        app.state.phone = _phone_access(svc)
+        await app.state.phone.start_if_enabled()
         loops = [
             asyncio.create_task(retention_loop(svc, lambda: list(app.state.manager.sessions), settings.retention_check_s),
                                 name="retention"),
@@ -70,6 +73,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         for t in loops:
             t.cancel()
         await app.state.companion.calendar.aclose()
+        await app.state.phone.stop()
         for t in list(app.state.background):
             t.cancel()
         await app.state.manager.shutdown()
@@ -93,6 +97,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app.include_router(support.router)
     app.include_router(account_router)
     app.include_router(sharing.router)
+    app.include_router(phone.router)
     app.include_router(ws_router)
     app.include_router(extension.ws_router)
 
@@ -120,6 +125,16 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
 
     _mount_frontend(app)
     return app
+
+
+def _phone_access(svc: Services) -> PhoneAccess:
+    """Phone reading serves the meetings that live on this computer, so it is for the desktop app. On a
+    team server people open the server's own address on their phone instead."""
+    s = svc.settings
+    return PhoneAccess(svc, default_dist(), host=s.phone_host, default_port=s.phone_port, pair_ttl_s=s.phone_pair_ttl_s,
+                       available=s.desktop or s.phone_allow_server,
+                       unavailable_reason="" if (s.desktop or s.phone_allow_server) else
+                       "On a team server, open the server's address on your phone instead.")
 
 
 def _mount_frontend(app: FastAPI) -> None:

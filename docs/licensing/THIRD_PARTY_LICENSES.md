@@ -101,6 +101,8 @@ The app downloads its models on first launch (MODELS.md, VOICES.md); none are in
 | redis-py | MIT |
 | icalendar (+ tzdata) | BSD-2-Clause (+ Apache-2.0) |
 | python-dateutil | Apache-2.0 / BSD-3-Clause |
+| cryptography (+ cffi, pycparser) | Apache-2.0 / BSD-3-Clause (+ MIT, BSD-3-Clause) | ChaCha20-Poly1305 for phone reading |
+| segno | BSD-3-Clause | QR codes for pairing a phone |
 | gguf (tests only) | MIT |
 | trafilatura (+ courlan, htmldate, dateparser, regex, tzlocal) | Apache-2.0, Apache-2.0, Apache-2.0, BSD-3-Clause, Apache-2.0 AND CNRI-Python, MIT |
 | onnxruntime (Silero VAD) | MIT |
@@ -117,6 +119,7 @@ The app downloads its models on first launch (MODELS.md, VOICES.md); none are in
 | Radix UI primitives (dialog, dropdown-menu, tabs, switch, select, tooltip, toast, accordion) | MIT |
 | cmdk, clsx, tailwind-merge | MIT |
 | lucide-react | ISC |
+| @noble/ciphers | MIT | ChaCha20-Poly1305 on the phone page (dashboard) |
 | @fontsource-variable/inter, @fontsource-variable/jetbrains-mono | SIL OFL 1.1 (fonts) |
 | @tauri-apps/api, @tauri-apps/cli | Apache-2.0 OR MIT |
 | Build/test only: Vite, Tailwind CSS, Vitest, jsdom, Testing Library, ws, fflate, playwright-core, TypeScript | MIT / Apache-2.0 |

@@ -726,3 +726,27 @@ Guide: `docs/integrations/sign-in.md`.
   (`owner/repo` accepted, default in CI: the repository), public key `LUMI_UPDATER_PUBKEY`; both compiled in.
   Without them the updater plugin is not even registered.
 - **macOS**: minimum system version is now **13.0** (ScreenCaptureKit is linked; it does not exist on 11/12).
+
+# Phone reading (read past meetings from a phone)
+
+Design, security and limits: [`phone.md`](phone.md). Off by default; offered in the desktop app only.
+
+**Main API** (127.0.0.1, full API token; the extension token is refused):
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/phone` | | `PhoneStatus`: `{"available", "reason", "enabled", "running", "port", "urls": [str], "error", "page_ready", "devices": [{"id", "name", "paired_at", "last_seen"}]}` |
+| PUT | `/api/phone` | `{"enabled": bool}` | `PhoneStatus`; 409 with a reason when not available (team server) |
+| POST | `/api/phone/pairings` | | 201 `{"url", "urls", "expires_in", "qr": [str]}` (`qr`: rows of `"1"`/`"0"`, no quiet zone); 409 when off or without a network address |
+| DELETE | `/api/phone/devices/{id}` | | `PhoneStatus`; 404 when not paired |
+| DELETE | `/api/phone/devices` | | `PhoneStatus` (all phones removed) |
+
+WebSocket event (channel `""`): `phone_paired` with the new phone (`{"id", "name", "paired_at", "last_seen"}`).
+
+**Phone listener** (`0.0.0.0:<port>`, local-network clients only): `GET /` (the phone page),
+`GET /assets/*`, `POST /api/pair` `{"p", "c"}` → `{"c"}` (410 when the code is used or expired),
+`POST /api/rpc` `{"d", "c"}` → `{"c"}` (401 when the phone was removed; 429 after too many wrong keys).
+Sealed bodies and operations (`list`, `meeting`, `search`) are described in `phone.md`.
+
+Settings (environment): `MA_PHONE_PORT` (8766), `MA_PHONE_HOST` (`0.0.0.0`), `MA_PHONE_PAIR_TTL_S` (300),
+`MA_PHONE_ALLOW_SERVER` (false). State: `<data_dir>/phone.json` (0600).

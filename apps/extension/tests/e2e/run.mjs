@@ -563,7 +563,9 @@ try {
     const req = hub.nativeRequests.slice(before);
     assert.ok(req.length >= 1, "the extension asked the native messaging host");
     assert.deepEqual(req[0], { name: "ai.lumi.desktop", msg: { type: "pair", version: 1 } });
-    assert.equal(hub.storage.local.pairing.status, "missing");
+    // every page that opens asks the worker to pair again while Lumi isn't found, so a second run can be
+    // "checking" at this moment: wait for it to end as "missing" too
+    await until(() => hub.storage.local.pairing?.status === "missing", { message: "pairing ends as missing" });
     await panel4.getByRole("button", { name: /Get Lumi/ }).click();
     await until(() => hub.createdTabs.includes("https://lohit-swarna.github.io/lumi/download/"), { message: "download page opened" });
     await plainCheck(panel4, "side panel, Lumi not installed");

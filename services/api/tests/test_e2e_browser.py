@@ -137,7 +137,7 @@ def test_bot_joins_listens_answers_and_speaks(server, platform):
 
     # chat commands from a participant
     c.post(f"/api/meetings/{mid}/simulate", json={"chat": "/summary", "sender": "Priya"})
-    wait(lambda: any(m["text"].startswith("Recap so far") for m in page_stats(app, mid)["chats"]))
+    wait(lambda: any(m["text"].startswith(("Notes so far", "There are no notes yet")) for m in page_stats(app, mid)["chats"]))
     seg_sources = {s["source"] for s in detail()["segments"]}
     assert {"audio", "chat", "assistant"} <= seg_sources
 

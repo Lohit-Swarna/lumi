@@ -13,6 +13,21 @@ import { toast } from "../ui/toast";
  * button uses the mail of the signed-in account (Gmail for Google, Outlook for Microsoft, else the computer's
  * mail app); the menu offers all three.
  */
+/** Open the recap email in the user's own mail (the /recap command). Lumi never sends it. */
+export async function writeRecapEmail(meetingId: string, app?: MailApp): Promise<boolean> {
+  let recap: RecapEmail;
+  try {
+    const mail = app ?? mailAppFor((await api.account().catch(() => null))?.account?.provider);
+    recap = await api.recapEmail(meetingId);
+    openCompose(composeLink(recap, mail));
+  } catch (e) {
+    toast.error(isUnsupported(e) ? "This version of Lumi can't write recap emails yet" : "Couldn't write the recap email", e);
+    return false;
+  }
+  toast.info("Your email is ready", recap.to.length ? `To ${recap.to.length} participant${recap.to.length === 1 ? "" : "s"}. Check it, then send it yourself.` : "Add the recipients, then send it yourself.");
+  return true;
+}
+
 export function EmailRecapButton({ meetingId }: { meetingId: string }) {
   const account = useApi(() => api.account());
   const [busy, setBusy] = useState(false);

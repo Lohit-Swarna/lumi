@@ -110,11 +110,14 @@ if (!r.text.includes("Reserve the bus") || r.text.includes("Send the venue short
 ok("person's edits survive Lumi's refresh; locked notes stay; new items are added once; done items leave the recap");
 await api("POST", `/api/meetings/${MID}/notes/unlock`);
 if ((await api("GET", `/api/meetings/${MID}`)).meeting.notes_locked) await fail("unlock");
-chat("Sam", "/recap");
-await until(() => sent().find((t) => t.startsWith("Recap so far")), "recap posted from /recap");
+chat("Sam", "/summary");
+await until(() => sent().find((t) => t.startsWith("Notes so far")), "notes posted from /summary");
+chat("Sam", "/recap"); // drafts the follow-up email for the owner's apps; only a short line reaches the call
+await until(() => sent().find((t) => t.includes("drafted the follow-up email") && t.includes("Nothing was sent")), "/recap drafted, not sent");
+if (sent().some((t) => t.startsWith("Follow-up email draft"))) await fail("the follow-up email draft was posted in the call");
 r = await api("POST", `/api/meetings/${MID}/recap`, { post: true });
 if (!r.posted) await fail("dashboard recap not posted in auto mode");
-ok("/recap and the dashboard button post the recap into the call");
+ok("/summary and the dashboard button post into the call; /recap only drafts the email");
 
 // ---------------------------------------------------------------- 3. a doc from the conversation
 chat("Priya", "/doc draft a plan for the offsite");

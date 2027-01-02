@@ -1,7 +1,8 @@
 import { MessagesSquare, Quote, SearchX, Send } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { MeetingSelect } from "../components/MeetingSelect";
+import { useSlashMenu } from "../components/SlashMenu";
 import { Page, PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -13,6 +14,7 @@ import { useMeetings } from "../hooks/useMeetings";
 import { api, isUnsupported } from "../lib/api";
 import { parseAnswer } from "../lib/citations";
 import { clock, when } from "../lib/format";
+import { commandsFor, parseSlash, usageLine } from "../lib/slashCommands";
 import type { MemoryAnswer, MemoryCitation } from "../lib/types";
 import { cn } from "../lib/utils";
 
@@ -71,6 +73,8 @@ export function MemoryAnswerText({ result }: { result: MemoryAnswer }) {
   );
 }
 
+const MEMORY_COMMANDS = commandsFor("memory");
+
 interface Asked {
   question: string;
   result: MemoryAnswer;
@@ -84,11 +88,24 @@ export default function AskPage() {
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<Asked[]>([]);
   const [unsupported, setUnsupported] = useState(false);
+  const navigate = useNavigate();
+  const slash = useSlashMenu({ value: question, setValue: setQuestion, commands: MEMORY_COMMANDS });
 
   async function ask(e: FormEvent) {
     e.preventDefault();
     const q = question.trim();
     if (!q) return;
+    const cmd = parseSlash(q, MEMORY_COMMANDS);
+    if (cmd?.command.name === "search") {
+      if (cmd.arg) navigate(`/search?q=${encodeURIComponent(cmd.arg)}`);
+      else toast.info(`Type ${usageLine(cmd.command)}`, cmd.command.description);
+      return;
+    }
+    if (cmd?.command.name === "help") {
+      toast.info("Commands here", MEMORY_COMMANDS.map((c) => `${usageLine(c)}: ${c.description}`).join(". "));
+      setQuestion("");
+      return;
+    }
     setBusy(true);
     try {
       const result = await api.askMemory({ question: q, ...(meetingId ? { meeting_ids: [meetingId] } : {}), ...(days ? { days: Number(days) } : {}) });
@@ -110,18 +127,23 @@ export default function AskPage() {
         <form onSubmit={ask} className="space-y-3">
           <Field label="Your question">
             {(id) => (
-              <Textarea
-                id={id}
-                placeholder="What did we decide about the retention period?"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    (e.target as HTMLTextAreaElement).form?.requestSubmit();
-                  }
-                }}
-              />
+              <div className="relative">
+                <Textarea
+                  id={id}
+                  placeholder="What did we decide about the retention period? Type / for commands"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  {...slash.inputProps}
+                  onKeyDown={(e) => {
+                    if (slash.onKeyDown(e)) return;
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      (e.target as HTMLTextAreaElement).form?.requestSubmit();
+                    }
+                  }}
+                />
+                {slash.menu}
+              </div>
             )}
           </Field>
           <div className="flex flex-wrap items-end gap-3">

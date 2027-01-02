@@ -11,6 +11,7 @@ import { toast } from "../components/ui/toast";
 import { useApi } from "../hooks/useApi";
 import { useCompanion } from "../hooks/useCompanion";
 import { api } from "../lib/api";
+import { SLASH_COMMANDS, usageLine } from "../lib/slashCommands";
 import { crashChanged, CRASH_CHANGED_EVENT, HELP_URL, support, type CrashPreference } from "../lib/support";
 import { copyText } from "../lib/utils";
 
@@ -112,6 +113,23 @@ export default function HelpPage() {
           The help page covers installing, the first start, joining calls, sound and the Chrome extension.
         </Fix>
       </div>
+
+      <SectionLabel>Commands</SectionLabel>
+      <Card className="mb-8 p-4">
+        <p className="mb-3 text-[13px] leading-relaxed text-muted">
+          Type these in the meeting chat during a call, or in the Ask box in Lumi, where a list opens as soon as you type /.
+          Anyone in the call can type /stop. When a guest asks for notes, a web search, a doc or a whiteboard, Lumi waits for your OK.
+          Only you get the follow-up email from /recap, and Lumi never sends it.
+        </p>
+        <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr]" aria-label="Commands">
+          {SLASH_COMMANDS.map((c) => (
+            <div key={c.name} className="contents">
+              <dt className="font-mono text-[12.5px] text-fg">{usageLine(c)}</dt>
+              <dd className="text-[12.5px] text-muted">{c.description}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
 
       {!supportMissing && (
         <>

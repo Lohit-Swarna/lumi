@@ -27,13 +27,15 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AnswerCard, AnswerText, CitationLegend, SourceList } from "../components/Answer";
 import { ActivityRailItem } from "../components/ActivityRow";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useSlashMenu } from "../components/SlashMenu";
 import { ErrorState } from "../components/ErrorState";
 import { ActionItemsPanel } from "../components/meeting/ActionItemsPanel";
 import { ArtifactsPanel } from "../components/meeting/ArtifactsPanel";
+import { writeRecapEmail } from "../components/meeting/EmailRecap";
 import { ShareMenu } from "../components/meeting/ShareMenu";
 import { NotesPanel } from "../components/meeting/NotesPanel";
 import { RecapHero } from "../components/meeting/RecapHero";
@@ -61,6 +63,7 @@ import { clock, duration, languageName, meetingTitle, ms, platformLabel, when } 
 import { initialLiveState, liveMeetingReducer, participantsOf, pendingSuggestions } from "../lib/meetingReducer";
 import type { MeetingNotice } from "../lib/notices";
 import type { Interaction, Segment } from "../lib/types";
+import { commandsFor, parseSlash, usageLine } from "../lib/slashCommands";
 import { cn, copyText } from "../lib/utils";
 
 const POLICY_LABEL = { auto: "Answers automatically", suggest: "Suggests for approval", silent: "Never interrupts" } as const;
@@ -214,16 +217,42 @@ function SpeakingBar({ text, botName }: { text: string; botName: string }) {
   );
 }
 
-function AskBox({ id, live, botName, onAnswered }: { id: string; live: boolean; botName: string; onAnswered: (it: Interaction | undefined) => void }) {
+function AskBox({ id, live, botName, onAnswered, onStop }: { id: string; live: boolean; botName: string; onAnswered: (it: Interaction | undefined) => void; onStop: () => void }) {
   const [q, setQ] = useState("");
   const [broadcast, setBroadcast] = useState(false);
   const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
+  const commands = useMemo(() => commandsFor("meeting", live), [live]);
+  const slash = useSlashMenu({ value: q, setValue: setQ, commands });
+
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!q.trim()) return;
+    const text = q.trim();
+    if (!text) return;
+    const cmd = parseSlash(text, commands);
+    // the app does these itself: search every meeting, write the email in your mail, leave the call
+    if (cmd?.command.name === "search" && cmd.arg) {
+      navigate(`/search?q=${encodeURIComponent(cmd.arg)}`);
+      return;
+    }
+    if (cmd?.command.name === "recap") {
+      setBusy(true);
+      if (await writeRecapEmail(id)) setQ("");
+      setBusy(false);
+      return;
+    }
+    if (cmd?.command.name === "stop") {
+      setQ("");
+      onStop();
+      return;
+    }
+    if (cmd?.command.needsArg && !cmd.arg) {
+      toast.info(`Type ${usageLine(cmd.command)}`, cmd.command.example ? `For example: ${cmd.command.example}` : cmd.command.description);
+      return;
+    }
     setBusy(true);
     try {
-      const r = await api.ask(id, q.trim(), broadcast && live);
+      const r = await api.ask(id, text, broadcast && live);
       setQ("");
       onAnswered(r.interaction);
     } catch (err) {
@@ -244,18 +273,23 @@ function AskBox({ id, live, botName, onAnswered }: { id: string; live: boolean; 
             ))}
           </div>
         )}
-        <Textarea
-          aria-label="Question"
-          placeholder={live ? "Ask about the meeting so far…" : "Ask about this meeting…"}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              (e.target as HTMLTextAreaElement).form?.requestSubmit();
-            }
-          }}
-        />
+        <div className="relative">
+          <Textarea
+            aria-label="Question"
+            placeholder={live ? "Ask about the meeting so far, or type / for commands" : "Ask about this meeting, or type / for commands"}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            {...slash.inputProps}
+            onKeyDown={(e) => {
+              if (slash.onKeyDown(e)) return;
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                (e.target as HTMLTextAreaElement).form?.requestSubmit();
+              }
+            }}
+          />
+          {slash.menu}
+        </div>
         {live && <SwitchRow label="Answer in the meeting" hint="Post the answer to the meeting too" checked={broadcast} onCheckedChange={setBroadcast} />}
         <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!q.trim()} icon={<Send />}>Ask</Button>
       </form>
@@ -652,7 +686,7 @@ export default function MeetingPage() {
         </Tabs>
 
         <aside className="space-y-4" aria-label="Meeting tools">
-          <AskBox id={m.id} live={live} botName={m.bot_name} onAnswered={(it) => { if (it) dispatch({ type: "event", event: { type: "interaction", meeting_id: m.id, data: it } }); else void load(); setTab("answers"); }} />
+          <AskBox id={m.id} live={live} botName={m.bot_name} onStop={() => setLeaveOpen(true)} onAnswered={(it) => { if (it) dispatch({ type: "event", event: { type: "interaction", meeting_id: m.id, data: it } }); else void load(); setTab("answers"); }} />
           {live && mock && <Simulator id={m.id} botName={m.bot_name} />}
 
           <SharePanel

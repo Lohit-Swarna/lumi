@@ -75,7 +75,7 @@ Start a meeting from your calendar (or open a Meet/Teams/Zoom link in the browse
 | 5.3 | You say "Lumi, what's the capital of Portugal?" | An answer appears in the chat in a few seconds (spoken too only if voice replies are on). |
 | 5.4 | You type "@Lumi when was the Eiffel Tower built?" | Answer in chat with sources (if web search is allowed); no permission prompt, because you are the owner. |
 | 5.5 | The **guest** asks "Lumi, what did we decide about the budget?" | Lumi answers from the meeting (no web search, no prompt). |
-| 5.6 | The guest types "/search latest iPhone price". | Your app shows a permission card ("Allow web search?"); Lumi posts that it is waiting for your OK. Allow once → answer with sources; Deny → Lumi answers without the web and says so. |
+| 5.6 | The guest types "/web latest iPhone price". | Your app shows a permission card ("Allow web search?"); Lumi posts that it is waiting for your OK. Allow once → answer with sources; Deny → Lumi answers without the web and says so. |
 | 5.7 | Agree on two tasks out loud ("Sam will send the budget by Friday"). | Within a minute they appear under Action items with owner and due date. |
 | 5.8 | Edit the notes and an action item in the app. | Your edits stay; Lumi does not overwrite them. |
 | 5.9 | You say "Lumi, share a recap". | A recap with notes and open action items is posted in the chat. Ask the guest to do the same → your app asks you first. |

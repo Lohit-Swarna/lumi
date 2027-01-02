@@ -155,6 +155,10 @@ class SessionManager:
             return _answer_dict(ans)
         # meeting is over: answer from its stored transcript
         agent = self._offline_agent(meeting_id)
+        if question.lstrip().startswith("/"):
+            done = await self._offline_command(meeting_id, question, agent)
+            if done is not None:
+                return done
         async with self.s.llm_slots:
             ans = await agent.answer(question, asker="Dashboard")
         it = self.s.db.add_interaction(meeting_id, channel="dashboard", asked_by="Dashboard", question=question,
@@ -163,6 +167,56 @@ class SessionManager:
         self.s.bus.publish(meeting_id, "interaction", it.to_dict())
         ans.interaction_id, ans.status = it.id, it.status
         return _answer_dict(ans)
+
+    async def _offline_command(self, meeting_id: str, question: str, agent: MeetingAgent) -> dict[str, Any] | None:
+        """Slash commands typed in the Ask box of a finished meeting. None: not a command, answer it normally."""
+        from ..agent import commands as slash
+        found = slash.resolve(question)
+        if found is None:
+            return None
+        cmd, arg = found
+        m = self.s.db.get_meeting(meeting_id)
+        assert m is not None
+        text = ""
+        used_search = False
+        sources: list[dict[str, Any]] = []
+        if cmd.name == "help" or (cmd.name in ("ask", "web") and not arg):
+            text = slash.help_text(m.bot_name, in_call=False)
+        elif cmd.name == "summary":
+            s = m.summary or {}
+            text = slash.notes_reply(str(s.get("overview") or "") or m.running_summary or "")
+        elif cmd.name == "actions":
+            text = slash.actions_reply(list(m.action_items or []))
+        elif cmd.name == "search":
+            text = slash.search_reply(slash.find_in_transcript(self.s.db.segments(meeting_id), arg), arg) if arg \
+                else "Type /search and the words to find."
+        elif cmd.name == "translate":
+            target, body = slash.split_translate(arg)
+            if not target:
+                text = "Type /translate and a language, for example /translate hi."
+            else:
+                if not body:  # the last few minutes of the meeting
+                    body = slash.recent_text(agent.memory.lines, now=agent.memory.lines[-1].at if agent.memory.lines
+                                             else None)
+                if not body:
+                    text = "Nothing was said in this meeting to translate."
+                else:
+                    from ..agent.prompts import language_name
+                    async with self.s.llm_slots:
+                        text = f"({language_name(target)}) {await agent.translate(body, target)}"
+        elif cmd.name in ("ask", "web"):
+            async with self.s.llm_slots:
+                ans = await agent.answer(arg, asker="Dashboard", force_search=cmd.name == "web")
+            text, sources, used_search = ans.text, ans.sources, ans.used_search
+        elif cmd.name in ("stop", "screen"):
+            text = "This meeting has ended."
+        else:
+            return None  # /recap, /doc, /board: the app handles these itself
+        it = self.s.db.add_interaction(meeting_id, channel="dashboard", asked_by="Dashboard", question=question[:500],
+                                       answer=text, sources=sources, used_search=used_search, status="answered")
+        self.s.bus.publish(meeting_id, "interaction", it.to_dict())
+        return {"answer": text, "sources": sources, "used_search": used_search, "latency_ms": 0, "grounded": False,
+                "interaction_id": it.id, "status": it.status}
 
     def dismiss(self, meeting_id: str, interaction_id: int) -> dict[str, Any]:
         it = self.s.db.get_interaction(interaction_id)

@@ -77,10 +77,10 @@ def test_full_meeting_lifecycle_voice_and_chat(client, services):
     assert poll(lambda: any(s["translation"].startswith("[es]") for s in client.get(f"/api/meetings/{mid}").json()["segments"]))
 
     # chat command
-    portal.call(bot.chat_from, "Priya", "/search SearXNG json api")
+    portal.call(bot.chat_from, "Priya", "/web SearXNG json api")
     assert poll(lambda: len(client.get(f"/api/meetings/{mid}").json()["interactions"]) == 2)
     portal.call(bot.chat_from, "Priya", "/summary")
-    assert poll(lambda: any(c.startswith("Recap so far") for c in bot.chat))
+    assert poll(lambda: any(c.startswith("Notes so far") for c in bot.chat))
 
     # dashboard question, private (not broadcast into the meeting)
     n_chat = len(bot.chat)

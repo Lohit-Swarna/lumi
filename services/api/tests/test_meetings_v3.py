@@ -260,14 +260,20 @@ def test_recap_by_voice_chat_alias_and_dashboard(client, services):
     recap = next(c for c in bot.chat if c.startswith("Recap so far"))
     assert "Open action items:\n- Sam: Book flights (due Monday)" in recap and "Old task" not in recap
     n = len(bot.chat)
-    client.portal.call(bot.chat_from, "Alex", "/summary")  # the old command still works
-    assert poll(lambda: len([c for c in bot.chat if c.startswith("Recap so far")]) == 2)
+    client.portal.call(bot.chat_from, "Alex", "/summary")  # the notes so far
+    assert poll(lambda: any(c.startswith("Notes so far:") for c in bot.chat))
+    client.portal.call(bot.chat_from, "Alex", "/actions")  # the open action items
+    assert poll(lambda: "Open action items:\n- Sam: Book flights (due Monday)" in bot.chat)
+    # /recap drafts the follow-up email for the owner's app: only a short line reaches the call, nothing is sent
     client.portal.call(bot.chat_from, "Alex", "/recap")
-    assert poll(lambda: len([c for c in bot.chat if c.startswith("Recap so far")]) == 3)
-    assert len(bot.chat) == n + 2
+    assert poll(lambda: any("drafted the follow-up email" in c and "Nothing was sent" in c for c in bot.chat))
+    draft = detail(client, mid)["interactions"][-1]
+    assert draft["question"] == "/recap" and draft["answer"].startswith("Follow-up email draft")
+    assert "Book flights" in draft["answer"] and not any(c.startswith("Follow-up email") for c in bot.chat)
+    assert len(bot.chat) == n + 3
 
     r = client.post(f"/api/meetings/{mid}/recap", json={"post": False}).json()
-    assert r["posted"] is False and r["text"].startswith("Recap so far") and len(bot.chat) == n + 2
+    assert r["posted"] is False and r["text"].startswith("Recap so far") and len(bot.chat) == n + 3
     r = client.post(f"/api/meetings/{mid}/recap", json={"post": True}).json()
     assert r["posted"] is True and bot.chat[-1] == r["text"]
     stop(client, mid)
@@ -278,7 +284,7 @@ def test_recap_by_voice_chat_alias_and_dashboard(client, services):
 def test_recap_respects_suggest_and_silent(client, services):
     mid, bot = start(client, response_policy="suggest")
     n = len(bot.chat)
-    client.portal.call(bot.chat_from, "Priya", "/recap")
+    client.portal.call(bot.chat_from, "Priya", "/summary")
     assert poll(lambda: any(i["status"] == "suggested" for i in detail(client, mid)["interactions"]))
     assert len(bot.chat) == n
     assert client.post(f"/api/meetings/{mid}/recap", json={"post": True}).json()["posted"] is True  # the owner's button
@@ -302,7 +308,8 @@ def test_request_kinds_and_chat_commands():
     assert parse_chat_command("/doc draft the agenda", "Lumi").command == "doc"
     assert parse_chat_command("/board options", "Lumi").command == "board"
     assert parse_chat_command("/whiteboard options", "Lumi").command == "board"
-    assert parse_chat_command("/recap", "Lumi").command == "summary"
+    assert parse_chat_command("/recap", "Lumi").command == "recap"
+    assert parse_chat_command("/notes", "Lumi").command == "summary"
 
 
 # ================================================================== 4. artifacts
@@ -499,7 +506,7 @@ def test_web_search_needs_the_owners_ok(client, services):
 def test_always_never_timeout_and_owner_channels(client, services):
     client.put("/api/settings", json={"tools": {"web_search": "ask"}})
     mid, bot = start(client, voice_replies=False)
-    client.portal.call(bot.chat_from, "Sam", "/search SearXNG json api")
+    client.portal.call(bot.chat_from, "Sam", "/web SearXNG json api")
     assert poll(lambda: len(_pending(client, mid)) == 1)
     client.post(f"/api/meetings/{mid}/tool-approvals/{_pending(client, mid)[0]['id']}", json={"decision": "always"})
     assert poll(lambda: len(detail(client, mid)["interactions"]) == 1)

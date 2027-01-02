@@ -21,6 +21,8 @@
   --color-violet-soft: var(--mm-violet-soft);
   --color-blue: var(--mm-blue);
   --color-blue-soft: var(--mm-blue-soft);
+  --color-mark: var(--mm-mark);
+  --color-mark-strong: var(--mm-mark-strong);
   --color-ok: var(--mm-green);
   --color-warn: var(--mm-amber);
   --color-bad: var(--mm-red);

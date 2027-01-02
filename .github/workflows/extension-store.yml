@@ -1,0 +1,104 @@
+# Chrome Web Store package for the Lumi extension: the upload zip (no "key" in its manifest; the store gives
+# the extension its own ID), fresh screenshots of the current build and the listing images, in one artifact
+# named lumi-chrome-web-store. Listing text, permission reasons and privacy answers:
+# docs/release/chrome-web-store.md.
+#
+# Runs on pull requests that change the extension, on tags extension-v* and by hand.
+name: extension-store
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["extension-v*"]
+  pull_request:
+    paths:
+      - "apps/extension/**"
+      - "docs/release/chrome-web-store.md"
+      - ".github/workflows/extension-store.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  store:
+    name: Chrome Web Store package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/extension
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/extension/package-lock.json
+
+      # Each command's last lines also go into an error annotation when it fails, so the reason shows on
+      # the pull request without opening the log.
+      - name: Step helper
+        run: |
+          cat > "$RUNNER_TEMP/run.sh" <<'SH'
+          run() {
+            local log="$RUNNER_TEMP/step.log"
+            if "$@" > "$log" 2>&1; then rc=0; else rc=$?; fi
+            cat "$log"
+            if [ "$rc" -ne 0 ]; then
+              msg="$(tail -n 30 "$log" | sed -e 's/%/%25/g' -e 's/\r//g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g')"
+              echo "::error title=${1} ${2:-} failed::$msg"
+            fi
+            return "$rc"
+          }
+          SH
+
+      - name: Build and test
+        run: |
+          . "$RUNNER_TEMP/run.sh"
+          run npm ci
+          run npm test
+          run npm run build
+
+      - name: Check the upload zip
+        run: |
+          . "$RUNNER_TEMP/run.sh"
+          run node -e '
+            const { unzipSync, strFromU8 } = require("fflate");
+            const files = unzipSync(require("fs").readFileSync("meetmind-extension.zip"));
+            const m = JSON.parse(strFromU8(files["manifest.json"]));
+            if (m.key) throw new Error("the store zip must not carry a manifest key");
+            if (m.manifest_version !== 3) throw new Error("not Manifest V3");
+            for (const f of ["icons/icon-128.png", "background.js", "content.js", "popup.html", "sidepanel.html"])
+              if (!files[f]) throw new Error("missing " + f);
+            console.log(`${m.name} ${m.version}: ${Object.keys(files).length} files, permissions ${m.permissions.join(", ")}`);
+          '
+
+      # Screenshots of the current build (popup, side panel, options) come from the end-to-end test.
+      - name: Screenshots of this build
+        run: |
+          . "$RUNNER_TEMP/run.sh"
+          run npx playwright-core install --with-deps chromium
+          export CHROMIUM="$(find ~/.cache/ms-playwright -name chrome -type f | head -1)"
+          echo "Chromium: $CHROMIUM"
+          run npm run test:e2e
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Store images
+        run: |
+          . "$RUNNER_TEMP/run.sh"
+          run sudo apt-get install -y fonts-inter
+          run python -m pip install --quiet pillow
+          run python scripts/store-assets.py
+          cp meetmind-extension.zip store/lumi-chrome-web-store.zip
+          cp ../../docs/release/chrome-web-store.md store/LISTING.md
+          ls -la store
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumi-chrome-web-store
+          path: apps/extension/store/*
+          if-no-files-found: error

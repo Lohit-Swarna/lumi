@@ -28,8 +28,15 @@ export async function serveExtension(dist) {
       res.end('<!doctype html><title>service worker</title><script type="module" src="/background.js"></script>');
       return;
     }
+    // A full Chromium asks every http page for /favicon.ico; chrome-extension:// pages never do.
+    if (url.pathname === "/favicon.ico") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     const file = join(dist, decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname));
     if (!file.startsWith(dist) || !existsSync(file) || statSync(file).isDirectory()) {
+      console.log(`  [extension files] not found: ${url.pathname}`);
       res.writeHead(404);
       res.end("not found");
       return;

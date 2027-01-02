@@ -523,7 +523,8 @@ try {
     await until(() => companion.responses.length === responsesBefore + 1, { message: "auto join" });
     assert.equal(companion.responses.at(-1).action, "join");
     await until(() => prompt(t.tabId)?.note, { message: "fallback prompt" });
-    assert.equal(hub.badges[t.tabId], "?");
+    // setPrompt saves the prompt first and updates the badge right after, so wait for the badge too
+    await until(() => hub.badges[t.tabId] === "?", { timeout: 3000, message: `badge "?" (is ${JSON.stringify(hub.badges[t.tabId])})` });
     await t.page.close();
 
     companion.decision = "quiet";
@@ -564,7 +565,7 @@ try {
     assert.deepEqual(req[0], { name: "ai.lumi.desktop", msg: { type: "pair", version: 1 } });
     assert.equal(hub.storage.local.pairing.status, "missing");
     await panel4.getByRole("button", { name: /Get Lumi/ }).click();
-    await until(() => hub.createdTabs.some((u) => /#download$/.test(u)), { message: "download page opened" });
+    await until(() => hub.createdTabs.includes("https://lohit-swarna.github.io/lumi/download/"), { message: "download page opened" });
     await plainCheck(panel4, "side panel, Lumi not installed");
     const pp = await hub.openExtPage(`popup.html?tabId=${pairTab.tabId}&theme=dark`, "ext", { width: 360, height: 600 });
     await pp.getByText("Open Lumi on this computer").first().waitFor();

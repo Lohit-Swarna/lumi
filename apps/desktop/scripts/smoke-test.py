@@ -78,12 +78,15 @@ def manifest_paths(home: Path) -> list[Path]:
 
 
 def tail(out, limit: int = 4000) -> str:
-    """The end of what Lumi wrote to its output file."""
+    """What Lumi wrote to its output file: the start (where a panic says what went wrong) and the end."""
     if out is None:
         return ""
     out.flush()
     out.seek(0)
-    return out.read().decode(errors="replace")[-limit:]
+    text = out.read().decode(errors="replace")
+    if len(text) <= 2 * limit:
+        return text
+    return f"{text[:limit]}\n[... {len(text) - 2 * limit} characters ...]\n{text[-limit:]}"
 
 
 def diagnose(home: Path, proc: subprocess.Popen, out=None) -> str:

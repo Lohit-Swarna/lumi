@@ -87,6 +87,13 @@ export function NotesPanel({ meetingId, notes, locked, live, botName, summary, s
           </ul>
         </Card>
       )}
+      {!live && !notes.trim() && !editing ? (
+        <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <NotebookPen className="size-3.5 text-muted" aria-hidden />
+          <span className="min-w-0 flex-1 text-[13px] text-muted">No running notes were kept in this meeting.</span>
+          <Button size="sm" variant="outline" icon={<Pencil />} onClick={edit}>Write notes</Button>
+        </Card>
+      ) : (
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
           <NotebookPen className="size-3.5 text-muted" aria-hidden />
@@ -144,6 +151,7 @@ export function NotesPanel({ meetingId, notes, locked, live, botName, summary, s
           )}
         </div>
       </Card>
+      )}
     </div>
   );
 }

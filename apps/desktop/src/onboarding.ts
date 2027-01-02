@@ -128,7 +128,7 @@ function privacy() {
     </ul>
     <h2 class="section">What I download once</h2>
     <div class="cards two">${card("standard")}${card("light")}</div>
-    ${started ? `<button class="dl-inline" data-go="download">${downloadLine()} <span class="link">Details</span></button>` : `<p class="small muted">Then I work offline.${free != null ? ` ${formatBytes(free)} free on this disk.` : ""}</p>`}
+    ${started ? `<button class="dl-inline" data-go="download">${downloadLine()} <span class="link">${s.phase === "error" ? "See why" : "Details"}</span></button>` : `<p class="small muted">Then I work offline.${free != null ? ` ${formatBytes(free)} free on this disk.` : ""}</p>`}
     ${ui.error ? `<p class="error">${esc(ui.error)}</p>` : ""}
     <div class="nav"><button class="btn btn-ghost" data-go="welcome">Back</button>${primary}</div>
   </div>`;
@@ -193,24 +193,22 @@ function prefs() {
         <button class="btn" data-act="open-screen">Open settings</button></li>` : ""}
     </ul>`
     : "";
-  const line = downloadLine();
+  const policy = POLICY_CARDS.find((c) => c.value === ui.policy) ?? POLICY_CARDS[0];
   return `<div class="page prefs">
     <p class="eyebrow">Almost done</p>
     <h1>A few choices, then you're set.</h1>
+    <p class="muted lead">You can change any of this later in Settings.</p>
     ${perms}
-    <h2 class="section">When a meeting starts</h2>
-    <label class="select-row"><span class="grow"><b>${esc(POLICY_CARDS.find((c) => c.value === ui.policy)?.title ?? "Always ask")}</b>
-      <small class="muted">${esc(POLICY_CARDS.find((c) => c.value === ui.policy)?.detail ?? "")}</small></span>
-      <select name="policy" aria-label="When a meeting starts">${POLICY_CARDS.map((c) => `<option value="${c.value}" ${ui.policy === c.value ? "selected" : ""}>${esc(c.title)}</option>`).join("")}</select>
-    </label>
-    <div class="toggles">
-      <label class="toggle"><span><b>Open Lumi when I log in</b><small class="muted">So I'm ready for your first meeting of the day.</small></span>
+    <h2 class="section">How I work</h2>
+    <div class="group">
+      <label class="row"><span class="grow"><b>When a meeting starts</b><small class="muted">${esc(policy.detail)}</small></span>
+        <select name="policy" aria-label="When a meeting starts">${POLICY_CARDS.map((c) => `<option value="${c.value}" ${ui.policy === c.value ? "selected" : ""}>${esc(c.title)}</option>`).join("")}</select></label>
+      <label class="row"><span class="grow"><b>Open Lumi when I log in</b><small class="muted">So I'm ready for your first meeting of the day.</small></span>
         <span class="switch"><input type="checkbox" name="login" ${ui.launchAtLogin ? "checked" : ""}/><span></span></span></label>
-      <label class="toggle"><span><b>Show me on the edge of the screen</b><small class="muted">Turn off to keep me in the ${mac ? "menu bar" : "tray"} only.</small></span>
+      <label class="row"><span class="grow"><b>Show me on the edge of the screen</b><small class="muted">Turn off to keep me in the ${mac ? "menu bar" : "tray"} only.</small></span>
         <span class="switch"><input type="checkbox" name="companion" ${ui.showCompanion ? "checked" : ""}/><span></span></span></label>
     </div>
-    <p class="small muted">You can change all of this later in Settings.</p>
-    ${line ? `<button class="dl-inline" data-go="download">${line} <span class="link">Details</span></button>` : ""}
+    ${ui.setup.phase === "error" ? `<button class="dl-inline" data-go="download">${downloadLine()} <span class="link">See why</span></button>` : ""}
     ${ui.error ? `<p class="error">${esc(ui.error)}</p>` : ""}
     <div class="nav"><button class="btn btn-ghost" data-go="privacy">Back</button><button class="btn btn-primary btn-lg" data-act="finish" ${ui.busy ? "disabled" : ""} autofocus>Finish</button></div>
   </div>`;
@@ -230,7 +228,7 @@ function render() {
   const big = app.querySelector<HTMLElement>(".hero-orb .lumi");
   setMascot(big, ui.step === "welcome" ? "asking" : "idle");
   renderMiniProgress();
-  if (fresh) app.querySelector<HTMLElement>("[autofocus]:not([disabled])")?.focus();
+  if (fresh) app.querySelector<HTMLElement>("[autofocus]:not([disabled])")?.focus({ preventScroll: true });
 }
 
 /** The download's progress under the steps, on every page but the download's own. */

@@ -280,3 +280,23 @@ def test_hinglish_voice_question_is_answered(client, services):  # noqa: F811
     it = detail(client, mid)["interactions"][0]
     assert it["question"].startswith("deck kab tak")
     stop(client, mid)
+
+
+async def test_empty_minutes_are_asked_for_again():
+    replies = ['{"title": "", "overview": "", "key_points": [], "decisions": [], "action_items": []}',
+               '{"title": "Team sync", "overview": "Pricing was set.", "key_points": ["Pricing"], '
+               '"decisions": ["500 rupees per user"], "action_items": []}']
+    seen = []
+
+    def handler(messages):
+        seen.append(messages)
+        return replies[len(seen) - 1]
+    agent = MeetingAgent(FakeLLM(handler), None, None)
+    text = "Amit: हमने तय किया कि प्राइसिंग पाँच सौ रुपये प्रति यूज़र रहेगी।\nSuresh: ठीक है, शुक्रवार तक इनवॉइस भेज देना।"
+    minutes = await agent.summarize_meeting(text, "en")
+    assert minutes["decisions"] == ["500 rupees per user"] and len(seen) == 2
+    assert seen[1][-1]["role"] == "user" and "empty" in seen[1][-1]["content"]
+    # a real answer the first time: one call
+    seen.clear()
+    replies.reverse()
+    assert (await agent.summarize_meeting(text, "en"))["overview"] == "Pricing was set." and len(seen) == 1

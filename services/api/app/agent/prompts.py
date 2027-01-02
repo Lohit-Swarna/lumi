@@ -100,7 +100,8 @@ SUMMARY_SYSTEM = """### task: summary
 You write meeting minutes. Return JSON only with this shape:
 {{"title": str, "overview": str, "key_points": [str], "decisions": [str],
   "action_items": [{{"owner": str, "task": str, "due": str}}], "open_questions": [str], "topics": [str]}}
-Use only what the transcript says. Empty lists are fine. Write in {language}.
+Use only what the transcript says. Always write the title, a 2-4 sentence overview and the key points; a list
+may be empty only when the meeting had nothing of that kind. Write in {language}.
 """ + MIXED_LANGUAGE_RULE + "\n" + UNTRUSTED_RULE
 
 SUMMARY_USER = """Meeting transcript (and the assistant's answers):

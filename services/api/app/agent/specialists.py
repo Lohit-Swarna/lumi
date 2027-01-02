@@ -419,17 +419,40 @@ class SummaryAgent:
                     ], temperature=0.2, max_tokens=300))
                 transcript = "\n\n".join(f"Part {i + 1} notes:\n{n}" for i, n in enumerate(notes))
                 step.detail += f", condensed in {len(chunks)} part(s)"
-            raw = await a.llm.chat([
+            messages = [
                 {"role": "system", "content": P.SUMMARY_SYSTEM.format(language=P.language_name(language) if language else "English")},
                 {"role": "user", "content": P.SUMMARY_USER.format(transcript=wrap(transcript, "transcript"))},
-            ], json_mode=True, temperature=0.2, max_tokens=900)
-        try:
-            data = parse_json(raw)
-            if not isinstance(data, dict):
-                raise LLMError("summary is not an object")
-        except LLMError:
-            data = {"title": "Meeting summary", "overview": raw.strip()}
+            ]
+            raw = await a.llm.chat(messages, json_mode=True, temperature=0.2, max_tokens=900)
+            data = _minutes_data(raw)
+            if _blank_minutes(data) and len(transcript.strip()) > 80:
+                # small models sometimes return the empty shape for a transcript they find hard (Hindi in
+                # Devanagari, for one): ask once more, plainly
+                step.detail += ", asked again after empty minutes"
+                raw2 = await a.llm.chat(messages + [
+                    {"role": "assistant", "content": raw},
+                    {"role": "user", "content": "That is empty, but people did talk in this meeting. Write the title, "
+                                                "the overview, the key points and the decisions from the transcript "
+                                                "above. JSON only, same shape."},
+                ], json_mode=True, temperature=0.3, max_tokens=900)
+                data2 = _minutes_data(raw2)
+                if not _blank_minutes(data2):
+                    data = data2
         return _normalize_summary(data)
+
+
+def _minutes_data(raw: str) -> dict[str, Any]:
+    try:
+        data = parse_json(raw)
+        if not isinstance(data, dict):
+            raise LLMError("summary is not an object")
+        return data
+    except LLMError:
+        return {"title": "Meeting summary", "overview": raw.strip()}
+
+
+def _blank_minutes(data: dict[str, Any]) -> bool:
+    return not str(data.get("overview") or "").strip() and not data.get("key_points") and not data.get("decisions")
 
 
 # ============================================================================ media specialists (live sessions)

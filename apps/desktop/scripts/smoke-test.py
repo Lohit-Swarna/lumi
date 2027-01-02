@@ -78,10 +78,14 @@ def manifest_paths(home: Path) -> list[Path]:
 
 
 def tail(path: Path, n: int = 4000) -> str:
+    """What Lumi wrote to its output file: the start (where a panic says what went wrong) and the end."""
     try:
-        return path.read_bytes()[-n:].decode(errors="replace")
+        text = path.read_bytes().decode(errors="replace")
     except OSError as e:
         return f"(no output: {e})"
+    if len(text) <= 2 * n:
+        return text
+    return f"{text[:n]}\n[... {len(text) - 2 * n} characters ...]\n{text[-n:]}"
 
 
 def diagnose(home: Path, proc: subprocess.Popen, log: Path) -> str:
@@ -90,7 +94,7 @@ def diagnose(home: Path, proc: subprocess.Popen, log: Path) -> str:
              f"files under {home}:"]
     found = sorted(str(p.relative_to(home)) for p in home.rglob("*") if p.is_file())
     lines += [f"  {f}" for f in found[:80]] or ["  (none)"]
-    lines += ["Lumi's output (last 4000 bytes):", tail(log)]
+    lines += ["Lumi's output:", tail(log)]
     if platform.system() == "Windows" and proc.poll() is None:
         lines += windows_diagnosis(proc.pid)
     return "\n".join(lines)

@@ -182,6 +182,12 @@ retention job (and at start-up).
 | GET | `/api/stats` | | `{"meetings_total", "meetings_live", "minutes_transcribed", "questions_answered", "searches", "avg_answer_latency_ms", "last_7_days": [{"date", "meetings", "questions"}]}` (`questions_answered` counts answered + approved) |
 | DELETE | `/api/data` | `confirm=true` | `{"deleted_meetings": n}`: all meetings, transcripts, interactions, searches, activity, semantic memory and the search cache. Runtime settings are kept. 400 without `confirm=true`, 409 while meetings are live |
 
+### Sharing
+
+Connections (`/api/sharing/connections…`) and preview-then-send shares of one meeting
+(`POST /api/meetings/{id}/share/preview`, `POST /api/meetings/{id}/share`, `GET /api/meetings/{id}/shares`):
+see [docs/integrations/sharing.md](../integrations/sharing.md#api). Not in the extension token's scope.
+
 ### Playground (no meeting)
 
 `POST /api/assistant/ask` (`{"question", "force_search", "language"}` -> adds `grounded`),

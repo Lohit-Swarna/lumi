@@ -108,6 +108,9 @@ async def delete_all_data(request: Request, body: DeleteAllBody | None = Body(No
         companion.detections.clear()
     reset_runtime_settings(svc.runtime)
     svc.account.clear()
+    from ..sharing import SharingService
+    sharing = getattr(request.app.state, "sharing", None) or SharingService(svc.db, svc.settings.data_dir)
+    sharing.clear()  # sharing connections (keys, webhook addresses) and the share history
     if models:
         if svc.setup is not None:
             await svc.setup.cancel()

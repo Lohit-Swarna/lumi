@@ -28,6 +28,7 @@ import type {
   SettingsPatch,
   SetupProfile,
   SetupStatus,
+  ShareTarget,
   SourceAggregate,
   Stats,
   Summary,
@@ -54,6 +55,7 @@ import {
   src,
 } from "./fixtures";
 import { buildArtifacts, buildCalendar, decorateDetails, draftFor, memoryAnswer, reviseContent } from "./workspace";
+import { demoConnectShare, demoShareConnections, demoSharePreview } from "./sharing";
 import { addDemoScreens, DEMO_ACCOUNT, demoRecapEmail, demoSearch } from "./v4";
 
 export const LIVE_ID = "a1f3c9d2";
@@ -1096,6 +1098,12 @@ on("POST", "/api/meetings/:id/tool-approvals/:aid", (_m, _q, b) => {
 on("GET", "/api/account", () => structuredClone(DEMO_ACCOUNT));
 on("GET", "/api/search", (_m, q) => ({ results: demoSearch([...db().details.values()], db().artifacts, q.get("q") ?? "", Number(q.get("limit")) || 50) }));
 on("GET", "/api/meetings/:id/recap-email", (m) => demoRecapEmail(get(m[1])));
+on("GET", "/api/sharing/connections", () => ({ connections: demoShareConnections() }));
+on("PUT", "/api/sharing/connections/:provider", () => demoConnectShare());
+on("POST", "/api/sharing/connections/:provider/test", () => ({ ok: false, message: "The demo can't connect to other apps." }));
+on("POST", "/api/meetings/:id/share/preview", (m, _q, b) => demoSharePreview(get(m[1]), ((b ?? {}) as { target?: ShareTarget }).target ?? "markdown"));
+on("POST", "/api/meetings/:id/share", () => demoConnectShare());
+on("GET", "/api/meetings/:id/shares", () => ({ shares: [] }));
 on("POST", "/api/meetings/:id/screen", (m) => {
   const d = get(m[1]);
   const seg = describeScreen(d, "A shared slide with a bar chart and three bullet points.", "You");

@@ -590,3 +590,78 @@ export type LiveEvent =
   | { type: "ping"; meeting_id: string; data: unknown };
 
 export type LiveEventType = LiveEvent["type"];
+
+// ------------------------------------------------------------------ sharing (docs/integrations/sharing.md)
+
+export type ShareProviderId = "slack" | "notion" | "linear" | "jira" | "github" | "todoist";
+export type ShareTarget = "markdown" | "google_docs" | ShareProviderId;
+export type SharePart = "summary" | "decisions" | "action_items" | "questions" | "notes" | "docs" | "transcript";
+
+export interface ShareField {
+  key: string;
+  label: string;
+  secret: boolean;
+  required: boolean;
+  placeholder: string;
+  hint: string;
+}
+
+/** A place notes can go, as Settings > Sharing shows it. Saved keys are never sent back, only whether they are set. */
+export interface ShareConnection {
+  id: ShareProviderId;
+  label: string;
+  kind: "message" | "page" | "tasks";
+  help_url: string;
+  fields: ShareField[];
+  connected: boolean;
+  values: Record<string, string>;
+  secrets_set: Record<string, boolean>;
+  destination: string;
+  connected_at: string | null;
+}
+
+export interface ShareTask {
+  id: string;
+  title: string;
+  owner: string;
+  due: string;
+}
+
+export interface SharePreview {
+  target: ShareTarget;
+  label: string;
+  kind: "copy" | "message" | "page" | "tasks";
+  destination: string;
+  connected: boolean;
+  include: Record<SharePart, boolean>;
+  markdown: string;
+  html?: string;
+  tasks: ShareTask[];
+  all_items: ShareTask[];
+  warnings: string[];
+  empty: boolean;
+  preview_id: string;
+}
+
+export interface ShareEntry {
+  at: string;
+  target: ShareTarget;
+  label: string;
+  destination: string;
+  url: string | null;
+  count: number | null;
+}
+
+export interface ShareResult {
+  url: string | null;
+  message: string;
+  links?: { title: string; url: string; id: string }[];
+  entry: ShareEntry;
+}
+
+export interface ShareRequest {
+  target: ShareTarget;
+  include?: Partial<Record<SharePart, boolean>>;
+  item_ids?: string[];
+  preview_id?: string;
+}

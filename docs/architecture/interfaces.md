@@ -206,7 +206,7 @@ Source of the feature list: Anthropic's announcement "Introducing Claude Meeting
 | Asks before using a tool the first time; a yes applies going forward | Tool approvals (below). Web search is Lumi's tool. |
 | Builds docs and whiteboards live from what was said | Artifacts: `doc` and `whiteboard` (below). |
 | Writes notes and action items | Live notes (existing) plus live action items, both editable. |
-| Shares a recap before the call ends | "Lumi, share a recap", `/recap`, or the dashboard button; posts notes so far plus action items. |
+| Shares a recap before the call ends | "Lumi, share a recap" or the dashboard button; posts notes so far plus action items. `/summary` posts the notes, `/actions` the open items (see "Slash commands"). |
 | A page per meeting with notes, transcript, action items, plan, whiteboard | Dashboard meeting page `/meetings/:id`; export of the whole page. |
 | Ask later about past meetings | `POST /api/memory/ask` and the dashboard "Ask your meetings" page. |
 | Add to upcoming meetings from the calendar; auto-join | Per-event choice on calendar events (below). |
@@ -336,11 +336,10 @@ from them, citing `[n]`; with nothing relevant it says it found nothing.
   word or `#rrggbb`); coordinates are clamped to the 1200 x 800 board. Revising an artifact that is still
   drafting is 409. A save by a person while Lumi drafts wins (the draft is dropped).
 - **Notes and action items**: chat messages count towards the live notes refresh like spoken lines; a recap
-  (voice, `/recap`, the button) refreshes the action items first. `PUT .../action-items` replaces the list:
+  (voice, the button, `/actions`, `/recap`) refreshes the action items first. `PUT .../action-items` replaces the list:
   Lumi items left out are deleted and not added back during the meeting. Recap text:
   `Recap so far:\n<notes>\n\nOpen action items:\n- Owner: task (due …)`. `POST .../recap` on a finished meeting
-  returns its stored notes and items with `posted: false`. `/summary` stays an alias of `/recap`;
-  `/whiteboard` of `/board`.
+  returns its stored notes and items with `posted: false`. `/whiteboard` stays an alias of `/board`.
 - **Guests (notes_only)**: answers are stored with status `answered` and sent to the owner's apps only;
   approving a suggestion while guests are present is 409. The meeting's `guest_mode` is the setting at start.
 - **Memory ask**: citations also carry `kind` (`transcript|notes|summary|action_item`); `date` is the
@@ -533,7 +532,7 @@ light `Qwen3-VL-2B-Instruct` (Q8_0 + mmproj), served by the bundled llama-server
   attributed speaker named "You" also counts as the owner (meeting apps and local listening label the user so).
   New `tools` settings `create_doc | create_board | share_recap: "ask" | "allow"` (default `ask`; an `always`
   answer sets `allow`). Guests' questions are answered without the web unless `tools.web_search` is `allow`; a
-  guest's explicit `/search` asks the owner (`web_search`). Owner-only channel names: `dashboard`, `desktop`,
+  guest's explicit `/web` asks the owner (`web_search`). Owner-only channel names: `dashboard`, `desktop`,
   `extension`. With nobody signed in, sessions behave exactly as in v3.
 - **Stop listening**: also `/stop` and "@Lumi stop listening" in chat; `status_detail` "Stopped listening (asked by
   <name>)". Local/extension sessions end (the stream receives `status` ended); nothing is posted after the stop
@@ -750,3 +749,29 @@ Sealed bodies and operations (`list`, `meeting`, `search`) are described in `pho
 
 Settings (environment): `MA_PHONE_PORT` (8766), `MA_PHONE_HOST` (`0.0.0.0`), `MA_PHONE_PAIR_TTL_S` (300),
 `MA_PHONE_ALLOW_SERVER` (false). State: `<data_dir>/phone.json` (0600).
+
+# Slash commands
+
+One list for the meeting chat and the app's Ask boxes: `services/api/app/agent/commands.py`
+(`GET /api/commands` → `{commands: [{name, usage, description, aliases, in_call, guests, examples}]}`);
+the dashboard keeps the same names in `apps/dashboard/src/lib/slashCommands.ts`.
+
+| Command | Aliases | In the call | In the app's Ask box |
+|---|---|---|---|
+| `/ask <question>` | `/q` | answers, like @Lumi | answers |
+| `/summary` | `/sum`, `/notes` | posts "Notes so far:" | private answer card |
+| `/actions` | `/todo`, `/tasks` | posts "Open action items:" (refreshed first) | private answer card |
+| `/recap` | `/followup`, `/email` | owner only: drafts the follow-up email into the owner's apps and posts one line that nothing was sent | opens the email in the user's own mail (`GET .../recap-email`) |
+| `/translate <language> [text]` | `/tr` | translates the text, or the last 3 minutes (at most 2400 characters, slash commands left out) | same, private |
+| `/search <words>` | `/s`, `/find` | the best matching lines of **this** meeting with their times; past meetings are never shown in a call | opens the Search page (all meetings) |
+| `/web <question>` | `/google` | answers with a web search (was `/search` before) | same |
+| `/doc`, `/board`, `/screen` | | unchanged | sent to the server (live meetings) |
+| `/stop` | `/stoplistening` | anyone; stops at once | asks before Lumi leaves |
+| `/help` | `/commands` | posts the list | private answer card |
+
+Rules in a call, with a signed-in owner: anyone may `/stop`; a guest's `/summary` and `/actions` wait for the
+owner's OK (tool `share_recap`), as do `/web` (`web_search`), `/doc` and `/board`; a guest's `/recap` gets
+"Only <owner> can ask me to draft the follow-up email." and nothing is drafted. Lumi never sends email.
+`POST /api/meetings/{id}/ask` with a question that starts with a known command runs it (live: private unless
+`broadcast`; finished meetings: `/summary`, `/actions`, `/search`, `/translate`, `/ask`, `/web`, `/help`
+from what was stored). Unknown `/words` are asked as questions.

@@ -34,7 +34,10 @@ computer**. You can pick one way in settings. Make sure everyone on the call is 
 
 **In the call:** ask "Lumi, …" or type @Lumi; answers come in the chat (spoken answers are optional).
 Lumi asks you before it searches the web. "Lumi, draft a plan…" or `/doc` starts a doc, "put this on a
-whiteboard" or `/board` starts a whiteboard, and "Lumi, share a recap" or `/recap` posts notes and action items.
+whiteboard" or `/board` starts a whiteboard, and "Lumi, share a recap" posts notes and action items.
+Type `/` commands in the call's chat, or in Lumi's Ask box where a list opens as you type: `/summary`,
+`/actions`, `/recap` (drafts the follow-up email for you; Lumi never sends it), `/translate hi`, `/search`, `/web`,
+`/stop` and `/help`.
 
 **After the call:** every meeting has its own page with notes, action items, docs, whiteboard, transcript and
 answers, all editable and exportable. "Ask your meetings" answers questions about past calls with links to the

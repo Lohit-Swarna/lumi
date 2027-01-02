@@ -98,6 +98,6 @@ describe("meeting page and chat commands", () => {
     expect(meetingDashboardUrl({ ...DEFAULT_SETTINGS, dashboardUrl: "https://lumi.example" }, "", "a b")).toBe("https://lumi.example/meetings/a%20b");
   });
   it("lists the chat commands", () => {
-    expect(CHAT_COMMANDS.map((c) => c.command)).toEqual(["/recap", "/doc", "/board"]);
+    expect(CHAT_COMMANDS.map((c) => c.command)).toEqual(["/summary", "/actions", "/recap", "/translate", "/search", "/doc", "/board"]);
   });
 });

@@ -36,7 +36,9 @@ import numpy as np
 
 from ..agent.activity import ActivityLog
 from ..agent.action_items import from_summary
+from ..agent import commands as slash
 from ..agent.agent import Answer, MeetingAgent, chat_text
+from ..agent.commands import COMMANDS
 from ..agent.memory import MeetingMemory
 from ..agent.prompts import language_name
 from ..agent.semantic import SemanticMemory
@@ -66,8 +68,7 @@ HELP_TEXT = (
     "Hi, I'm {name}, an AI assistant taking notes. I'm keeping a transcript and notes of this call; no audio is saved. "
     "To ask me something, say \"{name}, ...\" or type @{name} in chat. Anyone can say \"{name}, stop listening\" "
     "(or type /stop) and I'll stop right away. Commands:\n"
-    "@{name} <question> | /recap | /doc <request> | /board <request> | /search <query> | /screen | "
-    "/translate <language> <text> | /stop | /help"
+    + " | ".join(f"/{c.name}{' ' + c.usage if c.usage else ''}" for c in COMMANDS if c.in_call)
 )
 NOTICE_TEXT = (
     "Hi, I'm {name}, an AI assistant taking notes for {owner}. I'm keeping a transcript and notes of this call; "
@@ -915,34 +916,154 @@ class MeetingSession:
         self._spawn(self._run_chat_command(cmd.command, cmd.argument, sender))
 
     async def _run_chat_command(self, command: str, arg: str, sender: str) -> None:
+        await self.run_command(command, arg, asker=sender, channel="chat", broadcast=True)
+
+    # ----------------------------------------------------------------- slash commands
+    async def run_command(self, command: str, arg: str, *, asker: str, channel: str,
+                          broadcast: bool) -> Answer | None:
+        """Run a slash command (:mod:`app.agent.commands`) typed in the call's chat (``channel`` "chat",
+        ``broadcast`` True) or in the owner's app (``broadcast``: post the reply in the call too).
+
+        Meeting rules: anyone may stop Lumi; a guest's /summary, /actions, /web, /doc and /board wait for the
+        owner's OK; only the owner gets a follow-up email draft (/recap), and Lumi never sends it."""
+        typed = f"/{command} {arg}".strip()[:500]
+        in_call = channel in ("voice", "chat")
+        if command == "stop":
+            if in_call:
+                await self.stop_listening(by=asker or "Participant")
+                return None
+            await self.stop_listening(by="you")
+            return None
+        if not self._listening:
+            return None
         if command == "help" or (command == "ask" and not arg):
-            if self.policy == "auto":
-                await self._bot_chat(HELP_TEXT.format(name=self.bot_name))
-        elif command == "screen":
-            await self._screen_request(f"/screen {arg}".strip(), asker=sender, channel="chat", broadcast=True)
-        elif command == "summary":
-            await self._recap_request("/recap", asker=sender, channel="chat", broadcast=True)
-        elif command in ("doc", "board"):
+            text = slash.help_text(self.bot_name, in_call=in_call)
+            if in_call:
+                if self.policy == "auto":
+                    await self._bot_chat(HELP_TEXT.format(name=self.bot_name))
+                return None
+            return await self._command_reply(typed, text, asker=asker, channel=channel, broadcast=False)
+        if command == "screen":
+            return await self._screen_request(f"/screen {arg}".strip(), asker=asker, channel=channel,
+                                              broadcast=broadcast, language="")
+        if command in ("summary", "actions"):
+            return await self._notes_command(command, typed, asker=asker, channel=channel, broadcast=broadcast)
+        if command == "recap":
+            return await self._recap_email_command(typed, asker=asker, channel=channel)
+        if command in ("doc", "board"):
             if not arg:
-                if self.policy == "auto":
-                    await self._bot_chat(f"Usage: /{command} <what to {'write' if command == 'doc' else 'put on the board'}>")
-                return
-            await self._artifact_request("doc" if command == "doc" else "whiteboard", arg, asker=sender, channel="chat",
-                                         broadcast=True)
-        elif command == "translate":
-            parts = arg.split(None, 1)
-            if not parts:
-                if self.policy == "auto":
-                    await self._bot_chat("Usage: /translate <language> <text>")
-                return
-            target = parts[0]
-            text = parts[1] if len(parts) > 1 else (self.agent.memory.lines[-2].text if len(self.agent.memory.lines) > 1 else "")
-            async with self.s.llm_slots:
-                out = await self.agent.translate(text, target)
-            await self._deliver_text(f"/translate {arg}"[:500], f"({language_name(target)}) {out}", asker=sender)
-        elif command in ("ask", "search"):
-            await self.handle_request(arg, asker=sender, channel="chat", force_search=command == "search",
-                                      reply_by_voice=False)
+                return await self._usage(command, typed, asker=asker, channel=channel)
+            return await self._artifact_request("doc" if command == "doc" else "whiteboard", arg, asker=asker,
+                                                channel=channel, broadcast=broadcast)
+        if command == "translate":
+            return await self._translate_command(arg, typed, asker=asker, channel=channel, broadcast=broadcast)
+        if command == "search":
+            if not arg:
+                return await self._usage(command, typed, asker=asker, channel=channel)
+            matches = slash.find_in_transcript(self.s.db.segments(self.id), arg)
+            self.activity.record("coordinator", "find", f"/search in this meeting: {len(matches)} match(es)")
+            return await self._command_reply(typed, slash.search_reply(matches, arg), asker=asker, channel=channel,
+                                             broadcast=broadcast)
+        if command in ("ask", "web"):
+            if not arg:
+                return await self._usage(command, typed, asker=asker, channel=channel)
+            if in_call:
+                return await self.handle_request(arg, asker=asker, channel=channel, force_search=command == "web",
+                                                 reply_by_voice=False)
+            return await self.handle_request(arg, asker=asker, channel=channel, force_search=command == "web",
+                                             broadcast=broadcast, reply_by_voice=broadcast and self.meeting.voice_replies,
+                                             explicit=True)
+        return None
+
+    async def _command_reply(self, question: str, text: str, *, asker: str, channel: str, broadcast: bool,
+                             action: str = "answer") -> Answer:
+        """Store a command's reply; in the call (``broadcast``) it is posted under the policy and guest mode."""
+        if broadcast:
+            explicit = channel in OWNER_CHANNELS  # the owner asked from their app to post it
+            delivery = self._delivery(True, explicit)
+            it = self._store_answer(question, text, [], asker=asker, channel=channel, suggested=delivery == "suggest")
+            if delivery == "post" and self.bot:
+                await self._bot_chat(text, it.id)
+        else:
+            it = self._store_answer(question, text, [], asker=asker, channel=channel)
+        self.intent.answered()
+        return Answer(text, speakable(text, self.s.settings.max_spoken_chars), action=action,
+                      interaction_id=it.id, status=it.status)
+
+    async def _usage(self, command: str, question: str, *, asker: str, channel: str) -> Answer | None:
+        c = slash.BY_NAME[command]
+        line = f"Type /{c.name} {c.usage}".rstrip() + f": {c.description[0].lower()}{c.description[1:]}."
+        if channel in ("voice", "chat"):
+            if self.policy == "auto":
+                await self._bot_chat(line)
+            return None
+        return await self._command_reply(question, line, asker=asker, channel=channel, broadcast=False)
+
+    async def _notes_command(self, command: str, question: str, *, asker: str, channel: str,
+                             broadcast: bool) -> Answer:
+        """/summary: the notes so far; /actions: the open action items. A guest's request to post them waits
+        for the owner's OK (``share_recap``), like a recap."""
+        if broadcast and not await self._guest_action_allowed("share_recap", question, asker=asker, channel=channel):
+            return await self._declined_action("share_recap", question, asker=asker, channel=channel)
+        if command == "summary":
+            text = slash.notes_reply(await self.current_notes())
+        else:
+            if self.agent.memory.lines:
+                await self._refresh_action_items()
+            self.refresh_meeting()
+            text = slash.actions_reply(list(self.meeting.action_items or []))
+        self.activity.record("summary", command, f"/{command} for {asker or channel}")
+        return await self._command_reply(question, text, asker=asker, channel=channel, broadcast=broadcast,
+                                         action="summarize")
+
+    async def _recap_email_command(self, question: str, *, asker: str, channel: str) -> Answer | None:
+        """/recap: draft the follow-up email into the owner's app. Nothing is sent; a guest can't ask for it."""
+        from .recap_email import recap_email
+        o = self.owner
+        who = (o.first_name or o.name) if o else "the owner"
+        if channel in ("voice", "chat") and self.is_owner(asker, channel) is False:
+            line = f"Only {who} can ask me to draft the follow-up email."
+            if self.policy == "auto":
+                await self._bot_chat(line)
+            self.activity.record("coordinator", "recap_email", f"declined for guest {asker}", status="skipped")
+            return None
+        await self.current_notes()
+        if self.agent.memory.lines:
+            await self._refresh_action_items()
+        self.refresh_meeting()
+        attendees = [g for g in (self.meeting.guests or []) if "@" in str(g)]
+        draft = recap_email(self.meeting, attendees, owner_email=o.email if o else "", owner_name=o.name if o else "")
+        to = ", ".join(draft["to"]) or "(add the recipients)"
+        text = f"Follow-up email draft. Check it, then send it from your own mail.\n\nTo: {to}\n" \
+               f"Subject: {draft['subject']}\n\n{draft['body']}"
+        it = self.s.db.add_interaction(self.id, channel=channel, asked_by=(asker or "Dashboard")[:120],
+                                       question=question, answer=text, sources=[], status="answered")
+        self._publish("interaction", it.to_dict())  # the owner's apps only: never posted, never sent
+        self.activity.record("summary", "recap_email", f"follow-up email drafted for {who}; not sent")
+        if channel in ("voice", "chat") and self.policy == "auto":
+            await self._bot_chat(f"I drafted the follow-up email for {who} to check in Lumi. Nothing was sent.")
+        self.intent.answered()
+        return Answer(text, "I drafted the follow-up email. Nothing was sent.", action="summarize",
+                      interaction_id=it.id, status=it.status)
+
+    async def _translate_command(self, arg: str, question: str, *, asker: str, channel: str,
+                                 broadcast: bool) -> Answer | None:
+        """/translate <language> [text]: the text, or without one the last few minutes of the meeting."""
+        target, text = slash.split_translate(arg)
+        if not target:
+            return await self._usage("translate", question, asker=asker, channel=channel)
+        what = "that"
+        if not text:
+            text = slash.recent_text(self.agent.memory.lines)
+            what = f"the last {slash.RECENT_MINUTES} minutes"
+        if not text:
+            return await self._command_reply(question, "Nothing has been said yet to translate.", asker=asker,
+                                             channel=channel, broadcast=broadcast)
+        async with self.s.llm_slots:
+            out = await self.agent.translate(text, target)
+        self.activity.record("coordinator", "translate", f"{what} into {language_name(target)} for {asker or channel}")
+        return await self._command_reply(question, f"({language_name(target)}) {out}", asker=asker, channel=channel,
+                                         broadcast=broadcast, action="translate")
 
     # ----------------------------------------------------------------- v4: stop listening
     @property
@@ -1101,6 +1222,10 @@ class MeetingSession:
 
     # ----------------------------------------------------------------- dashboard / extension
     async def ask_from_dashboard(self, question: str, broadcast: bool) -> Answer | None:
+        cmd = parse_chat_command(question, self.bot_name) if question.lstrip().startswith("/") else None
+        if cmd is not None:
+            return await self.run_command(cmd.command, cmd.argument, asker="Dashboard", channel="dashboard",
+                                          broadcast=broadcast)
         return await self.handle_request(question, asker="Dashboard", channel="dashboard", broadcast=broadcast,
                                          reply_by_voice=broadcast and self.meeting.voice_replies, explicit=True)
 

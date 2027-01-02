@@ -40,7 +40,10 @@ def test_question_heuristic():
 @pytest.mark.parametrize("text,cmd,arg", [
     ("/ask who founded Linux", "ask", "who founded Linux"),
     ("/summary", "summary", ""),
-    ("/recap", "summary", ""),
+    ("/recap", "recap", ""),
+    ("/actions", "actions", ""),
+    ("/web latest release", "web", "latest release"),
+    ("/search budget", "search", "budget"),
     ("/tr es hello there", "translate", "es hello there"),
     ("@Lumi what's 2+2?", "ask", "what's 2+2?"),
     ("Lumi: search for SearXNG docs", "ask", "search for SearXNG docs"),

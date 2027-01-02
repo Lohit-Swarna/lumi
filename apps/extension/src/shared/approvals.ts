@@ -56,7 +56,11 @@ export function secondsLeft(deadline: number, now: number): number {
 
 /** Commands people can type in the Meet chat. */
 export const CHAT_COMMANDS: { command: string; detail: string }[] = [
-  { command: "/recap", detail: "share a recap of the notes and action items so far" },
+  { command: "/summary", detail: "post the notes so far" },
+  { command: "/actions", detail: "post the open action items" },
+  { command: "/recap", detail: "draft the follow-up email for you to check and send (Lumi never sends it)" },
+  { command: "/translate", detail: "translate the last few minutes, e.g. /translate hi" },
+  { command: "/search", detail: "find where something was said earlier in this call" },
   { command: "/doc", detail: "draft a doc, e.g. /doc agenda for Friday" },
   { command: "/board", detail: "start a whiteboard, e.g. /board ideas for the offsite" },
 ];

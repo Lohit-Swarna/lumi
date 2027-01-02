@@ -474,22 +474,21 @@ def test_guests_get_answers_without_the_web_and_actions_need_the_owner(client, s
     client.post(f"/api/meetings/{mid}/tool-approvals/{req['id']}", json={"decision": "once"})
     assert poll(lambda: len(client.get(f"/api/meetings/{mid}/artifacts").json()["artifacts"]) == 1)
     # a guest's explicit search: tool web_search; "always" -> later ones need no prompt
-    client.portal.call(bot.chat_from, "Sam", "/search SearXNG json api")
+    client.portal.call(bot.chat_from, "Sam", "/web SearXNG json api")
     assert poll(lambda: len(pending(client, mid)) == 1)
     req = pending(client, mid)[0]
     assert req["tool"] == "web_search"
     client.post(f"/api/meetings/{mid}/tool-approvals/{req['id']}", json={"decision": "always"})
     assert poll(lambda: client.get("/api/settings").json()["tools"]["web_search"] == "allow")
-    # a guest's recap post: share_recap; "meeting" covers the rest of the meeting
-    client.portal.call(bot.chat_from, "Sam", "/recap")
+    # a guest's notes post: share_recap; "meeting" covers the rest of the meeting
+    client.portal.call(bot.chat_from, "Sam", "/summary")
     assert poll(lambda: len(pending(client, mid)) == 1)
     req = pending(client, mid)[0]
     assert req["tool"] == "share_recap"
     client.post(f"/api/meetings/{mid}/tool-approvals/{req['id']}", json={"decision": "meeting"})
-    assert poll(lambda: any(c.startswith("Recap so far:") for c in bot.chat))
-    n = sum(c.startswith("Recap so far:") for c in bot.chat)
-    client.portal.call(bot.chat_from, "Sam", "/recap")
-    assert poll(lambda: sum(c.startswith("Recap so far:") for c in bot.chat) == n + 1)
+    assert poll(lambda: any(c.startswith("Notes so far:") or c.startswith("There are no notes") for c in bot.chat))
+    client.portal.call(bot.chat_from, "Sam", "/actions")
+    assert poll(lambda: any(c.startswith("Open action items") or c == "No open action items yet." for c in bot.chat))
     assert pending(client, mid) == []
     assert detail(client, mid)["meeting"]["tool_grants"]["share_recap"] == "meeting"
     resolved = [e["data"]["decision"] for e in events if e["type"] == "tool_approval_resolved"]

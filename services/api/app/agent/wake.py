@@ -131,22 +131,17 @@ def looks_like_question(text: str) -> bool:
 
 @dataclass
 class ChatCommand:
-    command: str  # ask | summary (the recap) | translate | help | search | doc | board | stop | screen
+    command: str  # a name from agent.commands.COMMANDS: ask | summary | actions | recap | translate | search | ...
     argument: str = ""
 
 
 def parse_chat_command(text: str, name: str) -> ChatCommand | None:
+    """``/name argument`` (see :mod:`app.agent.commands`) or ``@Lumi question`` typed in the meeting chat."""
+    from .commands import resolve
     t = text.strip()
-    m = re.match(r"^/(\w+)\s*(.*)$", t, re.S)
-    if m:
-        cmd = m.group(1).lower()
-        aliases = {"q": "ask", "s": "search", "sum": "summary", "recap": "summary", "tr": "translate",
-                   "whiteboard": "board", "wb": "board", "document": "doc", "stoplistening": "stop",
-                   "screenshot": "screen"}
-        cmd = aliases.get(cmd, cmd)
-        if cmd in {"ask", "summary", "translate", "help", "search", "doc", "board", "stop", "screen"}:
-            return ChatCommand(cmd, m.group(2).strip())
-        return None
+    if t.startswith("/"):
+        found = resolve(t)
+        return ChatCommand(found[0].name, found[1]) if found else None
     m = re.match(rf"^@?{re.escape(name)}\b[\s,:]*(.*)$", t, re.I | re.S)
     if m:
         return ChatCommand("ask", m.group(1).strip())

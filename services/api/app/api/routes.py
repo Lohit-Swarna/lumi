@@ -346,6 +346,13 @@ async def post_screen(meeting_id: str, request: Request, svc: Services = Depends
     return {"received": True, "bytes": len(data)}
 
 
+@router.get("/commands")
+async def slash_commands() -> dict[str, Any]:
+    """The slash commands for the meeting chat and the app's Ask boxes (see app.agent.commands)."""
+    from ..agent.commands import as_dicts
+    return {"commands": as_dicts()}
+
+
 @router.get("/search")
 async def search_meetings(q: str = Query(..., min_length=1, max_length=300), limit: int = Query(20, ge=1, le=100),
                           svc: Services = Depends(services)) -> dict[str, Any]:

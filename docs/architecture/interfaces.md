@@ -367,7 +367,7 @@ else any verified one, else the public profile address, else empty).
 
 | provider | issuer / discovery | sign-in scopes | calendar scopes (separate consent step) |
 |---|---|---|---|
-| google | `https://accounts.google.com` | `openid email profile` | `https://www.googleapis.com/auth/calendar.events.readonly` (incremental, `include_granted_scopes=true`, `access_type=offline`, `prompt=consent`) |
+| google | `https://accounts.google.com` | `openid email profile` | `https://www.googleapis.com/auth/calendar.events.owned.readonly` (incremental, `include_granted_scopes=true`, `access_type=offline`, `prompt=consent`) |
 | microsoft | `https://login.microsoftonline.com/common/v2.0` | `openid email profile offline_access User.Read` | `Calendars.Read` |
 | github | none (authorize `https://github.com/login/oauth/authorize`, token `https://github.com/login/oauth/access_token`, form body + client secret; errors can come as HTTP 200 with `error`) | `read:user user:email`, `prompt=select_account` | none (no calendar) |
 | claude | `https://identity.anthropic.com/users` (authorize `https://auth.claude.com/oauth/authorize`, token `https://auth.claude.com/v1/oauth/token`, JSON body) | `openid email profile offline_access` | none (no calendar) |
@@ -585,7 +585,7 @@ Guide: `docs/integrations/sign-in.md`.
   provider, sub, email, name, picture, calendar: not_asked|granted|skipped|none, added_at, needs_sign_in}],
   without_account}`; the keychain entry's value is the refresh token.
 - **Scopes as sent**: Google sign-in adds `access_type=offline&prompt=select_account`; the calendar step asks
-  `openid https://www.googleapis.com/auth/calendar.events.readonly` (plus the contract's
+  `openid https://www.googleapis.com/auth/calendar.events.owned.readonly` (plus the contract's
   `include_granted_scopes/access_type/prompt=consent` and `login_hint`) so the answer's ID token proves the same
   account (`sub`) was chosen. Microsoft's calendar step asks `openid offline_access Calendars.Read`; calendar
   refreshes send `scope=offline_access Calendars.Read`. Claude's code exchange (JSON) also carries `state`;

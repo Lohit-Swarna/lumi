@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(q["nonce"], req.nonce);
         assert_eq!(q["include_granted_scopes"], "true");
         assert_eq!(q["login_hint"], "priya@example.com");
-        assert!(q["scope"].contains("calendar.events.readonly"));
+        assert!(q["scope"].contains("calendar.events.owned.readonly"));
         assert!(!url.contains(&req.verifier), "the verifier never leaves the app before the token call");
         assert!(!url.contains("client_secret"));
     }

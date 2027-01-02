@@ -119,7 +119,11 @@ fn p(v: &[(&str, &str)]) -> Vec<(String, String)> {
     v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
 }
 
-pub const GOOGLE_CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar.events.readonly";
+/// "View events on calendars you own": read-only, and only calendars the person owns. Lumi reads the primary
+/// calendar alone (services/api/app/companion/calendar_providers.py), so the broader
+/// `calendar.events.readonly` (every calendar, shared ones too) is more than it needs, and Google's review asks
+/// for the narrowest scope.
+pub const GOOGLE_CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar.events.owned.readonly";
 
 impl ProviderConfig {
     /// The production configuration of a provider with the given client.

@@ -1,7 +1,8 @@
 # Google verification for Lumi's calendar step
 
 Anyone can sign in to Lumi with Google today (`openid email profile` need no review). The calendar step
-asks for `https://www.googleapis.com/auth/calendar.events.readonly`, a **sensitive** scope. Until Google
+asks for `https://www.googleapis.com/auth/calendar.events.owned.readonly` ("View events on calendars you
+own"), a **sensitive** scope. Until Google
 verifies the app, only the test users on the consent screen (up to 100) can grant it, everyone else sees
 "Google hasn't verified this app", and test users' access lapses after 7 days. Sensitive scopes need a
 review of the consent screen, the website, the privacy policy, a scope justification and a demo video. They
@@ -50,9 +51,10 @@ to Google's policy. The home page links it in the footer and in its plain HTML.
 ## 3. Data access page
 
 Scopes: `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`,
-`https://www.googleapis.com/auth/calendar.events.readonly`.
+`https://www.googleapis.com/auth/calendar.events.owned.readonly` (the narrowest scope that gives event times and
+meeting links; Lumi asks for this one from the next release on, not the broader `calendar.events.readonly`).
 
-**How will the scopes be used?** (paste for `calendar.events.readonly`)
+**How will the scopes be used?** (paste for `calendar.events.owned.readonly`)
 
 ```
 Lumi is a desktop meeting companion (Windows, Mac, Linux). When the user connects their Google Calendar in Lumi's settings, Lumi reads the events on the user's primary calendar from one day back to two days ahead. It uses each event's title, start and end time, the video meeting link (Google Meet, Microsoft Teams or Zoom) and the organizer's and guests' email addresses to:
@@ -60,12 +62,8 @@ Lumi is a desktop meeting companion (Windows, Mac, Linux). When the user connect
 2. recognise a meeting when it starts, so Lumi can ask the user "Hey, can I join in?" or, if the user chose "Join meetings on my calendar", join it to take notes,
 3. tell whether people from outside the user's organization are in the meeting, so Lumi can ask before joining those.
 Access is read-only; Lumi never creates, changes or deletes calendar data. The events are read directly from the Google Calendar API on the user's computer and stay there; they are never sent to our servers or any third party (Lumi has no servers). The refresh token is kept in the operating system's credential store and revoked when the user signs out.
-A narrower scope would not work: Lumi needs the event times and meeting links to join at the right moment, which free/busy scopes don't include, and read-only event access is the least that provides them.
+This is the narrowest scope that works: Lumi needs the event times and meeting links to join at the right moment, which free/busy scopes don't include, and it reads only the user's own primary calendar, so it asks for read-only access to events on calendars the user owns rather than all calendars.
 ```
-
-(If the review asks for a narrower scope: Lumi only reads the primary calendar, so
-`calendar.events.owned.readonly`, "View events on calendars you own", would also work. Switching needs one
-line in `apps/desktop/src-tauri/src/auth/provider.rs`, the same change on this page and a new release.)
 
 ## 4. Demo video (unlisted YouTube link)
 
@@ -84,7 +82,7 @@ in the next two days, one of them with a Google Meet link.
 4. **(1:15)** Back in Lumi, the next screen is **Let Lumi see your upcoming meetings** (or Settings > Account >
    Upcoming meetings). Allow it. In the
    browser, again show the address bar with `client_id=` and the scope, then show Google's screen listing
-   "View events on all your calendars". Allow.
+   "View events on calendars you own". Allow.
 5. **(1:45)** In Lumi, open Settings > Meetings > Upcoming meetings (titles and times matching the
    test calendar; open Google Calendar side by side for a moment so they can compare).
 6. **(2:15)** Start the Meet event's call (or wait for it to start): Lumi asks "Hey, can I join in?". Show

@@ -58,9 +58,10 @@ may mix Hindi and English in either script, and to keep names, numbers and dates
 
 ## Not done yet
 
-- A larger speech model for Hindi. Whisper small and base, which Lumi downloads, are weak on Hindi.
-  Measure `--whisper small,large-v3-turbo` first; if the larger model is worth its 1.6 GB download, add
-  it to `app/setup/models.json` as an optional download.
+- A larger speech model for Hindi. Measured on FLEURS Hindi (`docs/testing/quality.md`): Whisper base
+  is unusable for Hindi (over 100% word errors), small makes 59% word errors in Lumi's Hindi setting and
+  large-v3-turbo 32%, at about the same speed. The next step is to offer large-v3-turbo (1.6 GB) when the
+  spoken language is Hindi or Hindi + English, and never to use base for Hindi.
 - AI4Bharat's IndicConformer (MIT, 22 Indian languages) as a second engine, if the numbers show Whisper
   falls short.
 - Spoken answers in Hindi need a Hindi voice (Piper has `hi_IN` voices); Lumi answers in writing by default.

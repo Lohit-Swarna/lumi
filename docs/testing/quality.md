@@ -53,5 +53,31 @@ No web search runs: answers measure the local model alone. The exit code is 0 wh
 (`--min-answers`, default 70%), the notes score (`--min-notes`, 70%) and the word error rate in Lumi's own
 mode (`--max-wer`, 35%) are met.
 
+## On GitHub
+
+`.github/workflows/quality.yml` runs the same check on GitHub's servers, which can download the models:
+add the label `quality-check` to a pull request (everything, one to two hours) or `quality-check-quick`
+(answers and notes only, about 15 minutes), or start it from the Actions tab. The report is in the run's
+summary and in the `quality-light` and `quality-standard` artifacts.
+
+## Results, 2 January 2027 (GitHub's 4-core Linux servers, no GPU)
+
+| | Light (Qwen3-VL 2B) | Standard (Qwen3-VL 4B) |
+|---|---|---|
+| Answers passed | 19/20 | 20/20 |
+| Time per answer, median / 95th percentile | 3.6 s / 10.3 s | 3.2 s / 12.7 s |
+| Notes score (decisions, action items, owners) | 89% | 100% |
+| Notes that invented something | 0 of 4 | 0 of 4 |
+
+Hindi speech (FLEURS Hindi, 40 clips, beam 1), "auto" = Whisper's own detection, "Hindi" = Lumi's setting:
+
+| Speech model | Word errors, auto -> Hindi | Character errors, auto -> Hindi | Urdu script, auto -> Hindi | Seconds per second of audio |
+|---|---|---|---|---|
+| base | 105% -> 105% | 106% -> 109% | 32% -> 28% | 0.4 |
+| small | 66% -> 59% | 40% -> 27% | 12% -> 0% | 1.2 |
+| large-v3-turbo | 52% -> 32% | 39% -> 13% | 25% -> 0% | 1.2 |
+
+One run each; answers vary a little between runs (the light model scored 16 to 19 of 20).
+
 `tests/e2e-real/harness.py` is the other real-model check: it runs a whole call end to end (the bot in the
 imitation Meet room, the stream protocol, the recap, the screen and "stop listening") and times it.

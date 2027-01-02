@@ -290,7 +290,7 @@ pub fn run() {
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     // try_state: window events can arrive before setup has managed AppState (Windows)
-                    let quitting = window.app_handle().try_state::<AppState>().is_none_or(|s| s.quitting.load(Ordering::SeqCst));
+                    let quitting = window.app_handle().try_state::<AppState>().map_or(true, |s| s.quitting.load(Ordering::SeqCst));
                     if (label == MAIN_WINDOW || label == companion::WINDOW) && !quitting {
                         api.prevent_close();
                         let _ = window.hide();
@@ -385,7 +385,7 @@ pub fn run() {
         RunEvent::ExitRequested { api, code, .. } => {
             // Closing the last window must not quit: Lumi lives in the tray. Only an explicit
             // exit (tray "Quit", code = Some) ends it.
-            if code.is_none() && !app.try_state::<AppState>().is_none_or(|s| s.quitting.load(Ordering::SeqCst)) {
+            if code.is_none() && !app.try_state::<AppState>().map_or(true, |s| s.quitting.load(Ordering::SeqCst)) {
                 api.prevent_exit();
             }
         }

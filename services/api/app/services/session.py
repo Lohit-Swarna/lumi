@@ -48,6 +48,7 @@ from ..llm.base import LLMError, VisionUnavailable
 from ..meetings import BotCallbacks, JoinError, MeetingBot, build_bot
 from ..meetings.extension import ExtensionBridge
 from ..speech.audio import SAMPLE_RATE
+from ..speech.languages import notes_language, speaks_hindi
 from ..speech.tts import speakable
 from ..speech.vad import build_segmenter
 from . import workspace
@@ -74,6 +75,21 @@ NOTICE_TEXT = (
     "no audio is saved. To ask me something, say \"{name}, ...\" or type @{name} in chat. Anyone can say "
     "\"{name}, stop listening\" (or type /stop) and I'll stop right away. Type /help for more."
 )
+# the same notice in Hindi, added for Hindi and Hinglish meetings; worded without grammatical gender
+NOTICE_HI = (
+    "नमस्ते, मैं {name} हूँ, नोट्स लेने वाला एक AI असिस्टेंट{for_owner}। इस कॉल की ट्रांसक्रिप्ट और नोट्स बन रहे हैं; "
+    "कोई ऑडियो सेव नहीं होता। मुझसे कुछ पूछने के लिए \"{name}, ...\" कहें या चैट में @{name} लिखें। कोई भी "
+    "\"{name}, सुनना बंद करो\" कहे या /stop लिखे, तो सुनना उसी समय बंद हो जाएगा।"
+)
+# v5: people who join after Lumi never see the chat notice (Meet and Teams don't show earlier chat to late
+# joiners), so they get a short one, batched and at most every LATE_NOTICE_GAP_S
+LATE_NOTICE = ("Hi {names}: I'm {name}, an AI assistant taking notes{for_owner} in this call. No audio is saved. "
+               "Anyone can say \"{name}, stop listening\" or type /stop and I'll stop right away.")
+LATE_NOTICE_HI = "{name} इस कॉल के नोट्स लेने वाला AI असिस्टेंट है; कोई ऑडियो सेव नहीं होता। रोकने के लिए \"{name}, सुनना बंद करो\" कहें या /stop लिखें।"
+LATE_NOTICE_GRACE_S = 20.0  # names listed this soon after the join notice saw it
+LATE_NOTICE_BATCH_S = 15.0  # wait for others joining at about the same time
+LATE_NOTICE_GAP_S = 120.0
+LATE_NOTICE_MAX_NAMES = 5
 APPROVAL_LINE = "I'd need to search the web for that. Waiting for an OK."
 APPROVAL_LINES = {  # posted in chat while a guest's action waits for the owner's OK
     "web_search": APPROVAL_LINE,
@@ -160,6 +176,11 @@ class MeetingSession:
         self._stop_reason = ""
         # v4
         self._listening = True  # False after "stop listening": audio and pending lines are dropped
+        self._greeted_at: float | None = None  # monotonic time of the join notice (v5 late-joiner notice)
+        self._known_people: set[str] = set()
+        self._late_pending: list[str] = []
+        self._late_task: asyncio.Task | None = None
+        self._last_late_notice = 0.0
         self._end_status: tuple[str, str] | None = None  # (status, detail) that overrides the normal "ended"
         self.join_outcome = ""
         self.muted_by_host = False
@@ -289,6 +310,7 @@ class MeetingSession:
         self._started = time.monotonic()
         if self._should_greet():
             self._spawn(self._bot_chat(self.join_notice(), notice=True), "hello")
+            self._greeted_at = time.monotonic()
         self._apply_guest_mode()
         self.refresh_earlier_meetings()
         ended = asyncio.create_task(self.bot.wait_until_ended())
@@ -313,9 +335,12 @@ class MeetingSession:
         """The chat notice when Lumi joins: an AI assistant taking notes for the owner; no audio saved;
         how to ask; anyone can say "Lumi, stop listening"."""
         o = self.owner
-        if o is None or not (o.name or o.email):
-            return HELP_TEXT.format(name=self.bot_name)
-        return NOTICE_TEXT.format(name=self.bot_name, owner=o.name or o.email)
+        owner = (o.name or o.email) if o is not None else ""
+        text = NOTICE_TEXT.format(name=self.bot_name, owner=owner) if owner else HELP_TEXT.format(name=self.bot_name)
+        if speaks_hindi(self.meeting.language):
+            # Hindi and Hinglish meetings: everyone should understand what Lumi is and how to stop it
+            text += "\n\n" + NOTICE_HI.format(name=self.bot_name, for_owner=f" ({owner} के लिए)" if owner else "")
+        return text
 
     async def _join_failed(self, e: JoinError) -> None:
         """Join outcomes (v4): the host said no / took Lumi out -> stay out, tell the user, no fallback;
@@ -378,7 +403,8 @@ class MeetingSession:
         summary: dict[str, Any] | None = None
         try:
             async with self.s.llm_slots:
-                summary = await self.agent.summarize_meeting("\n".join(lines), self.meeting.language or self.summary_language)
+                summary = await self.agent.summarize_meeting(
+                    "\n".join(lines), notes_language(self.meeting.language, self.summary_language))
             self._publish("summary", summary)
         except Exception as e:  # noqa: BLE001
             log.warning("summary failed: %s", e)
@@ -793,7 +819,7 @@ class MeetingSession:
             return await self._declined_action(tool, request, asker=asker, channel=channel)
         art = self.s.artifacts.create(self.id, kind, request, requested_by=asker,
                                       context=self.agent.memory.context(self.s.settings.llm_context_chars // 2),
-                                      language=self.meeting.language, bot_name=self.bot_name)
+                                      language=notes_language(self.meeting.language), bot_name=self.bot_name)
         line = ARTIFACT_LINE.format(title=art["title"])
         self.activity.record("coordinator", "artifact", f"{kind} \"{art['title']}\" for {asker or channel}")
         delivery = self._delivery(broadcast, False)
@@ -1123,7 +1149,54 @@ class MeetingSession:
             if guests and not had_guests:
                 self._apply_guest_mode()
             self.refresh_earlier_meetings()
+        self._note_new_people(clean)
         return clean
+
+    # ----------------------------------------------------------------- v5: notice for people who join late
+    def _note_new_people(self, names: list[str]) -> None:
+        """Anyone who joins after the join notice gets a short notice of their own (see LATE_NOTICE)."""
+        o = self.owner
+        skip = {" ".join(x.lower().split()) for x in ([o.name] if o and o.name else [])}
+        fresh = []
+        for n in names:
+            key = " ".join(n.lower().split())
+            if key in self._known_people:
+                continue
+            self._known_people.add(key)
+            if not self._is_self(n) and key not in skip and key not in ("you", "you (presenting)"):
+                fresh.append(n)
+        if not fresh or self._greeted_at is None or self._stop.is_set() or not self._listening:
+            return
+        if time.monotonic() - self._greeted_at < LATE_NOTICE_GRACE_S or not self._should_greet():
+            return
+        self._late_pending.extend(n for n in fresh if n not in self._late_pending)
+        if self._late_task is None or self._late_task.done():
+            self._late_task = self._spawn(self._late_notice(), "late-notice")
+
+    def late_notice_text(self, names: list[str]) -> str:
+        o = self.owner
+        owner = (o.name or o.email) if o is not None else ""
+        shown = names[:LATE_NOTICE_MAX_NAMES]
+        who = ", ".join(shown[:-1]) + f" and {shown[-1]}" if len(shown) > 1 else shown[0]
+        if len(names) > len(shown):
+            who = ", ".join(shown) + " and everyone who just joined"
+        text = LATE_NOTICE.format(names=who, name=self.bot_name, for_owner=f" for {owner}" if owner else "")
+        if speaks_hindi(self.meeting.language):
+            text += "\n" + LATE_NOTICE_HI.format(name=self.bot_name)
+        return text
+
+    async def _late_notice(self) -> None:
+        await asyncio.sleep(LATE_NOTICE_BATCH_S)
+        wait = self._last_late_notice + LATE_NOTICE_GAP_S - time.monotonic()
+        if self._last_late_notice and wait > 0:
+            await asyncio.sleep(wait)
+        names, self._late_pending = self._late_pending, []
+        if not names or self._stop.is_set() or not self._listening:
+            return
+        self._last_late_notice = time.monotonic()
+        if await self._bot_chat(self.late_notice_text(names), notice=True):
+            self.activity.record("coordinator", "late_notice", f"told {len(names)} person(s) who joined late "
+                                                               "that Lumi is taking notes")
 
     def _guests_for(self, participants: list[str]) -> list[str]:
         team = self.s.runtime.current().guests.team_names

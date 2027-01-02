@@ -19,7 +19,7 @@ import { useMeetings } from "../hooks/useMeetings";
 import { api, getToken, isDemo } from "../lib/api";
 import { DEFAULT_SETTINGS, withDefaults } from "../lib/defaults";
 import { useEvents } from "../lib/events";
-import { bytes, LANGUAGES } from "../lib/format";
+import { bytes, LANGUAGES, SPOKEN_LANGUAGES } from "../lib/format";
 import { diff, isEmptyPatch, setPath } from "../lib/settings";
 import type { ModelPull, ResponsePolicy, Settings } from "../lib/types";
 import { cn, copyText } from "../lib/utils";
@@ -255,6 +255,7 @@ export default function SettingsPage() {
   const backendUrl = typeof window !== "undefined" ? window.location.origin : "";
   const docsUrl = import.meta.env.VITE_DOCS_URL as string | undefined;
   const lang = LANGUAGES.map(([value, label]) => ({ value, label }));
+  const spoken = SPOKEN_LANGUAGES.map(([value, label]) => ({ value, label }));
 
   return (
     <Page>
@@ -379,8 +380,8 @@ export default function SettingsPage() {
 
             <Section id="language" title="Language & translation" description="What people speak, and what Lumi translates into.">
               <div className="grid gap-5 sm:grid-cols-2">
-                <Field label="Spoken language" hint="Auto-detect works for most meetings; fixing it improves accuracy.">
-                  {(id) => <Select id={id} value={d.language.spoken_language} onValueChange={(v) => set("language.spoken_language", v)} options={lang} disabled={readOnly} />}
+                <Field label="Spoken language" hint="Auto-detect works for most meetings; fixing it improves accuracy. For meetings that mix Hindi and English, pick Hindi + English.">
+                  {(id) => <Select id={id} value={d.language.spoken_language} onValueChange={(v) => set("language.spoken_language", v)} options={spoken} disabled={readOnly} />}
                 </Field>
                 <Field label="Translate transcript to" hint="Every line is translated as it arrives.">
                   {(id) => <Select id={id} value={d.language.translate_to} onValueChange={(v) => set("language.translate_to", v)} options={[{ value: "", label: "Off" }, ...lang.slice(1)]} disabled={readOnly} />}

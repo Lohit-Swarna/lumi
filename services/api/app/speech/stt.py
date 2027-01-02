@@ -15,6 +15,8 @@ from typing import Any, Callable
 
 import numpy as np
 
+from .languages import SAME_SPOKEN, pick_language, speech_plan
+
 # Phrases Whisper is known to invent on silence or noise.
 _HALLUCINATIONS = {
     "thank you.", "thank you", "thanks for watching!", "thanks for watching.", "you", "bye.", ".",
@@ -75,9 +77,8 @@ class FasterWhisperSTT(STT):
     async def warmup(self) -> None:
         await asyncio.to_thread(self._load)
 
-    def _run(self, audio: np.ndarray, language: str | None, hotwords: str | None, translate: bool) -> Transcription:
-        model = self._load()
-        segments, info = model.transcribe(
+    def _decode(self, model, audio: np.ndarray, language: str | None, hotwords: str | None, translate: bool):  # noqa: ANN001,ANN202
+        return model.transcribe(
             audio,
             language=language or None,
             task="translate" if translate else "transcribe",
@@ -87,18 +88,33 @@ class FasterWhisperSTT(STT):
             hotwords=hotwords or None,
             without_timestamps=True,
         )
+
+    def _run(self, audio: np.ndarray, language: str | None, hotwords: str | None, translate: bool) -> Transcription:
+        model = self._load()
+        forced, candidates = speech_plan(language)
+        segments, info = self._decode(model, audio, forced, hotwords, translate)
+        detected = getattr(info, "language", "") or ""
+        if candidates and detected not in candidates:
+            # a mixed meeting (e.g. Hindi + English): Whisper picked another language (often Urdu, whose
+            # script Hindi readers can't use, or Welsh for Indian English). Decoding is lazy, so nothing
+            # was decoded yet: decode again in the likelier of the meeting's two languages.
+            probs = getattr(info, "all_language_probs", None) or [(detected, 1.0)]
+            detected = pick_language(probs, candidates)
+            segments, info = self._decode(model, audio, detected, hotwords, translate)
+        elif candidates:
+            detected = SAME_SPOKEN.get(detected, detected)
         parts: list[str] = []
-        probs: list[float] = []
+        probs_: list[float] = []
         for seg in segments:
             if seg.no_speech_prob > 0.6 and seg.avg_logprob < -1.0:
                 continue
             parts.append(seg.text.strip())
-            probs.append(float(np.exp(seg.avg_logprob)))
+            probs_.append(float(np.exp(seg.avg_logprob)))
         text = re.sub(r"\s+", " ", " ".join(parts)).strip()
         if text.lower() in _HALLUCINATIONS and audio.size < 16000 * 2.5:
             text = ""
-        return Transcription(text=text, language=getattr(info, "language", "") or "",
-                             confidence=float(np.mean(probs)) if probs else 0.0)
+        return Transcription(text=text, language=detected if candidates else (detected or forced or ""),
+                             confidence=float(np.mean(probs_)) if probs_ else 0.0)
 
     async def transcribe(self, audio: np.ndarray, *, language: str | None = None, hotwords: str | None = None,
                          translate: bool = False) -> Transcription:

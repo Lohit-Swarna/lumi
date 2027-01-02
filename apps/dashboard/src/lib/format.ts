@@ -89,7 +89,12 @@ export const LANGUAGES: [string, string][] = [
   ["it", "Italian"], ["pt", "Portuguese"], ["nl", "Dutch"], ["ja", "Japanese"], ["ko", "Korean"], ["zh", "Chinese"],
   ["ar", "Arabic"], ["ru", "Russian"], ["tr", "Turkish"], ["id", "Indonesian"], ["vi", "Vietnamese"],
 ];
-export const languageName = (code: string) => LANGUAGES.find(([c]) => c === code)?.[1] ?? code;
+// what people speak: also the mixed settings for Indian meetings (the engine picks between the two per sentence)
+export const SPOKEN_LANGUAGES: [string, string][] = [
+  LANGUAGES[0], LANGUAGES[1], ["en-in", "English (India)"], ["hi-en", "Hindi + English (Hinglish)"], ...LANGUAGES.slice(2),
+];
+export const languageName = (code: string) =>
+  [...LANGUAGES, ...SPOKEN_LANGUAGES].find(([c]) => c === code)?.[1] ?? code;
 
 export function initials(name: string): string {
   const clean = name.replace(/\(.*?\)/g, "").trim();

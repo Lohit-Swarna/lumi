@@ -5,7 +5,19 @@ import difflib
 import re
 from dataclasses import dataclass
 
-_FILLERS = {"hey", "hi", "hello", "ok", "okay", "so", "um", "uh", "yo", "excuse", "me", "and", "please", "oh", "well"}
+from ..speech.languages import romanize
+
+_FILLERS = {"hey", "hi", "hello", "ok", "okay", "so", "um", "uh", "yo", "excuse", "me", "and", "please", "oh", "well",
+            # Hindi / Hinglish openers ("Arey Lumi", "Suno Lumi", "Achha Lumi")
+            "arey", "arre", "arrey", "achha", "accha", "acha", "achchha", "haan", "suno", "ji", "yaar", "bhai",
+            "namaste", "sunie", "suniye"}
+# spelled like English words in Latin letters, so only fillers when written in Devanagari ("अरे", "हाँ")
+_DEVANAGARI_FILLERS = {"are", "han", "hello", "helo", "ok", "oke", "okay", "hai"}
+# strong cues: right after these, a looser match of the name is safe
+_CUES = {"hey", "ok", "okay", "hi", "hello", "yo", "arey", "arre", "arrey", "suno", "suniye", "sunie"}
+# Hindi postpositions right after the name talk *about* it: "Lumi ne kaha", "Lumi ka jawab"
+_HINDI_ABOUT = {"ne", "ka", "ki", "ke", "ko", "se", "wala", "wali", "wale"}
+_END_PUNCT = ",:!.?।"
 _AUX = {"is", "was", "are", "were", "has", "had", "have", "will", "would", "can", "could", "should", "does", "did",
         "do", "said", "says", "seems", "looks", "sounds", "might", "may", "isn't", "wasn't", "'s"}
 _QUESTION_START = re.compile(
@@ -23,7 +35,22 @@ KNOWN_MISHEARINGS: dict[str, list[str]] = {
 
 
 def _norm(word: str) -> str:
-    return re.sub(r"[^\w']", "", word.lower())
+    # Devanagari first becomes rough Latin letters (its vowel signs aren't \w): "लूमी" -> "lumi"
+    return re.sub(r"[^\w']", "", romanize(word).lower())
+
+
+def _has_devanagari(word: str) -> bool:
+    return any("\u0900" <= c <= "\u097F" for c in word)
+
+
+def _is_filler(word: str) -> bool:
+    n = _norm(word)
+    return n in _FILLERS or (_has_devanagari(word) and n in _DEVANAGARI_FILLERS)
+
+
+def _is_cue(word: str) -> bool:
+    n = _norm(word)
+    return n in _CUES or (_has_devanagari(word) and n in {"are", "hello", "helo"})
 
 
 @dataclass
@@ -66,7 +93,7 @@ class AddressDetector:
                 if self._is_name(words[i], lenient):
                     return 1
             elif [_norm(w) for w in words[i:i + len(phrase)]] == phrase and \
-                    not any(w[-1:] in ",.:;!?" for w in words[i:i + len(phrase) - 1]):  # "Lou, me and ..." is no name
+                    not any(w[-1:] in ",.:;!?।" for w in words[i:i + len(phrase) - 1]):  # "Lou, me and ..." is no name
                 return len(phrase)
         return 0
 
@@ -76,18 +103,22 @@ class AddressDetector:
             return Address(False)
         # name near the start, after optional fillers: "Hey Lumi, ..." / "Lumi what's ..."
         i = 0
-        while i < len(words) and i < 3 and _norm(words[i]) in _FILLERS and not self._match_at(words, i):
+        while i < len(words) and i < 3 and _is_filler(words[i]) and not self._match_at(words, i):
             i += 1
         if i < len(words):
-            lenient = i > 0 and _norm(words[i - 1]) in {"hey", "ok", "okay", "hi", "hello", "yo"}
+            lenient = i > 0 and _is_cue(words[i - 1])
             n = self._match_at(words, i, lenient)
             if n:
                 rest_words = words[i + n:]
-                rest = " ".join(rest_words).lstrip(",.:;!?- ").strip()
-                direct = i > 0 or words[i + n - 1][-1:] in ",:!.?" or text.rstrip().endswith("?")
+                rest = " ".join(rest_words).lstrip(",.:;!?।- ").strip()
+                direct = i > 0 or words[i + n - 1][-1:] in _END_PUNCT or text.rstrip().endswith("?")
                 # "Lumi is a nice name" talks *about* the name; "Lumi can you ..." talks *to* it
                 if not direct and rest_words and _norm(rest_words[0]) in _AUX and not (
                         len(rest_words) > 1 and _norm(rest_words[1]) in {"you", "u"}):
+                    return Address(False)
+                # "Lumi ne kaha tha..." / "लूमी का जवाब" talks about Lumi, in Hindi
+                if not (i > 0 or words[i + n - 1][-1:] in _END_PUNCT) and rest_words and \
+                        _norm(rest_words[0]) in _HINDI_ABOUT:
                     return Address(False)
                 return Address(True, rest, "name-first")
         # name at the end of a question: "..., what do you think Lumi?"
@@ -95,7 +126,7 @@ class AddressDetector:
         n = self._match_at(words, tail) or (self._match_at(words, tail - 1) if tail >= 1 else 0)
         if n and text.rstrip().endswith("?"):
             start = tail if self._match_at(words, tail) else tail - 1
-            rest = " ".join(words[:start]).rstrip(",.:;!?- ").strip()
+            rest = " ".join(words[:start]).rstrip(",.:;!?।- ").strip()
             return Address(True, rest + "?", "name-last")
         return Address(False)
 
@@ -116,8 +147,20 @@ SCREEN_REQUEST = re.compile(
     r"|\b(?:look at|see) (?:the|my|our) (?:shared )?screen\b", re.I)
 
 
+# the same in Hindi / Hinglish, matched on the rough Latin spelling so Devanagari works too:
+# "sunna band karo", "सुनना बंद करो", "recording stop kar do", "notes lena band karo", "ab mat suno"
+_HINDI_STOP = re.compile(
+    r"^\W*(?:(?:please|plz|ab|abhi|ji|bhai|yaar|aap|tum|apna|apni)[\s,]+)*"
+    r"(?:(?:sunna|sunana|suna|listening|recording|rikording|record|transcription|transkripshan|notes?|nots|likhna)"
+    r"(?:\s+(?:lena|likhna|banana|karna))?\s+(?:ab\s+|abhi\s+)?(?:band|bandh|stop)\s+"
+    r"(?:karo|kar\s+do|kardo|karein|karen|kijiye|kijie|kar\s+dijiye|kar\s+dijie|kar\s+dena|ho\s+jao)"
+    r"|(?:mat|na)\s+suno|(?:sunna|recording|rikording|record|notes?|nots)\s+(?:mat|nahi|nahin)\s+(?:karo|karna|lo|lena))"
+    r"(?:[\s,]+(?:please|plz|ji|abhi|ab|yaar))*\W*$", re.I)
+
+
 def is_stop_request(text: str) -> bool:
-    return bool(STOP_LISTENING.match((text or "").strip()))
+    t = (text or "").strip()
+    return bool(STOP_LISTENING.match(t) or _HINDI_STOP.match(romanize(t).lower()))
 
 
 def is_screen_request(text: str) -> bool:

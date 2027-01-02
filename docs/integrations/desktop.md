@@ -375,6 +375,7 @@ About > "Keep Lumi up to date", on by default), download a newer version in the 
 show "Lumi x.y.z is ready. Restart to update." with a Restart button (during a meeting only the
 panel shows it). Restart stops capture and the engine, installs (Windows: NSIS passive mode) and
 relaunches. Builds without a key (development) never check.
+Setting up the key and what the release workflow checks: [docs/release/auto-updates.md](../release/auto-updates.md).
 
 ## Tests
 

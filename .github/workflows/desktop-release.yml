@@ -15,7 +15,7 @@
 #             variables AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE
 #   Updates:  TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (`npx tauri signer generate`)
 #             + variable LUMI_UPDATER_PUBKEY (the matching public key) and optionally LUMI_UPDATE_OWNER
-#             (`owner` or `owner/repo`; default: this repository)
+#             (`owner` or `owner/repo`; default: this repository). Setup: docs/release/auto-updates.md
 #   Sign-in:  LUMI_GOOGLE_CLIENT_ID, LUMI_GOOGLE_CLIENT_SECRET, LUMI_GITHUB_CLIENT_ID, LUMI_GITHUB_CLIENT_SECRET,
 #             LUMI_MICROSOFT_CLIENT_ID, LUMI_CLAUDE_CLIENT_ID (docs/integrations/sign-in.md)
 #   Browser:  variable LUMI_EXTENSION_IDS (Chrome Web Store / Edge Add-ons IDs, comma separated)
@@ -146,6 +146,36 @@ jobs:
       - name: Install desktop dependencies
         working-directory: apps/desktop
         run: npm ci
+
+      # Auto-updates: the app trusts the public key LUMI_UPDATER_PUBKEY (compiled in) and a release signs
+      # its update files with TAURI_SIGNING_PRIVATE_KEY. Half a setup, or two keys that don't belong
+      # together, ships an app that never updates, so this fails before the long build, not after.
+      # Setting the key up: docs/release/auto-updates.md.
+      - name: Update key check
+        working-directory: apps/desktop
+        env:
+          HAS_PUBKEY: ${{ vars.LUMI_UPDATER_PUBKEY != '' && 'true' || 'false' }}
+          PUBKEY: ${{ vars.LUMI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then node --test scripts/verify-update-signature.test.mjs; fi
+          if [ "$HAS_UPDATER_KEY" != "true" ]; then
+            if [ "$HAS_PUBKEY" = "true" ]; then
+              echo "::warning::LUMI_UPDATER_PUBKEY is set but the secret TAURI_SIGNING_PRIVATE_KEY is not: this build does not update itself."
+            elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+              echo "::warning::No update key (docs/release/auto-updates.md): people who install this release will never get an update."
+            fi
+            exit 0
+          fi
+          if [ "$HAS_PUBKEY" != "true" ]; then
+            echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is set but the variable LUMI_UPDATER_PUBKEY is empty. Add the public key (the .pub file) as the repository variable LUMI_UPDATER_PUBKEY."
+            exit 1
+          fi
+          probe="$RUNNER_TEMP/update-key-probe.txt"
+          echo "Lumi ${{ steps.version.outputs.version }} update key probe" > "$probe"
+          node_modules/.bin/tauri signer sign "$probe" > /dev/null
+          node scripts/verify-update-signature.mjs file env:PUBKEY "$probe" "$probe.sig"
 
       - name: Build engine sidecar lumi-api (macOS / Linux)
         if: runner.os != 'Windows'
@@ -332,6 +362,21 @@ jobs:
         run: |
           python apps/desktop/scripts/smoke-test.py "apps/desktop/src-tauri/target/${{ matrix.target }}/release/lumi.exe" --launch --seconds 120 --version "${{ steps.version.outputs.version }}"
 
+      # Every update file (.app.tar.gz, setup.exe, .msi, .AppImage, …) must verify against the key the app
+      # trusts, exactly as the installed app checks it before installing.
+      - name: Check update signatures
+        if: env.HAS_UPDATER_KEY == 'true'
+        env:
+          PUBKEY: ${{ vars.LUMI_UPDATER_PUBKEY }}
+        run: |
+          b="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          n=0
+          while IFS= read -r sig; do
+            node apps/desktop/scripts/verify-update-signature.mjs file env:PUBKEY "${sig%.sig}" "$sig"
+            n=$((n + 1))
+          done < <(find "$b" -maxdepth 2 -type f -name '*.sig')
+          if [ "$n" = 0 ]; then echo "::error::no update signatures (.sig) were made"; exit 1; fi
+
       - name: Collect artefacts
         run: |
           out="dist-${{ matrix.target }}"
@@ -346,6 +391,44 @@ jobs:
           name: lumi-desktop-${{ matrix.target }}
           path: dist-${{ matrix.target }}/*
           if-no-files-found: error
+
+  # After the release's files and latest.json are all up (the checksums job finishes them): download each
+  # platform's update from the draft release and check it the way the installed app will. Publishing the
+  # draft makes it "latest", and installed copies then find it at
+  # https://github.com/<repository>/releases/latest/download/latest.json
+  update-feed:
+    name: Check latest.json on the draft release
+    needs: checksums
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    env:
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: apps/desktop/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: latest.json and every update file
+        if: env.HAS_UPDATER_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBKEY: ${{ vars.LUMI_UPDATER_PUBKEY }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          case "$tag" in v[0-9]*) v="${tag#v}" ;; desktop-v[0-9]*) v="${tag#desktop-v}" ;; *) v="$tag" ;; esac
+          mkdir -p feed && cd feed
+          gh release download "$tag" --pattern latest.json --repo "$GITHUB_REPOSITORY"
+          jq . latest.json
+          # a draft's files download only through the API, so fetch the ones latest.json names
+          for name in $(jq -r '.platforms[].url | split("/") | last' latest.json | sort -u); do
+            gh release download "$tag" --pattern "$name" --repo "$GITHUB_REPOSITORY" --clobber
+          done
+          node ../apps/desktop/scripts/verify-update-signature.mjs latest env:PUBKEY latest.json \
+            --version "$v" --repo "$GITHUB_REPOSITORY" --tag "$tag" --files .
 
   checksums:
     name: Checksums on the draft release

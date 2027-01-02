@@ -27,11 +27,10 @@ export function mascotSvg(extraClass = ""): string {
       </linearGradient>
       <clipPath id="${id}c"><circle cx="128" cy="128" r="84"/></clipPath>
     </defs>
-    <circle class="lumi-glow" cx="128" cy="128" r="124" fill="url(#${id}g)"/>
-    <circle class="lumi-glow-err" cx="128" cy="128" r="124" fill="url(#${id}e)"/>
+        <circle class="lumi-glow-err" cx="128" cy="128" r="124" fill="url(#${id}e)"/>
     <g class="lumi-body">
-      <circle cx="128" cy="128" r="84" fill="url(#${id}b)"/>
-      <ellipse cx="100" cy="92" rx="26" ry="15" fill="#fff" fill-opacity="0.35" transform="rotate(-24 100 92)"/>
+      <circle cx="128" cy="128" r="84" fill="#8c76f5"/>
+      <path d="M68 108c8-30 34-50 66-50 12 0 23 3 32 8-42-2-76 15-98 42z" fill="#fff" fill-opacity="0.22"/>
       <g clip-path="url(#${id}c)"><g transform="rotate(18 128 128)"><rect class="lumi-shimmer" x="-40" y="0" width="56" height="256" fill="url(#${id}s)"/></g></g>
       <g class="lumi-eyes">
         <rect class="lumi-eye" x="100" y="116" width="16" height="30" rx="8" fill="#17161f"/>

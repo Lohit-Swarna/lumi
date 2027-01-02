@@ -220,6 +220,28 @@ describe("menu bar", () => {
   });
 });
 
+describe("help page", () => {
+  it("covers installing, the first start, common problems, crashes and reporting a problem", () => {
+    document.body.dataset.page = "help";
+    render(<App page="help" />);
+    for (const name of [/Install Lumi/, /The first start/, /Common problems/, /If Lumi crashes/, /Tell us about a problem/]) {
+      expect(screen.getByRole("heading", { level: 2, name })).toBeTruthy();
+    }
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Run anyway");
+    expect(text).toContain("Open Anyway");
+    expect(text).toContain("Never anything from your meetings");
+    expect(text).toContain("Lumi never sends anything about a crash by itself");
+    const report = screen.getByRole("link", { name: "Report a problem on GitHub" });
+    expect(report.getAttribute("href")).toBe("https://github.com/Lohit-Swarna/lumi/issues/new?template=bug_report.yml");
+    expect(report.getAttribute("rel")).toContain("noopener");
+    // the header and the footer lead here
+    expect(screen.getAllByRole("link", { name: "Help" }).some((a) => a.getAttribute("href")?.endsWith("help/"))).toBe(true);
+    expect(screen.getByRole("link", { name: "Report a problem" }).getAttribute("href")).toContain("help/#report");
+    delete document.body.dataset.page;
+  });
+});
+
 describe("code signing policy", () => {
   it("says who signs, who approves and what Lumi sends, as SignPath Foundation asks", () => {
     document.body.dataset.page = "code-signing";

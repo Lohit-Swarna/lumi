@@ -1,4 +1,4 @@
-import { ArrowDownToLine, House, Moon, ShieldCheck, Sparkles, Sun, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, House, LifeBuoy, Moon, ShieldCheck, Sparkles, Sun, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { GITHUB_URL } from "../config";
 import { cn } from "../lib/cn";
@@ -13,6 +13,7 @@ const NAV: { to: Page; label: string; icon: LucideIcon }[] = [
   { to: "home", label: "Home", icon: House },
   { to: "use-cases", label: "Use cases", icon: Sparkles },
   { to: "privacy", label: "Privacy", icon: ShieldCheck },
+  { to: "help", label: "Help", icon: LifeBuoy },
 ];
 
 const iconBtn =

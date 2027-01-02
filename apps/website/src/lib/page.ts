@@ -1,5 +1,5 @@
-/** The site has five pages. Each page's HTML file says which it is and where the site's root is. */
-export type Page = "home" | "use-cases" | "privacy" | "download" | "code-signing";
+/** The site has six pages. Each page's HTML file says which it is and where the site's root is. */
+export type Page = "home" | "use-cases" | "privacy" | "download" | "code-signing" | "help";
 
 export const PAGES: { id: Page; label: string; path: string }[] = [
   { id: "home", label: "Home", path: "" },
@@ -7,6 +7,7 @@ export const PAGES: { id: Page; label: string; path: string }[] = [
   { id: "privacy", label: "Privacy", path: "privacy/" },
   { id: "download", label: "Download", path: "download/" },
   { id: "code-signing", label: "Code signing policy", path: "code-signing/" },
+  { id: "help", label: "Help", path: "help/" },
 ];
 
 export function currentPage(): Page {

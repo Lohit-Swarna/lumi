@@ -7,6 +7,7 @@ import { AccountProvider } from "./lib/account/AccountProvider";
 import { currentPage, type Page } from "./lib/page";
 import { CodeSigningPage } from "./pages/CodeSigningPage";
 import { DownloadPage } from "./pages/DownloadPage";
+import { HelpPage } from "./pages/HelpPage";
 import { HomePage } from "./pages/HomePage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { UseCasesPage } from "./pages/UseCasesPage";
@@ -17,6 +18,7 @@ const VIEWS: Record<Page, ComponentType> = {
   privacy: PrivacyPage,
   download: DownloadPage,
   "code-signing": CodeSigningPage,
+  help: HelpPage,
 };
 
 export function App({ page }: { page?: Page }) {

@@ -1,4 +1,4 @@
-import { GITHUB_URL, ISSUES_URL } from "../config";
+import { GITHUB_URL } from "../config";
 import { link } from "../lib/page";
 import { Logo } from "./Logo";
 
@@ -19,13 +19,14 @@ const GROUPS: { title: string; links: { label: string; href: string; ext?: boole
       { label: "Mac", href: link("download") },
       { label: "Linux", href: link("download") },
       { label: "Questions", href: link("download", "faq") },
+      { label: "Help", href: link("help") },
     ],
   },
   {
     title: "Open source",
     links: [
       { label: "GitHub", href: GITHUB_URL, ext: true },
-      { label: "Report a problem", href: ISSUES_URL, ext: true },
+      { label: "Report a problem", href: link("help", "report") },
       { label: "Code signing policy", href: link("code-signing") },
     ],
   },

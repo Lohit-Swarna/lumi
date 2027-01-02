@@ -5,6 +5,7 @@ import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { AccountProvider } from "./lib/account/AccountProvider";
 import { currentPage, type Page } from "./lib/page";
+import { CodeSigningPage } from "./pages/CodeSigningPage";
 import { DownloadPage } from "./pages/DownloadPage";
 import { HomePage } from "./pages/HomePage";
 import { PrivacyPage } from "./pages/PrivacyPage";
@@ -15,6 +16,7 @@ const VIEWS: Record<Page, ComponentType> = {
   "use-cases": UseCasesPage,
   privacy: PrivacyPage,
   download: DownloadPage,
+  "code-signing": CodeSigningPage,
 };
 
 export function App({ page }: { page?: Page }) {

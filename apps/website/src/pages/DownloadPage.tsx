@@ -1,5 +1,6 @@
 import { m } from "motion/react";
 import { Reveal } from "../components/ui/Reveal";
+import { link } from "../lib/page";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { Downloads } from "../sections/Downloads";
 import { FAQ } from "../sections/FAQ";
@@ -9,6 +10,58 @@ const STEPS = [
   ["Sign in", "Use the Google or GitHub account you already have. Lumi gets itself ready the first time."],
   ["Start a call", "Lumi waits at the edge of your screen and asks before it joins your next meeting."],
 ];
+
+/** What a new, free app runs into the first time, and how to get past it. Keep in step with the code signing policy page. */
+const INSTALL_HELP = [
+  {
+    name: "Mac",
+    intro: "Your Mac checks apps from outside the App Store. The first time, it says it can't check Lumi.",
+    steps: [
+      "Open Lumi once. When the message appears, choose Done.",
+      "Open System Settings, then Privacy & Security.",
+      "Scroll down to the line about Lumi and choose Open Anyway, then enter your password.",
+      "Open Lumi again and choose Open. Your Mac remembers, so this happens only once.",
+    ],
+  },
+  {
+    name: "Windows",
+    intro: "A new version can show a blue \"Windows protected your PC\" window for its first few days.",
+    steps: ["Choose More info.", "Choose Run anyway, and the installer starts."],
+  },
+];
+
+function InstallHelp() {
+  return (
+    <section id="install-help" aria-labelledby="install-help-title" className="scroll-mt-28 px-5 pb-32">
+      <div className="mx-auto max-w-[1120px]">
+        <h2 id="install-help-title" className="text-title text-ink">
+          If your computer <em>asks first.</em>
+        </h2>
+        <p className="mt-6 max-w-[640px] text-[16px] leading-relaxed text-muted">
+          Lumi is free, so it isn't in an app store. Your computer may ask you to confirm the first time you open it.{" "}
+          <a href={link("code-signing")} className="text-ink underline decoration-lilac/60 underline-offset-4 hover:text-lilac">
+            How Lumi is signed
+          </a>
+        </p>
+        <div className="mt-12 grid gap-4 md:grid-cols-2">
+          {INSTALL_HELP.map((os) => (
+            <Reveal key={os.name} className="frame-light">
+              <div className="h-full rounded-[21px] bg-[var(--card-bg)] p-7">
+                <h3 className="text-[20px] tracking-[-0.025em]">{os.name}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-muted">{os.intro}</p>
+                <ol className="mt-5 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed text-ink/85">
+                  {os.steps.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ol>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export function DownloadPage() {
   const reduced = useReducedMotion();
@@ -28,6 +81,7 @@ export function DownloadPage() {
         </m.div>
       </section>
       <Downloads />
+      <InstallHelp />
       <section aria-labelledby="steps-title" className="px-5 pb-32">
         <div className="mx-auto max-w-[1120px]">
           <h2 id="steps-title" className="text-title text-ink">

@@ -26,6 +26,7 @@ const GROUPS: { title: string; links: { label: string; href: string; ext?: boole
     links: [
       { label: "GitHub", href: GITHUB_URL, ext: true },
       { label: "Report a problem", href: ISSUES_URL, ext: true },
+      { label: "Code signing policy", href: link("code-signing") },
     ],
   },
 ];

@@ -219,3 +219,23 @@ describe("menu bar", () => {
     delete document.body.dataset.page;
   });
 });
+
+describe("code signing policy", () => {
+  it("says who signs, who approves and what Lumi sends, as SignPath Foundation asks", () => {
+    document.body.dataset.page = "code-signing";
+    render(<App page="code-signing" />);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Free code signing provided by SignPath.io, certificate by SignPath Foundation.");
+    expect(text).toMatch(/Approvers\s*Lohit Swarna/);
+    expect(text).toMatch(/Lumi doesn't send anything about you or your meetings/);
+    expect(screen.getByRole("link", { name: "Code signing policy" }).getAttribute("href")).toContain("code-signing/");
+    delete document.body.dataset.page;
+  });
+
+  it("the Download page tells Mac and Windows users how to get past the first-run question", () => {
+    render(<App page="download" />);
+    expect(screen.getByRole("heading", { name: /If your computer asks first/ })).toBeTruthy();
+    expect(document.body.textContent).toContain("Open Anyway");
+    expect(document.body.textContent).toContain("Run anyway");
+  });
+});

@@ -45,13 +45,14 @@ export default defineConfig({
     target: "es2022",
     // keep fonts as files: the CSP does not allow data: fonts
     assetsInlineLimit: 0,
-    // four pages, one app: each page's HTML says which page it is
+    // five pages, one app: each page's HTML says which page it is
     rollupOptions: {
       input: {
         main: "index.html",
         "use-cases": "use-cases/index.html",
         privacy: "privacy/index.html",
         download: "download/index.html",
+        "code-signing": "code-signing/index.html",
       },
     },
   },

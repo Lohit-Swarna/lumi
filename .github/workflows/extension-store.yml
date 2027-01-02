@@ -1,0 +1,82 @@
+# Chrome Web Store package for the Lumi extension: the upload zip (no "key" in its manifest; the store gives
+# the extension its own ID), fresh screenshots of the current build and the listing images, in one artifact
+# named lumi-chrome-web-store. Listing text, permission reasons and privacy answers:
+# docs/release/chrome-web-store.md.
+#
+# Runs on pull requests that change the extension, on tags extension-v* and by hand.
+name: extension-store
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["extension-v*"]
+  pull_request:
+    paths:
+      - "apps/extension/**"
+      - "docs/release/chrome-web-store.md"
+      - ".github/workflows/extension-store.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  store:
+    name: Chrome Web Store package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/extension
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/extension/package-lock.json
+
+      - name: Build and test
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Check the upload zip
+        run: |
+          node -e '
+            const { unzipSync, strFromU8 } = require("fflate");
+            const files = unzipSync(require("fs").readFileSync("meetmind-extension.zip"));
+            const m = JSON.parse(strFromU8(files["manifest.json"]));
+            if (m.key) throw new Error("the store zip must not carry a manifest key");
+            if (m.manifest_version !== 3) throw new Error("not Manifest V3");
+            for (const f of ["icons/icon-128.png", "background.js", "content.js", "popup.html", "sidepanel.html"])
+              if (!files[f]) throw new Error("missing " + f);
+            console.log(`${m.name} ${m.version}: ${Object.keys(files).length} files, permissions ${m.permissions.join(", ")}`);
+          '
+
+      # Screenshots of the current build (popup, side panel, options) come from the end-to-end test.
+      - name: Screenshots of this build
+        run: |
+          npx playwright-core install --with-deps chromium
+          export CHROMIUM="$(find ~/.cache/ms-playwright -name chrome -type f | head -1)"
+          npm run test:e2e
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Store images
+        run: |
+          sudo apt-get install -y fonts-inter
+          python -m pip install --quiet pillow
+          python scripts/store-assets.py
+          cp meetmind-extension.zip store/lumi-chrome-web-store.zip
+          cp ../../docs/release/chrome-web-store.md store/LISTING.md
+          ls -la store
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumi-chrome-web-store
+          path: apps/extension/store/*
+          if-no-files-found: error

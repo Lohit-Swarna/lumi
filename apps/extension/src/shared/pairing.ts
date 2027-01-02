@@ -12,10 +12,10 @@ export const NATIVE_HOST = "ai.lumi.desktop";
 export const PAIRING_KEY = "pairing";
 
 /**
- * Where "Get Lumi" sends people who do not have the app yet: the download section of the Lumi website.
- * PLACEHOLDER until the website has its final address (keep in step with apps/website/src/config.ts SITE_URL).
+ * Where "Get Lumi" sends people who do not have the app yet: the Download page of the Lumi website
+ * (keep in step with apps/website/src/config.ts SITE_URL).
  */
-export const GET_LUMI_URL = "https://lumi-ai.github.io/lumi/#download";
+export const GET_LUMI_URL = "https://lohit-swarna.github.io/lumi/download/";
 
 export interface PairedAccount {
   name: string;

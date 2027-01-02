@@ -15,7 +15,7 @@ export function menus(): Menu[] {
         { label: "Notes and to-dos", note: "Decisions and action items, with names and dates", href: link("home", "features"), icon: "list" },
         { label: "Whiteboards and docs", note: "A board or a draft on screen in one sentence", href: link("home", "features"), icon: "board" },
         { label: "Slash commands", note: "Type /summary, /actions or /translate hi", href: link("home", "hey-lumi"), icon: "slash" },
-        { label: "Hindi and Hinglish", note: "Notes in Hindi and Hinglish, on your computer", href: link("home", "hey-lumi"), icon: "languages", soon: true },
+        { label: "Hindi and Hinglish", note: "Notes in Hindi and Hinglish, on your computer", href: link("home", "hey-lumi"), icon: "languages" },
         { label: "On your phone", note: "Read past meetings on the same Wi-Fi", href: link("home", "features"), icon: "phone" },
       ],
       aside: { title: "See it in a real call", text: "Sit in on a pretend meeting and watch Lumi work.", href: link("use-cases", "demo"), cta: "Try the demo" },

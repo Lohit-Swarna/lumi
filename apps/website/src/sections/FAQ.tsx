@@ -62,11 +62,11 @@ const FAQS: { q: string; a: ReactNode }[] = [
 
 export function FAQ() {
   return (
-    <section id="faq" aria-labelledby="faq-title" className="px-5 pb-28 sm:pb-36">
-      <div className="mx-auto grid max-w-[1120px] gap-12 lg:grid-cols-[0.75fr_1.25fr] lg:gap-20">
+    <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24 px-5 pt-24 sm:px-8 sm:pt-32">
+      <div className="mx-auto grid max-w-[1152px] gap-10 lg:grid-cols-[0.75fr_1.25fr] lg:gap-20">
         <div>
-          <p className="text-[15px] font-medium text-violet-brand">Questions</p>
-          <h2 id="faq-title" className="mt-5 text-title text-ink">
+          <p className="mono text-[12px] text-muted">08<span className="px-2 opacity-40">/</span>Questions</p>
+          <h2 id="faq-title" className="mt-4 text-title text-ink">
             Good <em>questions.</em>
           </h2>
         </div>
@@ -76,7 +76,7 @@ export function FAQ() {
               <Accordion.Item key={f.q} value={`q${i}`} className="border-b border-line">
                 <Accordion.Header asChild>
                   <h3>
-                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 py-5 text-left text-[17px] tracking-[-0.015em] text-ink transition-colors hover:text-lilac">
+                    <Accordion.Trigger className="group flex w-full items-center justify-between gap-6 py-5 text-left text-[16px] text-ink transition-colors hover:text-muted">
                       {f.q}
                       <Plus size={18} strokeWidth={1.5} aria-hidden className="shrink-0 text-muted transition-transform duration-200 ease-[var(--mm-ease)] group-data-[state=open]:rotate-45" />
                     </Accordion.Trigger>

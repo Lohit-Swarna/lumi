@@ -49,7 +49,7 @@ export function UseCasesPage() {
       <section aria-labelledby="hero-title" className="relative overflow-hidden px-5 pb-24 pt-36 sm:pt-44">
         <div className="mesh overflow-hidden" aria-hidden><i /></div>
         <m.div {...fade} className="relative mx-auto max-w-[1120px] text-center">
-          <p className="text-[15px] font-medium text-violet-brand">Use cases</p>
+          <p className="mono text-[12px] text-muted">Use cases</p>
           <h1 id="hero-title" className="mx-auto mt-6 max-w-[900px] text-display text-ink">
             <span className="ink-fade">One sentence</span> <em>away.</em>
           </h1>
@@ -86,7 +86,7 @@ export function UseCasesPage() {
       <section id="rules" aria-labelledby="rules-title" className="px-5 pb-32">
         <div className="mx-auto max-w-[1120px]">
           <div className="max-w-[720px]">
-            <p className="text-[15px] font-medium text-violet-brand">Your rules</p>
+            <p className="mono text-[12px] text-muted">Your rules</p>
             <h2 id="rules-title" className="mt-5 text-title text-ink">
               You decide <em>when it joins.</em>
             </h2>
@@ -119,7 +119,7 @@ export function UseCasesPage() {
       <section id="demo" aria-labelledby="demo-title" className="px-5 pb-32">
         <div className="mx-auto max-w-[1120px]">
           <div className="max-w-[720px]">
-            <p className="text-[15px] font-medium text-violet-brand">Try it</p>
+            <p className="mono text-[12px] text-muted">Try it</p>
             <h2 id="demo-title" className="mt-5 text-title text-ink">
               Sit in on a <em>pretend meeting.</em>
             </h2>

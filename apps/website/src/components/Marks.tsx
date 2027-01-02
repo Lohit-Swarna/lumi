@@ -39,13 +39,13 @@ export function asset(path: string): string {
 }
 
 /** A product shot in the visitor's theme: the light picture on paper, the dark one in the evening. */
-export function Shot({ name, alt, width, height, className, themed = true, eager = false }: { name: string; alt: string; width: number; height: number; className?: string; themed?: boolean; eager?: boolean }) {
+export function Shot({ name, alt, width, height, className, themed = true, eager = false, suffix = "" }: { name: string; alt: string; width: number; height: number; className?: string; themed?: boolean; eager?: boolean; suffix?: string }) {
   const load = eager ? "eager" : "lazy";
   if (!themed) return <img src={asset(`shots/${name}.webp`)} alt={alt} width={width} height={height} loading={load} decoding="async" className={cn("block h-auto w-full", className)} />;
   return (
     <>
-      <img src={asset(`shots/${name}-light.webp`)} alt={alt} width={width} height={height} loading={load} decoding="async" className={cn("hidden h-auto w-full light:block", className)} />
-      <img src={asset(`shots/${name}-dark.webp`)} alt={alt} width={width} height={height} loading={load} decoding="async" className={cn("block h-auto w-full light:hidden", className)} />
+      <img src={asset(`shots/${name}-light${suffix}.webp`)} alt={alt} width={width} height={height} loading={load} decoding="async" className={cn("hidden h-auto w-full light:block", className)} />
+      <img src={asset(`shots/${name}-dark${suffix}.webp`)} alt={alt} width={width} height={height} loading={load} decoding="async" className={cn("block h-auto w-full light:hidden", className)} />
     </>
   );
 }

@@ -1,5 +1,4 @@
 import { m } from "motion/react";
-import { IconTile } from "../components/ui/IconTile";
 import { Spotlight } from "../components/ui/Spotlight";
 import { Eye, FileX, Globe, HardDrive, ShieldCheck, Trash2 } from "lucide-react";
 import { GitHubIcon } from "../components/GitHubIcon";
@@ -77,7 +76,7 @@ export function PrivacyPage() {
           {POINTS.map((p, i) => (
             <Reveal key={p.t} delay={(i % 3) * 0.05}>
               <Spotlight className="h-full rounded-2xl p-7">
-                <IconTile icon={p.icon} tone={(["violet", "rose", "sky", "mint", "amber", "ink"] as const)[i % 6]} size={42} />
+                <p.icon size={20} strokeWidth={1.5} className="text-muted" />
                 <h2 className="mt-8 text-[20px] tracking-[-0.025em]">{p.t}</h2>
                 <p className="mt-2 text-[15px] leading-relaxed text-muted">{p.d}</p>
               </Spotlight>

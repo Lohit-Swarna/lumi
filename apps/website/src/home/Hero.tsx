@@ -1,44 +1,37 @@
-import { ArrowRight } from "lucide-react";
-import { m } from "motion/react";
 import { HeroCTA } from "../components/HeroCTA";
-import { link } from "../lib/page";
-import { useReducedMotion } from "../lib/useReducedMotion";
-import { HeroArt } from "./HeroArt";
-import { WorksWith } from "./WorksWith";
+import { Shot } from "../components/Marks";
+import { LogoRow } from "./WorksWith";
 
-const ease = [0.22, 1, 0.36, 1] as const;
-
-/** The top of the home page: a confident line on the left, the product in layers on the right. */
+/** The top of the home page: a quiet headline, the downloads, and one large window of the real app. */
 export function Hero() {
-  const reduced = useReducedMotion();
-  const rise = (i: number) => (reduced ? {} : { initial: { opacity: 0, y: 22 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.8, delay: 0.08 * i, ease } });
   return (
-    <section aria-labelledby="hero-title" className="relative overflow-hidden px-5 pb-10 pt-28 sm:pt-36">
-      <div className="mesh overflow-hidden" aria-hidden><i /></div>
-      <div className="relative mx-auto grid max-w-[1240px] grid-cols-1 items-center gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-10">
-        <div className="min-w-0 text-center lg:text-left">
-          <m.a {...rise(0)} href={link("home", "hey-lumi")} className="glass group inline-flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-[13.5px] text-ink transition-colors hover:bg-fx/[0.06]">
-            <span className="rounded-full bg-gradient-to-r from-[#6a4fe6] to-[#c2407e] px-2 py-0.5 text-[12px] font-semibold text-white">New</span>
-            Slash commands in every call
-            <ArrowRight size={14} className="text-muted transition-transform group-hover:translate-x-0.5" />
-          </m.a>
-          <m.h1 {...rise(1)} id="hero-title" className="mx-auto mt-7 max-w-[14ch] text-display text-ink lg:mx-0">
-            Notes from every call, written <em>while you talk.</em>
-          </m.h1>
-          <m.p {...rise(2)} className="mx-auto mt-7 max-w-[34rem] text-[18px] leading-[1.6] text-muted sm:text-[19.5px] lg:mx-0">
-            Lumi sits at the edge of your screen. When a Meet, Teams or Zoom call starts, it asks before it joins, then writes down what was decided and
-            who's doing what. Say “Hey Lumi” and it answers, right in the call.
-          </m.p>
-          <m.div {...rise(3)} className="mt-9 flex justify-center lg:justify-start">
-            <HeroCTA center lgLeft />
-          </m.div>
+    <section aria-labelledby="hero-title" className="px-5 pt-28 sm:px-8 sm:pt-36">
+      <div className="mx-auto max-w-[1152px]">
+        <p className="inline-flex items-center gap-2.5 rounded-full border border-line py-1 pl-1.5 pr-3 text-[13px] text-muted">
+          <span className="rounded-full bg-fx/[0.08] px-2 py-px font-medium text-ink">New</span>
+          Type /summary or /actions in the call chat
+        </p>
+        <h1 id="hero-title" className="mt-7 max-w-[20ch] text-display text-ink">
+          Every call, written down. <em className="block max-sm:inline">On your computer.</em>
+        </h1>
+        <p className="mt-6 max-w-[34rem] text-[18px] leading-[1.55] text-muted sm:text-[19px]">
+          Lumi joins your calls when you say yes, then writes down <strong className="font-medium text-ink">what was decided</strong> and{" "}
+          <strong className="font-medium text-ink">who is doing what</strong>. Nothing is recorded, and nothing leaves your machine.
+        </p>
+        <div className="mt-9">
+          <HeroCTA />
         </div>
-        <m.div {...(reduced ? {} : { initial: { opacity: 0, y: 40, scale: 0.97 }, animate: { opacity: 1, y: 0, scale: 1 }, transition: { duration: 1, delay: 0.25, ease } })} className="min-w-0">
-          <HeroArt />
-        </m.div>
+        <div className="app-window fade-out mt-14 sm:mt-16 max-sm:-mr-5 max-sm:rounded-r-none max-sm:border-r-0">
+          <div className="max-sm:hidden">
+            <Shot name="app" width={2880} height={1800} eager alt="Lumi showing the Spring launch review: a short summary, the three decisions highlighted, and the meeting's numbers." />
+          </div>
+          <div className="sm:hidden">
+            <Shot name="app" suffix="-content" width={1560} height={730} eager alt="Lumi's summary of the Spring launch review, with the three decisions highlighted." />
+          </div>
+        </div>
       </div>
-      <div className="relative mt-24 sm:mt-28">
-        <WorksWith />
+      <div className="mx-auto mt-4 max-w-[1152px]">
+        <LogoRow />
       </div>
     </section>
   );

@@ -1,4 +1,4 @@
-import { AlertTriangle, AudioLines, Bot, Brain, CalendarDays, Check, CircleUserRound, Copy, DoorOpen, Download, Eye, EyeOff, Globe, History, Languages, Puzzle, ShieldCheck, Trash2, UserRoundX, Video, Wrench } from "lucide-react";
+import { AlertTriangle, AudioLines, Bot, Brain, CalendarDays, Check, CircleUserRound, Copy, DoorOpen, Download, Eye, EyeOff, Globe, History, Languages, Puzzle, Share2, ShieldCheck, Trash2, UserRoundX, Video, Wrench } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -27,6 +27,7 @@ import { AccountSummary, CallSettings, MemorySettings } from "./settings/Account
 import { CalendarSettings } from "./settings/Calendar";
 import { GuestsSettings } from "./settings/Guests";
 import { JoiningSettings } from "./settings/Joining";
+import { SharingSettings } from "./settings/Sharing";
 import { ToolsSettings } from "./settings/Tools";
 
 const SECTIONS = [
@@ -39,6 +40,7 @@ const SECTIONS = [
   { id: "guests", label: "Guests", icon: UserRoundX, group: "General" },
   { id: "memory", label: "Memory", icon: History, group: "General" },
   { id: "language", label: "Language & translation", icon: Languages, group: "General" },
+  { id: "sharing", label: "Sharing", icon: Share2, group: "General" },
   { id: "privacy", label: "Privacy & data", icon: ShieldCheck, group: "General" },
   { id: "extension", label: "Chrome extension", icon: Puzzle, group: "General" },
   { id: "models", label: "Models", icon: Brain, group: "Advanced" },
@@ -402,6 +404,10 @@ export default function SettingsPage() {
                 <div className="text-[12.5px] font-medium">Safe search</div>
                 <Segmented aria-label="Safe search" value={String(d.search.safe_search)} onChange={(v) => !readOnly && set("search.safe_search", Number(v))} options={[{ value: "0", label: "Off" }, { value: "1", label: "Moderate" }, { value: "2", label: "Strict" }]} />
               </div>
+            </Section>
+
+            <Section id="sharing" title="Sharing" description="Send a meeting's notes to Slack or Notion, or its action items to a task tool. Only when you choose.">
+              <SharingSettings disabled={readOnly} />
             </Section>
 
             <Section id="privacy" title="Privacy & data" description="Everything stays on your computer or your own server. Decide how long it is kept.">

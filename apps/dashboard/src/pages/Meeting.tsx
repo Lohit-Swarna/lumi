@@ -38,6 +38,7 @@ import { ExportMenu } from "../components/ExportMenu";
 import { ActionItemsPanel } from "../components/meeting/ActionItemsPanel";
 import { ArtifactsPanel } from "../components/meeting/ArtifactsPanel";
 import { EmailRecapButton } from "../components/meeting/EmailRecap";
+import { ShareMenu } from "../components/meeting/ShareMenu";
 import { NotesPanel } from "../components/meeting/NotesPanel";
 import { Avatar, ModeBadge, PlatformIcon, speakerColor, StatusBadge } from "../components/meeting-bits";
 import { Page } from "../components/PageHeader";
@@ -501,6 +502,7 @@ export default function MeetingPage() {
           <Button variant="outline" icon={<ClipboardCopy />} loading={recapBusy === "copy"} disabled={!!recapBusy} onClick={copyRecap}>Copy recap</Button>
           {live && inCall && <Button variant="outline" icon={<Share2 />} loading={recapBusy === "share"} disabled={!!recapBusy} onClick={shareRecap}>Share recap in the call</Button>}
           <EmailRecapButton meetingId={m.id} />
+          <ShareMenu meetingId={m.id} />
           <ExportMenu id={m.id} name={meetingTitle(m)} page={() => ({ detail: d, artifacts: state.artifacts ?? [] })} />
           {live && <Button variant="danger-soft" icon={<LogOut />} disabled={m.status === "ending"} onClick={() => setLeaveOpen(true)}>Leave</Button>}
         </div>

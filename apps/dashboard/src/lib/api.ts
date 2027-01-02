@@ -33,6 +33,11 @@ import type {
   SetupProfile,
   SetupStatus,
   SettingsPatch,
+  ShareConnection,
+  ShareEntry,
+  SharePreview,
+  ShareRequest,
+  ShareResult,
   SourceAggregate,
   StartMeetingBody,
   Stats,
@@ -271,6 +276,16 @@ export const api = {
     return Array.isArray(r) ? r : (r?.results ?? []);
   },
   account: () => request<AccountStatus>("GET", "/api/account"),
+
+  // sharing: preview first, then send (nothing is shared automatically)
+  shareConnections: async () => (await request<{ connections: ShareConnection[] }>("GET", "/api/sharing/connections")).connections,
+  connectShare: (provider: string, values: Record<string, string>) =>
+    request<ShareConnection>("PUT", `/api/sharing/connections/${enc(provider)}`, { body: { values } }),
+  disconnectShare: (provider: string) => request<void>("DELETE", `/api/sharing/connections/${enc(provider)}`),
+  testShare: (provider: string) => request<{ ok: boolean; message: string }>("POST", `/api/sharing/connections/${enc(provider)}/test`),
+  sharePreview: (id: string, body: ShareRequest) => request<SharePreview>("POST", `/api/meetings/${enc(id)}/share/preview`, { body }),
+  share: (id: string, body: ShareRequest) => request<ShareResult>("POST", `/api/meetings/${enc(id)}/share`, { body }),
+  shareHistory: async (id: string) => (await request<{ shares: ShareEntry[] }>("GET", `/api/meetings/${enc(id)}/shares`)).shares,
 
   // v3: asking about past meetings
   askMemory: (body: { question: string; meeting_ids?: string[]; days?: number }) =>

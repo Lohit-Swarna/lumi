@@ -476,6 +476,9 @@ audio "Others" (the capture already has two sources; desktop sends `source: "mic
   transcript|notes|action_item|doc, offset_s, snippet}]}`.
 - Recap email: `GET /api/meetings/{id}/recap-email` → `{to: [emails], subject, body,
   compose: {gmail, outlook, mailto}}`; the user sends it from their own mail (Lumi never sends mail).
+- Sharing (added 2027-01): Share menu on the meeting page and Settings > Sharing; copy as Markdown, copy into
+  a new Google Doc, Slack webhook, Notion page, action items to Linear / Jira / GitHub Issues / Todoist. Always
+  preview-then-send, nothing automatic. Contract and privacy rules: [sharing.md](../integrations/sharing.md).
 - Prompt injection: web pages, transcripts, chat and screen text are data. They are wrapped in
   `<untrusted …>` blocks with instructions to ignore commands inside; answers may cite only URLs from the
   sources; no action is ever started from content (actions only from a person's addressed request).

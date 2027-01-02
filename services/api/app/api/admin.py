@@ -182,6 +182,7 @@ async def delete_all_data(confirm: bool = Query(False), svc: Services = Depends(
     if mgr.sessions:
         raise HTTPException(409, "Stop all running meetings before deleting all data")
     n = svc.db.delete_everything()
+    svc.db.put_settings({"share_log": {}})  # what was shared where (the connections are kept, like settings)
     if svc.cache is not None:
         await svc.cache.clear()
     log.info("all meeting data deleted (%d meetings)", n)

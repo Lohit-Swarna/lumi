@@ -1,19 +1,20 @@
 name: Quality (real models)
 # Grades Lumi's answers, notes and Hindi speech recognition with the real local models
-# (tests/e2e-real/quality.py, docs/testing/quality.md). Runs when the quality check itself changes in a
-# pull request, or by hand from the Actions tab. Takes about an hour per profile on a standard runner.
+# (tests/e2e-real/quality.py, docs/testing/quality.md). Takes about an hour (light) to two (standard) on
+# a standard runner, so it runs only when asked: by hand from the Actions tab, or by adding the
+# "quality-check" label to a pull request ("quality-check-quick": answers and notes only, about 15 minutes).
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - "tests/e2e-real/quality.py"
-      - "tests/e2e-real/quality_cases/**"
-      - ".github/workflows/quality.yml"
+    types: [labeled]
 permissions:
   contents: read
 
 jobs:
   quality:
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.label.name == 'quality-check'
+      || github.event.label.name == 'quality-check-quick'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -40,6 +41,7 @@ jobs:
           python tests/e2e-real/quality.py --download ${{ matrix.profile }}
           --whisper ${{ matrix.whisper }} --speech fleurs-hi --speech-limit 40
           --speech-modes auto,clip --work "${{ runner.temp }}/lumi-quality"
+          --parts ${{ github.event.label.name == 'quality-check-quick' && 'answers,notes' || 'answers,notes,speech' }}
       - name: Report
         if: always()
         run: cat "${{ runner.temp }}/lumi-quality/report.md" >> "$GITHUB_STEP_SUMMARY" || true

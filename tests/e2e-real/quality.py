@@ -418,7 +418,7 @@ async def run_speech(args: argparse.Namespace, report: dict[str, Any], work: Pat
                 results.append({**summary, "rows": rows})
                 log(f"speech {model_name:16s} {set_name:10s} mode {mode:6s}: WER {pct(summary['wer'])} CER "
                     f"{pct(summary['cer'])} romanized CER {pct(summary['roman_cer'])} Urdu script "
-                    f"{pct(summary['urdu_script'])} x{summary['real_time_factor']:.2f} real time")
+                    f"{pct(summary['urdu_script'])}, {summary['real_time_factor']:.2f} s per s of audio")
     report["speech"] = results
 
 
@@ -487,12 +487,19 @@ def markdown(report: dict[str, Any]) -> str:
             out.append(f"| {r['title']} | {pct(r['score'])} | {r['decisions']} | {r['action_items']} | "
                        f"{r['owners_right']} | {', '.join(r['invented']) or 'nothing'} |")
         out.append("")
+        for r in n["meetings"]:  # what the model wrote, where it missed something
+            if r["score"] < 1.0 or r["invented"] or r["notes_in_expected_script"] is False:
+                mins = r["minutes"]
+                out += [f"**{r['title']}**: missing {json.dumps(r['missing'], ensure_ascii=False)}",
+                        f"- Overview: {str(mins.get('overview', ''))[:300]}",
+                        f"- Decisions: {json.dumps(mins.get('decisions', []), ensure_ascii=False)[:300]}",
+                        f"- Key points: {json.dumps(mins.get('key_points', []), ensure_ascii=False)[:300]}", ""]
     if report.get("speech"):
-        out += ["## Speech recognition", "", "| Model | Clips | Mode | WER | CER | Romanized CER | Urdu script | Speed |",
+        out += ["## Speech recognition", "", "| Model | Clips | Mode | WER | CER | Romanized CER | Urdu script | Seconds per second of audio |",
                 "|---|---|---|---|---|---|---|---|"]
         for s in report["speech"]:
             out.append(f"| {s['model']} | {s['set']} ({s['clips']}) | {s['mode']} | {pct(s['wer'])} | {pct(s['cer'])} | "
-                       f"{pct(s['roman_cer'])} | {pct(s['urdu_script'])} | {s['real_time_factor']:.2f}x real time |")
+                       f"{pct(s['roman_cer'])} | {pct(s['urdu_script'])} | {s['real_time_factor']:.2f} |")
         out.append("")
     out += ["## Result", "", *[f"- {c}" for c in report["verdict"]["checks"]], ""]
     return "\n".join(out)

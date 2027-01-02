@@ -68,22 +68,21 @@ export function CodeSigningPage() {
         </p>
         {!SIGNING_LIVE && (
           <p>
-            Lumi has applied for this free signing for open source projects. Signed Windows releases start once SignPath Foundation
-            accepts Lumi; until then the Windows installer is not signed.
+            Lumi is applying for this free signing for open source projects. Signed Windows releases start once SignPath Foundation
+            accepts Lumi. Until then, the Windows installer is not signed.
           </p>
         )}
         <p>
-          What gets signed: Lumi's own programs and its two installers. They are built from the public code on{" "}
-          <A href={GITHUB_URL}>GitHub</A> by an automated build, and a person approves every release before it is signed. Other open
-          source programs that come with Lumi keep their own makers' signatures.
+          What gets signed: Lumi's own programs and its two installers, built from the public code on <A href={GITHUB_URL}>GitHub</A> by
+          an automated build. A person on the team approves each release before it is signed. Other open source programs that come
+          with Lumi keep their own makers' signatures.
         </p>
         <p>Windows shows SignPath Foundation as the publisher.</p>
       </Section>
 
       <Section id="mac-title" title="Mac">
         <p>
-          Lumi for Mac is signed on this project's own build, without an Apple certificate. The first time you open it, your Mac asks
-          you to allow it. The <a href={link("download", "install-help")} className="text-ink underline decoration-lilac/60 underline-offset-4 hover:text-lilac">Download page</a> has the steps.
+          Lumi for Mac doesn't use an Apple certificate, so the first time you open it, your Mac asks you to allow it. The <a href={link("download", "install-help")} className="text-ink underline decoration-lilac/60 underline-offset-4 hover:text-lilac">Download page</a> has the steps.
         </p>
       </Section>
 
@@ -98,7 +97,7 @@ export function CodeSigningPage() {
             </div>
           ))}
         </dl>
-        <p>Everyone on the team signs in with two-factor sign-in on GitHub and on SignPath.</p>
+        <p>Team members must use two-factor sign-in on GitHub and on SignPath.</p>
       </Section>
 
       <Section id="privacy-title" title="Privacy">

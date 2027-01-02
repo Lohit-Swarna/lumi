@@ -182,24 +182,21 @@ function prefs() {
     ui.mic === "granted" ? `<span class="badge badge-green">Allowed</span>` : ui.mic === "denied" ? `<span class="badge">Not allowed yet</span>` : "";
   // Linux needs nothing allowed, so the section is left out there
   const perms = mac || win
-    ? `<h2 class="section">Let me listen</h2>
-    <ul class="perms">
-      <li><span class="ico">${ICONS.mic}</span><div class="grow"><b>Microphone ${micState}</b>
-        <p class="muted">${mac ? "macOS asks once. Choose Allow when it does." : "Make sure \u201cLet desktop apps access your microphone\u201d is on."}</p></div>
+    ? `<div class="group">
+      <div class="row"><span class="ico sm">${ICONS.mic}</span><span class="grow"><b>Microphone ${micState}</b>
+        <small class="muted">${mac ? "macOS asks once. Choose Allow when it does." : "Turn on \u201cLet desktop apps access your microphone\u201d."}</small></span>
         ${mac ? `<button class="btn" data-act="mic">${ui.mic === "checking" ? "Checking\u2026" : ui.mic === "granted" ? "Allowed" : "Allow"}</button>` : `<button class="btn" data-act="open-mic">Open settings</button>`}
-      </li>
-      ${mac ? `<li><span class="ico">${ICONS.screen}</span><div class="grow"><b>Screen &amp; System Audio Recording</b>
-        <p class="muted">Lets me notice meetings in your browser by their window title. I never record your screen.</p></div>
-        <button class="btn" data-act="open-screen">Open settings</button></li>` : ""}
-    </ul>`
+      </div>
+      ${mac ? `<div class="row"><span class="ico sm">${ICONS.screen}</span><span class="grow"><b>Screen &amp; System Audio Recording</b>
+        <small class="muted">Lets me spot meetings in your browser. I never record your screen.</small></span>
+        <button class="btn" data-act="open-screen">Open settings</button></div>` : ""}
+    </div>`
     : "";
   const policy = POLICY_CARDS.find((c) => c.value === ui.policy) ?? POLICY_CARDS[0];
   return `<div class="page prefs">
     <p class="eyebrow">Almost done</p>
     <h1>A few choices, then you're set.</h1>
-    <p class="muted lead">You can change any of this later in Settings.</p>
     ${perms}
-    <h2 class="section">How I work</h2>
     <div class="group">
       <label class="row"><span class="grow"><b>When a meeting starts</b><small class="muted">${esc(policy.detail)}</small></span>
         <select name="policy" aria-label="When a meeting starts">${POLICY_CARDS.map((c) => `<option value="${c.value}" ${ui.policy === c.value ? "selected" : ""}>${esc(c.title)}</option>`).join("")}</select></label>
@@ -210,7 +207,7 @@ function prefs() {
     </div>
     ${ui.setup.phase === "error" ? `<button class="dl-inline" data-go="download">${downloadLine()} <span class="link">See why</span></button>` : ""}
     ${ui.error ? `<p class="error">${esc(ui.error)}</p>` : ""}
-    <div class="nav"><button class="btn btn-ghost" data-go="privacy">Back</button><button class="btn btn-primary btn-lg" data-act="finish" ${ui.busy ? "disabled" : ""} autofocus>Finish</button></div>
+    <div class="nav"><button class="btn btn-ghost" data-go="privacy">Back</button><span class="small muted">You can change any of this later in Settings.</span><button class="btn btn-primary btn-lg" data-act="finish" ${ui.busy ? "disabled" : ""} autofocus>Finish</button></div>
   </div>`;
 }
 

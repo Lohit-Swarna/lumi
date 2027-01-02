@@ -565,7 +565,7 @@ try {
     assert.deepEqual(req[0], { name: "ai.lumi.desktop", msg: { type: "pair", version: 1 } });
     assert.equal(hub.storage.local.pairing.status, "missing");
     await panel4.getByRole("button", { name: /Get Lumi/ }).click();
-    await until(() => hub.createdTabs.some((u) => /#download$/.test(u)), { message: "download page opened" });
+    await until(() => hub.createdTabs.includes("https://lohit-swarna.github.io/lumi/download/"), { message: "download page opened" });
     await plainCheck(panel4, "side panel, Lumi not installed");
     const pp = await hub.openExtPage(`popup.html?tabId=${pairTab.tabId}&theme=dark`, "ext", { width: 360, height: 600 });
     await pp.getByText("Open Lumi on this computer").first().waitFor();

@@ -10,10 +10,20 @@ const FIELDS: Record<string, ShareConnection["fields"]> = {
   jira: [{ key: "api_token", label: "API token", secret: true, required: true, placeholder: "", hint: "" }],
   github: [{ key: "token", label: "Access token", secret: true, required: true, placeholder: "github_pat_…", hint: "" }],
   todoist: [{ key: "token", label: "API token", secret: true, required: true, placeholder: "", hint: "" }],
+  discord: [{ key: "webhook_url", label: "Webhook address", secret: true, required: true, placeholder: "https://discord.com/api/webhooks/…", hint: "" }],
+  confluence: [{ key: "api_token", label: "API token", secret: true, required: true, placeholder: "", hint: "" }],
+  asana: [{ key: "token", label: "Personal access token", secret: true, required: true, placeholder: "", hint: "" }],
+  trello: [{ key: "token", label: "Token", secret: true, required: true, placeholder: "", hint: "" }],
+  clickup: [{ key: "token", label: "Personal API token", secret: true, required: true, placeholder: "pk_…", hint: "" }],
+  hubspot: [{ key: "token", label: "Private app access token", secret: true, required: true, placeholder: "pat-…", hint: "" }],
+  salesforce: [{ key: "client_secret", label: "Consumer secret", secret: true, required: true, placeholder: "", hint: "" }],
+  webhook: [{ key: "url", label: "Webhook address", secret: true, required: true, placeholder: "https://hooks.zapier.com/hooks/catch/…", hint: "" }],
 };
 const LABELS: Record<string, [string, ShareConnection["kind"]]> = {
   slack: ["Slack", "message"], notion: ["Notion", "page"], linear: ["Linear", "tasks"], jira: ["Jira", "tasks"],
-  github: ["GitHub Issues", "tasks"], todoist: ["Todoist", "tasks"],
+  github: ["GitHub Issues", "tasks"], todoist: ["Todoist", "tasks"], discord: ["Discord", "message"],
+  confluence: ["Confluence", "page"], asana: ["Asana", "tasks"], trello: ["Trello", "tasks"], clickup: ["ClickUp", "tasks"],
+  hubspot: ["HubSpot", "crm"], salesforce: ["Salesforce", "crm"], webhook: ["Webhook", "webhook"],
 };
 
 export function demoShareConnections(): ShareConnection[] {
@@ -23,7 +33,7 @@ export function demoShareConnections(): ShareConnection[] {
 }
 
 export function demoConnectShare(): never {
-  throw new ApiError(400, "The demo can only copy notes. Set up Slack, Notion and task tools in the Lumi app.");
+  throw new ApiError(400, "The demo can only copy notes. Set up Slack, Notion, task tools, CRMs and webhooks in the Lumi app.");
 }
 
 export function demoSharePreview(d: MeetingDetail, target: ShareTarget): SharePreview {

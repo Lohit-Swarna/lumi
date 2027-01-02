@@ -105,21 +105,25 @@ class SharingService:
         if p and cfg is None:
             warnings.append(f"{p.label} isn't set up yet. Add it in Settings > Sharing.")
         empty = (not tasks) if kind == "tasks" else c.is_empty()
+        extra = p.preview_extra(c, md) if p else {}
         out: dict[str, Any] = {
             "target": target, "label": p.label if p else LOCAL_TARGETS[target], "kind": kind,
             "destination": destination, "connected": bool(cfg) if p else True,
             "include": inc, "markdown": md, "tasks": tasks,
             "all_items": share_content.open_action_items(meeting) if kind == "tasks" else [],
             "warnings": warnings, "empty": empty,
-            "preview_id": self._fingerprint(target, destination, md, tasks),
+            "preview_id": self._fingerprint(target, destination, md, tasks, extra),
+            **extra,
         }
         if target == "google_docs":
             out["html"] = render.to_html(c)
         return out
 
     @staticmethod
-    def _fingerprint(target: str, destination: str, md: str, tasks: list[dict[str, Any]]) -> str:
-        blob = json.dumps({"t": target, "d": destination, "m": md, "k": tasks}, sort_keys=True, ensure_ascii=False)
+    def _fingerprint(target: str, destination: str, md: str, tasks: list[dict[str, Any]],
+                     extra: dict[str, Any] | None = None) -> str:
+        blob = json.dumps({"t": target, "d": destination, "m": md, "k": tasks, **({"x": extra} if extra else {})},
+                          sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(blob.encode()).hexdigest()[:32]
 
     async def send(self, meeting: Any, target: str, preview_id: str, include: dict[str, Any] | None = None,

@@ -6,13 +6,8 @@ import { Field, Input } from "../../components/ui/input";
 import { toast } from "../../components/ui/toast";
 import { useApi } from "../../hooks/useApi";
 import { api, isUnsupported } from "../../lib/api";
+import { KIND_GROUPS } from "../../lib/sharing";
 import type { ShareConnection } from "../../lib/types";
-
-const KIND_LINE: Record<ShareConnection["kind"], string> = {
-  message: "Posts the notes to one channel.",
-  page: "Saves each meeting as a page.",
-  tasks: "Turns action items into tasks.",
-};
 
 /**
  * Settings > Sharing: the places meeting notes can go. Keys stay on the computer (or team server) that runs
@@ -30,25 +25,34 @@ export function SharingSettings({ disabled }: { disabled?: boolean }) {
         Nothing is shared by itself: you pick a meeting, look at exactly what would go, then send it. Copying as Markdown
         and into Google Docs needs no setup. On a team server, these connections are shared by everyone who uses it.
       </p>
-      <ul className="divide-y divide-line rounded-sm border border-line">
-        {(list.data ?? []).map((c) => (
-          <li key={c.id} className="px-3 py-2.5">
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-[13px] font-medium">
-                  {c.label}
-                  {c.connected && <Badge tone="green"><CheckCircle2 className="size-3" />Connected</Badge>}
-                </div>
-                <div className="text-[12px] text-muted">{c.connected ? c.destination : KIND_LINE[c.kind]}</div>
-              </div>
-              <Button variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(open === c.id ? null : c.id)}>
-                {open === c.id ? "Close" : c.connected ? "Change" : "Set up"}
-              </Button>
-            </div>
-            {open === c.id && <ConnectionForm c={c} disabled={disabled} onDone={() => { setOpen(null); void list.reload(); }} />}
-          </li>
-        ))}
-      </ul>
+      {KIND_GROUPS.map((g) => {
+        const items = (list.data ?? []).filter((c) => c.kind === g.kind);
+        if (!items.length) return null;
+        return (
+          <section key={g.kind} aria-label={g.title}>
+            <h4 className="mb-1.5 text-[11.5px] font-medium uppercase tracking-wide text-faint">{g.title}</h4>
+            <ul className="divide-y divide-line rounded-sm border border-line">
+              {items.map((c) => (
+                <li key={c.id} className="px-3 py-2.5">
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-[13px] font-medium">
+                        {c.label}
+                        {c.connected && <Badge tone="green"><CheckCircle2 className="size-3" />Connected</Badge>}
+                      </div>
+                      <div className="text-[12px] text-muted">{c.connected ? c.destination : g.line}</div>
+                    </div>
+                    <Button variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(open === c.id ? null : c.id)}>
+                      {open === c.id ? "Close" : c.connected ? "Change" : "Set up"}
+                    </Button>
+                  </div>
+                  {open === c.id && <ConnectionForm c={c} disabled={disabled} onDone={() => { setOpen(null); void list.reload(); }} />}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -145,7 +145,7 @@ export default function AskPage() {
         {!unsupported && history.length === 0 && (
           <Card>
             <EmptyState icon={<MessagesSquare />} title="Ask anything about past meetings">
-              For example: “Who is benchmarking the vector index?” or “What did Northwind ask for?”
+              For example: “Who is booking Riverside Hall?” or “What did Northwind ask for?”
             </EmptyState>
           </Card>
         )}

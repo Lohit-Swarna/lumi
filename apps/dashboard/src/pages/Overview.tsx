@@ -157,20 +157,20 @@ export default function OverviewPage() {
 
   return (
     <Page>
-      <PageHeader title="Overview" description={`${greeting}. Here is what Lumi has been doing this week.`} />
+      <PageHeader title={greeting} description="Here is your week with Lumi so far." />
 
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-3 xl:grid-cols-5">
         <StatTile label="Meetings" icon={<Video />} loading={loading} value={num(s?.meetings_total)}
           sub={s ? (s.meetings_live ? <span className="text-ok">{s.meetings_live} live now</span> : "None live") : undefined}
           spark={days.length > 1 && <Sparkline values={days.map((d) => d.meetings)} tone="blue" />} />
-        <StatTile label="Minutes transcribed" icon={<Clock />} loading={loading} value={num(s?.minutes_transcribed)}
-          sub={s && !Number.isNaN(s.minutes_transcribed) ? `${(s.minutes_transcribed / 60).toFixed(0)} hours of audio` : stats.unsupported ? "Needs a newer server" : undefined} />
+        <StatTile label="Minutes written down" icon={<Clock />} loading={loading} value={num(s?.minutes_transcribed)}
+          sub={s && !Number.isNaN(s.minutes_transcribed) ? `About ${(s.minutes_transcribed / 60).toFixed(0)} hours of talk` : stats.unsupported ? "Needs a newer server" : undefined} />
         <StatTile label="Questions answered" icon={<MessageCircleQuestion />} loading={loading} value={num(s?.questions_answered)}
           sub={stats.unsupported ? "Needs a newer server" : days.length ? `${days.reduce((a, d) => a + d.questions, 0)} this week` : undefined}
           spark={days.length > 1 && !stats.unsupported && <Sparkline values={days.map((d) => d.questions)} />} />
-        <StatTile label="Web searches" icon={<Globe />} loading={loading} value={num(s?.searches)} sub={s && !Number.isNaN(s.searches) ? "Looked up while answering" : undefined} />
-        <StatTile label="Avg. answer latency" icon={<Gauge />} loading={loading} value={s ? ms(s.avg_answer_latency_ms) : "—"}
-          sub={s && !Number.isNaN(s.avg_answer_latency_ms) ? (s.avg_answer_latency_ms <= 2500 ? <span className="text-ok">Within target</span> : <span className="text-warn">Above 2.5 s target</span>) : undefined} />
+        <StatTile label="Things looked up" icon={<Globe />} loading={loading} value={num(s?.searches)} sub={s && !Number.isNaN(s.searches) ? "To check an answer" : undefined} />
+        <StatTile label="Time to answer" icon={<Gauge />} loading={loading} value={s ? ms(s.avg_answer_latency_ms) : "—"}
+          sub={s && !Number.isNaN(s.avg_answer_latency_ms) ? (s.avg_answer_latency_ms <= 2500 ? <span className="text-ok">Quick, on average</span> : <span className="text-warn">Slower than usual</span>) : undefined} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -205,7 +205,7 @@ export default function OverviewPage() {
               </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {[["/meetings", "All meetings"], ["/summaries", "Summaries"], ["/sources", "Sources"], ["/activity", "Agent activity"]].map(([to, label]) => (
+              {[["/meetings", "All meetings"], ["/summaries", "Summaries"], ["/sources", "Sources"], ["/activity", "What Lumi did"]].map(([to, label]) => (
                 <Link key={to} to={to} className={cn("group flex h-9 items-center justify-between rounded-sm border border-line bg-surface-2 px-3 text-[12.5px] text-muted transition-colors hover:border-line-strong hover:text-fg")}>
                   {label}<ArrowUpRight className="size-3.5 text-faint group-hover:text-fg" />
                 </Link>

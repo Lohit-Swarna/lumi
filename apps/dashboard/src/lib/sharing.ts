@@ -4,25 +4,42 @@
  * into, so Lumi needs no Google permission for it. The other places go through the engine, always after a
  * preview the person has seen.
  */
-import type { ShareConnection, SharePart, ShareTarget } from "./types";
+import type { ShareConnection, ShareKind, SharePart, ShareTarget } from "./types";
 
 export interface TargetInfo {
   id: ShareTarget;
   label: string;
   /** what the menu says it does */
   action: string;
-  kind: "copy" | "message" | "page" | "tasks";
+  kind: "copy" | ShareKind;
 }
 
 export const SHARE_TARGETS: TargetInfo[] = [
   { id: "markdown", label: "Markdown", action: "Copy as Markdown", kind: "copy" },
   { id: "google_docs", label: "Google Docs", action: "Copy into a new Google Doc", kind: "copy" },
   { id: "slack", label: "Slack", action: "Post to Slack", kind: "message" },
+  { id: "discord", label: "Discord", action: "Post to Discord", kind: "message" },
   { id: "notion", label: "Notion", action: "Save as a Notion page", kind: "page" },
+  { id: "confluence", label: "Confluence", action: "Save as a Confluence page", kind: "page" },
   { id: "linear", label: "Linear", action: "Action items to Linear", kind: "tasks" },
   { id: "jira", label: "Jira", action: "Action items to Jira", kind: "tasks" },
   { id: "github", label: "GitHub Issues", action: "Action items to GitHub", kind: "tasks" },
   { id: "todoist", label: "Todoist", action: "Action items to Todoist", kind: "tasks" },
+  { id: "asana", label: "Asana", action: "Action items to Asana", kind: "tasks" },
+  { id: "trello", label: "Trello", action: "Action items to Trello", kind: "tasks" },
+  { id: "clickup", label: "ClickUp", action: "Action items to ClickUp", kind: "tasks" },
+  { id: "hubspot", label: "HubSpot", action: "Log in HubSpot", kind: "crm" },
+  { id: "salesforce", label: "Salesforce", action: "Log in Salesforce", kind: "crm" },
+  { id: "webhook", label: "Webhook", action: "Send to a webhook", kind: "webhook" },
+];
+
+/** How Settings > Sharing groups the places, in this order. */
+export const KIND_GROUPS: { kind: ShareKind; title: string; line: string }[] = [
+  { kind: "message", title: "Chat", line: "Posts the notes to one channel." },
+  { kind: "page", title: "Docs and wikis", line: "Saves each meeting as a page." },
+  { kind: "tasks", title: "Task tools", line: "Turns action items into tasks." },
+  { kind: "crm", title: "CRM", line: "Logs the meeting on your CRM." },
+  { kind: "webhook", title: "Automation", line: "Sends the notes as data to Zapier, Make or your own app." },
 ];
 
 export const PART_LABELS: [SharePart, string][] = [

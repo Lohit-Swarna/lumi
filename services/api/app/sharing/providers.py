@@ -3,6 +3,7 @@
 * Slack: an incoming webhook for one channel (``https://hooks.slack.com/services/…``).
 * Notion: an internal integration's secret and the page the notes go under.
 * Linear, Jira Cloud, GitHub Issues, Todoist: one task per open action item.
+* More in ``integrations.py``: Discord, Confluence, Asana, Trello, ClickUp, HubSpot, Salesforce, webhooks.
 
 Credentials only ever go to the provider's own host: Slack webhooks must be on ``hooks.slack.com`` and
 Jira sites on ``*.atlassian.net``, so a pasted address can't send notes or keys anywhere else.
@@ -48,7 +49,7 @@ class Field:
 class Provider:
     id: str
     label: str
-    kind: str  # "message" | "page" | "tasks"
+    kind: str  # "message" | "page" | "tasks" | "crm" | "webhook"
     fields: list[Field] = field(default_factory=list)
     help_url: str = ""
 
@@ -81,6 +82,10 @@ class Provider:
                 "values": values, "secrets_set": secrets,
                 "destination": self.destination(cfg) if cfg else "",
                 "connected_at": (cfg or {}).get("connected_at")}
+
+    def preview_extra(self, c: ShareContent, md: str) -> dict[str, Any]:
+        """Anything the preview shows besides the Markdown (a webhook's JSON, for example)."""
+        return {}
 
     # ---------------------------------------------------------------- network
     async def check(self, http: httpx.AsyncClient, cfg: dict[str, Any]) -> str:
@@ -399,3 +404,9 @@ class Todoist(TaskProvider):
 
 
 PROVIDERS: dict[str, Provider] = {p.id: p for p in (Slack(), Notion(), Linear(), Jira(), GitHubIssues(), Todoist())}
+
+# Discord, Confluence, Asana, Trello, ClickUp, HubSpot, Salesforce and the webhook live in
+# integrations.py, which builds on the classes above (so it is imported last).
+from .integrations import MORE  # noqa: E402
+
+PROVIDERS.update({p.id: p for p in MORE})

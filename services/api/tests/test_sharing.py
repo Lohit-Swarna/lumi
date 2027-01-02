@@ -243,7 +243,8 @@ def share(client, mid, target, **kw):
 
 def test_connections_api(client, services):
     r = client.get("/api/sharing/connections").json()["connections"]
-    assert {c["id"] for c in r} == {"slack", "notion", "linear", "jira", "github", "todoist"}
+    assert {c["id"] for c in r} == {"slack", "notion", "linear", "jira", "github", "todoist", "discord", "confluence",
+                                    "asana", "trello", "clickup", "hubspot", "salesforce", "webhook"}
     assert not any(c["connected"] for c in r)
     bad = client.put("/api/sharing/connections/slack", json={"values": {"webhook_url": "https://example.com/x"}})
     assert bad.status_code == 400 and "Slack webhook" in bad.json()["detail"]

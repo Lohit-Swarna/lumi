@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronDown, ClipboardCopy, FileText, ListTodo, MessageSquare, NotebookPen, Settings2, Share2 } from "lucide-react";
+import { AlertTriangle, BriefcaseBusiness, ChevronDown, ClipboardCopy, FileText, ListTodo, MessageSquare, NotebookPen, Settings2, Share2, Webhook } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
@@ -15,6 +15,8 @@ const ICONS: Record<TargetInfo["kind"], ReactNode> = {
   message: <MessageSquare />,
   page: <NotebookPen />,
   tasks: <ListTodo />,
+  crm: <BriefcaseBusiness />,
+  webhook: <Webhook />,
 };
 
 /**
@@ -43,7 +45,7 @@ export function ShareMenu({ meetingId, trigger }: { meetingId: string; trigger?:
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
-                <Link to="/settings#sharing"><Settings2 />Set up Slack, Notion and more<MenuHint>{notSetUp.length}</MenuHint></Link>
+                <Link to="/settings#sharing"><Settings2 />Set up more apps<MenuHint>{notSetUp.length}</MenuHint></Link>
               </DropdownMenuItem>
             </>
           )}
@@ -169,7 +171,14 @@ export function ShareDialog({ meetingId, target, onClose }: { meetingId: string;
                     </label>
                   ))}
                 </fieldset>
-                <pre aria-label="Preview" className="max-h-72 overflow-auto whitespace-pre-wrap rounded-sm border border-line bg-surface-2 p-3 font-sans text-[12.5px] leading-relaxed text-fg">{preview.markdown}</pre>
+                {preview.payload ? (
+                  <>
+                    <p className="text-[12px] text-muted">Sent as JSON data, with a copy of the notes as Markdown. Parts you untick are sent empty.</p>
+                    <pre aria-label="Preview" className="max-h-72 overflow-auto whitespace-pre-wrap rounded-sm border border-line bg-surface-2 p-3 font-mono text-[11.5px] leading-relaxed text-fg">{JSON.stringify({ ...preview.payload, markdown: "…" }, null, 2)}</pre>
+                  </>
+                ) : (
+                  <pre aria-label="Preview" className="max-h-72 overflow-auto whitespace-pre-wrap rounded-sm border border-line bg-surface-2 p-3 font-sans text-[12.5px] leading-relaxed text-fg">{preview.markdown}</pre>
+                )}
               </>
             )}
           </div>

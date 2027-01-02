@@ -593,7 +593,11 @@ export type LiveEventType = LiveEvent["type"];
 
 // ------------------------------------------------------------------ sharing (docs/integrations/sharing.md)
 
-export type ShareProviderId = "slack" | "notion" | "linear" | "jira" | "github" | "todoist";
+export type ShareProviderId =
+  | "slack" | "discord" | "notion" | "confluence" | "linear" | "jira" | "github" | "todoist" | "asana" | "trello" | "clickup"
+  | "hubspot" | "salesforce" | "webhook";
+/** message: a chat channel; page: a new page; tasks: one task per action item; crm: logged on a CRM record; webhook: JSON to another app */
+export type ShareKind = "message" | "page" | "tasks" | "crm" | "webhook";
 export type ShareTarget = "markdown" | "google_docs" | ShareProviderId;
 export type SharePart = "summary" | "decisions" | "action_items" | "questions" | "notes" | "docs" | "transcript";
 
@@ -610,7 +614,7 @@ export interface ShareField {
 export interface ShareConnection {
   id: ShareProviderId;
   label: string;
-  kind: "message" | "page" | "tasks";
+  kind: ShareKind;
   help_url: string;
   fields: ShareField[];
   connected: boolean;
@@ -630,12 +634,14 @@ export interface ShareTask {
 export interface SharePreview {
   target: ShareTarget;
   label: string;
-  kind: "copy" | "message" | "page" | "tasks";
+  kind: "copy" | ShareKind;
   destination: string;
   connected: boolean;
   include: Record<SharePart, boolean>;
   markdown: string;
   html?: string;
+  /** webhook only: the JSON that is sent (plus the time it is sent) */
+  payload?: Record<string, unknown>;
   tasks: ShareTask[];
   all_items: ShareTask[];
   warnings: string[];

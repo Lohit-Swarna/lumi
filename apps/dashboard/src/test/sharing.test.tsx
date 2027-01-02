@@ -36,7 +36,7 @@ describe("sharing helpers", () => {
   it("lists copying always and other apps once they're set up", () => {
     const { ready, notSetUp } = menuTargets([conn({ connected: true }), conn({ id: "notion", label: "Notion", kind: "page" })]);
     expect(ready.map((t) => t.id)).toEqual(["markdown", "google_docs", "slack"]);
-    expect(notSetUp.map((t) => t.id)).toEqual(["notion", "linear", "jira", "github", "todoist"]);
+    expect(notSetUp.map((t) => t.id)).toEqual(["discord", "notion", "confluence", "linear", "jira", "github", "todoist", "asana", "trello", "clickup", "hubspot", "salesforce", "webhook"]);
     expect(menuTargets(undefined).ready.map((t) => t.id)).toEqual(["markdown", "google_docs"]);
   });
 
@@ -117,6 +117,38 @@ describe("Settings > Sharing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save and check" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith("slack", { webhook_url: "", channel: "#team" }));
     await waitFor(() => expect(test).toHaveBeenCalledWith("slack"));
+  });
+
+  it("groups the places by what they do", async () => {
+    vi.spyOn(api, "shareConnections").mockResolvedValue([
+      conn({}),
+      conn({ id: "discord", label: "Discord" }),
+      conn({ id: "asana", label: "Asana", kind: "tasks" }),
+      conn({ id: "hubspot", label: "HubSpot", kind: "crm", connected: true, destination: "HubSpot deal 42" }),
+      conn({ id: "webhook", label: "Webhook", kind: "webhook" }),
+    ]);
+    wrap(<SharingSettings />);
+    const chat = await screen.findByRole("region", { name: "Chat" });
+    expect(chat).toHaveTextContent("Slack");
+    expect(chat).toHaveTextContent("Discord");
+    expect(screen.getByRole("region", { name: "Task tools" })).toHaveTextContent("Asana");
+    expect(screen.getByRole("region", { name: "CRM" })).toHaveTextContent("HubSpot deal 42");
+    expect(screen.getByRole("region", { name: "Automation" })).toHaveTextContent("Zapier, Make");
+    expect(screen.queryByRole("region", { name: "Docs and wikis" })).toBeNull();
+  });
+});
+
+describe("webhook preview", () => {
+  it("shows the JSON that would be sent", async () => {
+    vi.spyOn(api, "sharePreview").mockResolvedValue(preview({
+      target: "webhook", label: "Webhook", kind: "webhook", destination: "Webhook (Zapier)",
+      payload: { event: "meeting.shared", decisions: ["Lisbon in March"], markdown: "# Offsite planning" },
+    }));
+    wrap(<ShareDialog meetingId="m1" target="webhook" onClose={() => {}} />);
+    const pre = await screen.findByLabelText("Preview");
+    expect(pre).toHaveTextContent('"event": "meeting.shared"');
+    expect(pre).toHaveTextContent("Lisbon in March");
+    expect(screen.getByRole("button", { name: "Send to Webhook (Zapier)" })).toBeEnabled();
   });
 });
 

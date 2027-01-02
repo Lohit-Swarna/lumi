@@ -202,7 +202,7 @@ retention job (and at start-up).
 
 Connections (`/api/sharing/connections…`) and preview-then-send shares of one meeting
 (`POST /api/meetings/{id}/share/preview`, `POST /api/meetings/{id}/share`, `GET /api/meetings/{id}/shares`):
-see [docs/integrations/sharing.md](../integrations/sharing.md#api). Not in the extension token's scope.
+see [docs/integrations/sharing.md](../integrations/sharing.md#api) (chat, docs, task tools, CRMs and webhooks). Not in the extension token's scope.
 
 ### Phone reading
 

@@ -13,6 +13,11 @@
 #   Windows:  WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD
 #             or Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET with the
 #             variables AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE
+#             or SignPath Foundation (free for open source; tags only): SIGNPATH_API_TOKEN with the variable
+#             SIGNPATH_ORGANIZATION_ID and optionally SIGNPATH_PROJECT_SLUG (default lumi) and
+#             SIGNPATH_POLICY_SLUG (default release-signing). See docs/release/windows-signing.md.
+#   macOS without a certificate: the app is ad-hoc signed, so Macs offer "Open Anyway" instead of
+#             calling it damaged (apps/website Download page has the steps for users).
 #   Updates:  TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (`npx tauri signer generate`)
 #             + variable LUMI_UPDATER_PUBKEY (the matching public key) and optionally LUMI_UPDATE_OWNER
 #             (`owner` or `owner/repo`; default: this repository)
@@ -49,9 +54,11 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    # Windows waits for two SignPath approvals on a tag, so it gets more time.
+    timeout-minutes: ${{ matrix.timeout || 120 }}
     permissions:
       contents: write # tauri-action uploads to the draft release (tags only)
+      actions: read # SignPath's action reads the uploaded artifact (Windows, tags only)
     strategy:
       fail-fast: false
       matrix:
@@ -68,6 +75,7 @@ jobs:
             runner: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis,msi
+            timeout: 300
           - name: Linux x86_64
             runner: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
@@ -81,6 +89,8 @@ jobs:
       NO_STRIP: "true"
       HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' && 'true' || 'false' }}
       HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' && 'true' || 'false' }}
+      # SignPath signs release builds only: every request waits for a person's approval.
+      HAS_SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' && startsWith(github.ref, 'refs/tags/') && 'true' || 'false' }}
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && 'true' || 'false' }}
       # read at compile time by the app (option_env!)
       LUMI_GOOGLE_CLIENT_ID: ${{ secrets.LUMI_GOOGLE_CLIENT_ID }}
@@ -206,16 +216,17 @@ jobs:
       - name: Build configuration
         run: |
           mkdir -p "$RUNNER_TEMP/tauri"
-          args="--target ${{ matrix.target }} --bundles ${{ matrix.bundles }}"
+          config=""
           if [ "$HAS_UPDATER_KEY" = "true" ]; then
             echo '{"bundle": {"createUpdaterArtifacts": true}}' > "$RUNNER_TEMP/tauri/updater.json"
-            args="$args --config $RUNNER_TEMP/tauri/updater.json"
+            config="--config $RUNNER_TEMP/tauri/updater.json"
           fi
-          echo "TAURI_ARGS=$args" >> "$GITHUB_ENV"
+          echo "TAURI_ARGS=--target ${{ matrix.target }} --bundles ${{ matrix.bundles }} $config" >> "$GITHUB_ENV"
+          echo "TAURI_CONFIG_ARGS=$config" >> "$GITHUB_ENV"
 
       # Authenticode with a .pfx: import it and point the bundler at its thumbprint.
       - name: Windows code signing (certificate)
-        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERT == 'true'
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH != 'true' && env.HAS_WINDOWS_CERT == 'true'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -234,7 +245,7 @@ jobs:
       # Azure Trusted Signing (placeholder values come from repository variables): the bundler calls
       # trusted-signing-cli for every file it signs.
       - name: Windows code signing (Azure Trusted Signing)
-        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERT != 'true' && env.HAS_AZURE_SIGNING == 'true'
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH != 'true' && env.HAS_WINDOWS_CERT != 'true' && env.HAS_AZURE_SIGNING == 'true'
         shell: pwsh
         env:
           AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
@@ -261,7 +272,11 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [ -z "$APPLE_CERTIFICATE" ]; then
-            echo "::warning::No Apple Developer ID certificate: the macOS build is unsigned and not notarized."
+            # Ad-hoc signature ("-"): free, needs no Apple account. Apple silicon Macs refuse a downloaded app
+            # without any signature ("damaged"); with an ad-hoc one they offer Open Anyway in Privacy & Security.
+            echo '{"bundle": {"macOS": {"signingIdentity": "-"}}}' > "$RUNNER_TEMP/tauri/adhoc.json"
+            echo "TAURI_ARGS=$TAURI_ARGS --config $RUNNER_TEMP/tauri/adhoc.json" >> "$GITHUB_ENV"
+            echo "::warning::No Apple Developer ID certificate: the macOS build is ad-hoc signed and not notarized."
             exit 0
           fi
           for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
@@ -279,6 +294,8 @@ jobs:
       # prompts (microphone, screen & system audio recording) are in src-tauri/Info.plist.
       # For a tag the build goes to a draft release, together with latest.json (auto-updates).
       - name: Build (tauri-action)
+        # Windows with SignPath builds in the steps below instead (two signing requests, then the upload).
+        if: runner.os != 'Windows' || env.HAS_SIGNPATH != 'true'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -304,6 +321,157 @@ jobs:
           prerelease: false
           includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}
           updaterJsonPreferNsis: true
+
+      # ------------------------------------------------------------------------- Windows: SignPath
+      # With SIGNPATH_API_TOKEN set and a tag, SignPath Foundation's free open source certificate signs
+      # the Windows build. Signing waits for a person to approve each request on signpath.io, which the
+      # bundler can't do from inside its build, so Windows is built in two halves:
+      #   1. Lumi's own programs (lumi.exe, the engine lumi-api.exe) are built, sent to SignPath and put back
+      #      signed, so the copies inside the installers are signed too (Smart App Control checks each one);
+      #   2. the installers are made from those programs, sent to SignPath, and uploaded to the draft release.
+      # SignPath signs only what this repository builds: the bundled llama and Piper folders keep their
+      # own publishers' signatures (or none). The artifact configurations are in .signpath/.
+      - name: Build Lumi's programs, no installers yet (Windows, SignPath)
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        working-directory: apps/desktop
+        run: npx tauri build --no-bundle --target ${{ matrix.target }} $TAURI_CONFIG_ARGS
+
+      - name: Collect the programs to sign (Windows, SignPath)
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        run: |
+          rel="apps/desktop/src-tauri/target/${{ matrix.target }}/release"
+          mkdir -p signpath/programs
+          cp "$rel/lumi.exe" "$rel/lumi-api.exe" signpath/programs/
+          ls -la signpath/programs
+
+      - name: Upload the programs for signing
+        id: programs-unsigned
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signpath-programs-${{ matrix.target }}
+          path: signpath/programs/*
+          if-no-files-found: error
+
+      - name: Sign the programs (SignPath, approve on signpath.io)
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'lumi' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.programs-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 5400
+          output-artifact-directory: signpath/programs-signed
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+
+      - name: Put the signed programs in place (Windows, SignPath)
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        run: |
+          rel="apps/desktop/src-tauri/target/${{ matrix.target }}/release"
+          cp signpath/programs-signed/lumi.exe "$rel/lumi.exe"
+          cp signpath/programs-signed/lumi-api.exe "$rel/lumi-api.exe"
+          # the installers may take the engine from either place
+          cp signpath/programs-signed/lumi-api.exe "apps/desktop/src-tauri/binaries/lumi-api-${{ matrix.target }}.exe"
+
+      # --no-binary-patching: the bundler would otherwise write the installer type into lumi.exe, which
+      # breaks its signature. The updater then uses latest.json's plain "windows-x86_64" entry (the setup.exe).
+      - name: Make the installers from the signed programs (Windows, SignPath)
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri bundle --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --no-binary-patching $TAURI_CONFIG_ARGS
+
+      - name: Collect the installers to sign (Windows, SignPath)
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        run: |
+          b="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          mkdir -p signpath/installers
+          cp "$b"/nsis/*-setup.exe "$b"/msi/*.msi signpath/installers/
+          ls -la signpath/installers
+
+      - name: Upload the installers for signing
+        id: installers-unsigned
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signpath-installers-${{ matrix.target }}
+          path: signpath/installers/*
+          if-no-files-found: error
+
+      - name: Sign the installers (SignPath, approve on signpath.io)
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'lumi' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.installers-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 5400
+          output-artifact-directory: signpath/installers-signed
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+
+      # The updater's signatures (.sig) were made over the unsigned installers, so they are made again.
+      - name: Put the signed installers in place (Windows, SignPath)
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          b="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          for f in signpath/installers-signed/*; do
+            n="$(basename "$f")"
+            case "$n" in
+              *.msi) dest="$b/msi/$n" ;;
+              *) dest="$b/nsis/$n" ;;
+            esac
+            cp "$f" "$dest"
+            if [ "$HAS_UPDATER_KEY" = "true" ]; then
+              rm -f "$dest.sig"
+              apps/desktop/node_modules/.bin/tauri signer sign "$dest"
+              test -s "$dest.sig"
+            fi
+          done
+
+      - name: Check the signatures (Windows, SignPath)
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        shell: pwsh
+        run: |
+          $rel = "apps/desktop/src-tauri/target/${{ matrix.target }}/release"
+          $files = @("$rel/lumi.exe", "$rel/lumi-api.exe") + @(Get-ChildItem "$rel/bundle/nsis/*-setup.exe") + @(Get-ChildItem "$rel/bundle/msi/*.msi")
+          $bad = 0
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f
+            Write-Host "$($sig.Status)  $($sig.SignerCertificate.Subject)  $f"
+            if ($sig.Status -ne "Valid") { $bad++ }
+          }
+          if ($bad) { throw "$bad file(s) are not signed" }
+
+      - name: Upload the signed Windows installers to the draft release
+        if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          b="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          # the macOS and Linux jobs (tauri-action) normally made the draft already
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --title "Lumi ${{ steps.version.outputs.version }}" \
+              --notes "Lumi for macOS, Windows and Linux: one download; the models are fetched on first launch. Installed copies update themselves."
+          fi
+          files=("$b"/nsis/*-setup.exe "$b"/msi/*.msi)
+          if [ "$HAS_UPDATER_KEY" = "true" ]; then files+=("$b"/nsis/*-setup.exe.sig "$b"/msi/*.msi.sig); fi
+          gh release upload "$tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
 
       # ------------------------------------------------------------------------------- smoke test
       # The native messaging host answers without a window on every OS; the app itself is started
@@ -354,6 +522,9 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+    env:
+      HAS_SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' && 'true' || 'false' }}
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && 'true' || 'false' }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -376,3 +547,41 @@ jobs:
           (cd stable && sha256sum -- * >> ../SHA256SUMS.txt)
           cat SHA256SUMS.txt
           gh release upload "${GITHUB_REF_NAME}" SHA256SUMS.txt stable/* --clobber --repo "${GITHUB_REPOSITORY}"
+
+      # tauri-action wrote latest.json from the macOS and Linux jobs; the SignPath-signed Windows build was
+      # uploaded separately, so its entries (the re-made updater signatures) are added here, after every job.
+      - name: Windows entries in latest.json (SignPath builds)
+        if: env.HAS_SIGNPATH == 'true' && env.HAS_UPDATER_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p updater && cd updater
+          gh release download "${GITHUB_REF_NAME}" --pattern latest.json --dir . --clobber --repo "${GITHUB_REPOSITORY}" || echo '{}' > latest.json
+          node - "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}" ../artifacts <<'JS'
+          const fs = require("fs");
+          const path = require("path");
+          const [tag, repo, dir] = process.argv.slice(2);
+          const text = fs.readFileSync("latest.json", "utf8").trim();
+          const j = text ? JSON.parse(text) : {};
+          j.version ??= tag.replace(/^(desktop-)?v/, "");
+          j.notes ??= "";
+          j.pub_date ??= new Date().toISOString();
+          j.platforms ??= {};
+          const files = fs.readdirSync(dir);
+          const entry = (re) => {
+            const name = files.find((n) => re.test(n));
+            if (!name || !files.includes(`${name}.sig`)) return null;
+            const signature = fs.readFileSync(path.join(dir, `${name}.sig`), "utf8").trim();
+            const url = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+            return { signature, url };
+          };
+          const nsis = entry(/_x64-setup\.exe$/);
+          const msi = entry(/_x64_.*\.msi$/);
+          if (!nsis) throw new Error("no signed Windows setup.exe with an updater signature in the artifacts");
+          j.platforms["windows-x86_64"] = nsis;
+          j.platforms["windows-x86_64-nsis"] = nsis;
+          if (msi) j.platforms["windows-x86_64-msi"] = msi;
+          fs.writeFileSync("latest.json", JSON.stringify(j, null, 2) + "\n");
+          console.log(JSON.stringify(j.platforms, null, 2));
+          JS
+          gh release upload "${GITHUB_REF_NAME}" latest.json --clobber --repo "${GITHUB_REPOSITORY}"

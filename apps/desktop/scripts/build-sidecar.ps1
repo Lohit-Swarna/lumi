@@ -54,6 +54,33 @@ $PyiArgs = @(
   "--collect-data", "playwright",
   "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "IPython", "--exclude-module", "pytest"
 )
+# Product name and version in the file's properties: code signing (SignPath) signs only files that
+# carry them, and Windows shows them under Properties > Details. The version comes from tauri.conf.json,
+# which the release workflow sets from the tag before this script runs.
+$Version = (Get-Content (Join-Path $Desktop "src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).version
+$Nums = @([regex]::Matches($Version, '\d+') | Select-Object -First 4 | ForEach-Object { [int]$_.Value })
+while ($Nums.Count -lt 4) { $Nums += 0 }
+$Tuple = $Nums -join ", "
+$VersionFile = Join-Path $Build "version-info.txt"
+@"
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=($Tuple), prodvers=($Tuple), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
+  kids=[
+    StringFileInfo([StringTable('040904B0', [
+      StringStruct('CompanyName', 'Lumi'),
+      StringStruct('FileDescription', 'Lumi engine'),
+      StringStruct('FileVersion', '$Version'),
+      StringStruct('InternalName', 'lumi-api'),
+      StringStruct('LegalCopyright', 'Lumi contributors'),
+      StringStruct('OriginalFilename', 'lumi-api.exe'),
+      StringStruct('ProductName', 'Lumi'),
+      StringStruct('ProductVersion', '$Version')])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
+"@ | Set-Content -Path $VersionFile -Encoding ascii
+$PyiArgs += @("--version-file", $VersionFile)
+
 if (-not $NoStt) {
   $PyiArgs += @("--collect-all", "faster_whisper", "--collect-all", "ctranslate2", "--collect-data", "tokenizers")
   if (-not $WithPyAV) {

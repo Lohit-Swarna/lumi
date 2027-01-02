@@ -23,6 +23,9 @@ dependencies = [
   "icalendar>=6.0",         # BSD-2-Clause - calendar (ICS) parsing for the desktop companion
   "python-dateutil>=2.8",   # Apache-2.0 / BSD-3-Clause dual - recurring calendar events (also required by icalendar)
   "cryptography>=42",       # Apache-2.0 / BSD-3-Clause dual - ChaCha20-Poly1305 for phone reading
+  # cryptography 49+ ships no Intel Mac wheels; a source build links Homebrew's OpenSSL, which clashes with
+  # Python's own libssl inside the frozen desktop engine. 48.x has a universal2 wheel with OpenSSL built in.
+  "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "segno>=1.6",             # BSD-3-Clause - pure-Python QR codes for pairing a phone
 ]
 

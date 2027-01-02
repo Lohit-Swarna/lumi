@@ -237,5 +237,6 @@ describe("code signing policy", () => {
     expect(screen.getByRole("heading", { name: /If your computer asks first/ })).toBeTruthy();
     expect(document.body.textContent).toContain("Open Anyway");
     expect(document.body.textContent).toContain("Run anyway");
+    expect(document.body.textContent).toContain("free code signing provided by SignPath.io, certificate by SignPath Foundation");
   });
 });

@@ -43,6 +43,10 @@ function InstallHelp() {
             How Lumi is signed
           </a>
         </p>
+        <p className="mt-3 max-w-[640px] text-[14.5px] leading-relaxed text-muted">
+          Windows code signing: free code signing provided by SignPath.io, certificate by SignPath Foundation. Signed Windows
+          installers start once SignPath Foundation accepts Lumi.
+        </p>
         <div className="mt-12 grid gap-4 md:grid-cols-2">
           {INSTALL_HELP.map((os) => (
             <Reveal key={os.name} className="frame-light">

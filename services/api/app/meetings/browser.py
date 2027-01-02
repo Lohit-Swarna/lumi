@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 
 from ..speech.audio import pcm16_to_float
+from . import calltrace
 from .base import (AUTH_REQUIRED, DECLINED, ENDED, JOINED, REMOVED, WAITING_ADMISSION, BotCallbacks, JoinError,
                    MeetingBot, failed)
 from .selectors import SelectorSet, load_selectors
@@ -57,6 +58,12 @@ BASE_ARGS = [
     "--window-size=1280,800",
     "--lang=en-US",
 ]
+# a robot check in a frame: reCAPTCHA, hCaptcha, Arkose, Cloudflare Turnstile
+CHALLENGE_FRAME_JS = """() => [...document.querySelectorAll('iframe')].some(f => {
+  const r = f.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && /recaptcha|hcaptcha|arkoselabs|funcaptcha|challenges\\.cloudflare|captcha/i.test(
+    (f.src || '') + ' ' + (f.title || ''));
+})"""
 # kept for code that imported the old name
 CHROMIUM_ARGS = BASE_ARGS
 
@@ -154,6 +161,11 @@ class BrowserMeetingBot(MeetingBot):
         self.bot_name = bot_name
         self.cb = callbacks
         self.sel: SelectorSet = load_selectors(self.selector_platform or self.platform)
+        # which element key a selector list belongs to, so lookups can be recorded in the call trace
+        self._sel_keys: dict[tuple[str, ...], str] = {tuple(v): k for k, v in self.sel.elements.items()}
+        self.trace = calltrace.start_trace(self.platform, self.sel.version, self.sel.checked, list(self.sel.elements))
+        self.trace.link = calltrace.url_shape(url)
+        self._trace_logged = False
         self.outcome = ""
         self.muted_by_host = False
         self._pw = None
@@ -256,6 +268,11 @@ class BrowserMeetingBot(MeetingBot):
             headless = True
         self._pw = await async_playwright().start()
         exe = await self._resolve_executable()
+        low = exe.lower()
+        self.trace.environment.update({
+            "browser_kind": "Edge" if "msedge" in low or "edge" in low else "Chrome" if "chrome" in low
+            else "Chromium" if exe else "bundled Chromium",
+            "window": not headless, "camera_clip": self.video_file is not None})
         kw: dict[str, Any] = {
             # headless=False + --headless=new: Playwright's own headless flag would pick the old headless shell
             "headless": False,
@@ -269,12 +286,14 @@ class BrowserMeetingBot(MeetingBot):
         profile = self.opts.profile_dir
         if profile and profile.exists() and any(profile.iterdir()):
             user_data = str(profile)  # a signed-in dedicated account
+            self.trace.environment["profile"] = "signed-in profile"
         else:
             base = self.opts.run_dir
             if base is not None:
                 base.mkdir(parents=True, exist_ok=True)
             self._run_profile = Path(tempfile.mkdtemp(prefix="run-", dir=str(base) if base else None))
             user_data = str(self._run_profile)
+            self.trace.environment["profile"] = "clean"
         self._context = await self._pw.chromium.launch_persistent_context(user_data, **kw)
         config = {"botName": self.bot_name, "nativeVideo": self.video_file is not None,
                   "tapOutput": self.tap_output_audio}
@@ -290,6 +309,8 @@ class BrowserMeetingBot(MeetingBot):
         try:  # the new headless mode says "HeadlessChrome" in its user agent; present the normal browser
             cdp = await self._context.new_cdp_session(page)
             ua = await page.evaluate("() => navigator.userAgent")
+            b = calltrace.browser_from_user_agent(ua)
+            self.trace.environment["browser"] = f"{b['name']} {b['version']}".strip()
             if "Headless" in ua:
                 await cdp.send("Network.setUserAgentOverride", {"userAgent": ua.replace("HeadlessChrome", "Chrome")})
         except Exception as e:  # noqa: BLE001
@@ -297,28 +318,38 @@ class BrowserMeetingBot(MeetingBot):
 
     async def _on_audio_binding(self, _source: Any, b64: str, _peak: float = 0.0) -> None:
         self.audio_chunks += 1
+        self.trace.counts["audio_chunks"] = self.audio_chunks
+        if self.audio_chunks == 1:
+            self.trace.first("audio")
         audio = pcm16_to_float(base64.b64decode(b64))
         await _maybe_await(self.cb.on_audio(audio))
 
     # ------------------------------------------------------------ join
     async def start(self) -> None:
         await self._status("launching", "Starting the browser")
+        self.trace.step("launch")
         try:
             try:
                 await self._launch()
             except Exception as e:  # noqa: BLE001
                 raise JoinError(f"Could not start the browser: {e}", failed("browser_launch")) from e
+            self.trace.step("browser_started")
             await self._status("joining", f"Opening the {self.label()} meeting")
             await self._open_and_join()
             self._t0 = self._joined_at = time.monotonic()
             self.outcome = JOINED
+            self.trace.step("in_call")
             await self._after_join(first=True)
         except JoinError as e:
             self.outcome = e.outcome
+            await self._capture_outline(e.outcome)
+            self.trace.finish(e.outcome, str(e))
             await self.close()
             raise
         except Exception as e:  # noqa: BLE001
             self.outcome = failed("browser_error")
+            await self._capture_outline(self.outcome)
+            self.trace.finish(self.outcome, f"{type(e).__name__}: {e}")
             await self.close()
             raise JoinError(f"Could not join the meeting: {e}", self.outcome) from e
         await self._status("in_meeting", "Joined the call")
@@ -328,10 +359,16 @@ class BrowserMeetingBot(MeetingBot):
         return {"google_meet": "Google Meet", "teams": "Teams", "zoom": "Zoom"}.get(self.sel.platform, "")
 
     async def _open_and_join(self) -> None:
+        url = self.meeting_url()
+        self.trace.step("open_page", **{"to": "{host}{path}".format(**calltrace.url_shape(url))})
         try:
-            await self.page.goto(self.meeting_url(), wait_until="domcontentloaded", timeout=self.opts.page_timeout_ms)
+            await self.page.goto(url, wait_until="domcontentloaded", timeout=self.opts.page_timeout_ms)
         except Exception as e:  # noqa: BLE001
             raise JoinError(f"Could not open the meeting page: {e}", failed("page_load")) from e
+        try:
+            self.trace.step("page_opened", at="{host}{path}".format(**calltrace.url_shape(self.page.url)))
+        except Exception:  # noqa: BLE001
+            pass
         await self.join()
 
     async def join(self) -> None:
@@ -343,14 +380,19 @@ class BrowserMeetingBot(MeetingBot):
             await self._click_any(self.sel.el("cookie_banner"))  # the most private choice only
             await self.dismiss_popups()
             if await self.in_call():
+                self.trace.step("join_screen", kind="already_in_call")
                 return  # e.g. a signed-in profile that joins straight away
             name = await self._first_visible(self.sel.el("name_input"))
             if name is not None:
+                self.trace.step("join_screen", kind="name_box")
                 await name.fill(self.bot_name)
+                self.trace.step("name_entered")
                 break
             if await self._first_visible(self.sel.el("join_button")):
+                self.trace.step("join_screen", kind="join_button_without_name_box")
                 break  # signed-in profile: no name box
             if time.monotonic() >= deadline:
+                await self._raise_if_verification()
                 raise JoinError(f"The {self.label()} join screen did not appear", failed("prejoin_not_found"))
             await asyncio.sleep(0.5)
         await self.before_join_click()
@@ -358,15 +400,33 @@ class BrowserMeetingBot(MeetingBot):
         if not await self._click_any(self.sel.el("join_button"), timeout_ms=15000):
             if err := await self._classify_blocker():
                 raise err
+            await self._raise_if_verification()
             raise JoinError(f"Could not find the {self.label()} join button", failed("join_button_not_found"))
+        self.trace.step("join_clicked")
         await self.after_join_click()
         await self._wait_admitted()
 
+    async def _raise_if_verification(self) -> None:
+        """A robot check (CAPTCHA) or the site's own error page instead of the join screen: say so plainly."""
+        text = await self._page_text()
+        try:  # reCAPTCHA, hCaptcha and the like live in a frame, so their words are not in the page text
+            challenge = bool(await self.page.evaluate(CHALLENGE_FRAME_JS))
+        except Exception:  # noqa: BLE001
+            challenge = False
+        if challenge:
+            self.trace.step("page_says", cue="verification", phrase="challenge_frame")
+        if challenge or self._has(text, "verification"):
+            raise JoinError(f"{self.label()} asked {self.bot_name} to prove it isn't a robot", failed("verification"))
+        if self._has(text, "error_page"):
+            raise JoinError(f"{self.label()} showed an error page instead of the join screen", failed("site_error"))
+
     async def _wait_admitted(self) -> None:
-        deadline = time.monotonic() + self.opts.admission_timeout_s
+        started = time.monotonic()
+        deadline = started + self.opts.admission_timeout_s
         announced = ""
         while time.monotonic() < deadline:
             if await self.in_call():
+                self.trace.step("admitted", waited_s=round(time.monotonic() - started, 1))
                 return
             if err := await self._classify_blocker():
                 raise err
@@ -378,6 +438,7 @@ class BrowserMeetingBot(MeetingBot):
                 detail = f"Waiting for the host to let {self.bot_name} in"
             if detail and detail != announced:
                 announced = detail
+                self.trace.step("waiting", kind="not_started" if "start" in detail else "lobby")
                 self.outcome = WAITING_ADMISSION
                 await self._status("waiting_admission", detail)
             await self.while_waiting()
@@ -419,20 +480,23 @@ class BrowserMeetingBot(MeetingBot):
         """Verify the chat, leave, participant list and speaker/caption hooks exist; returns missing groups."""
         missing: list[str] = []
         for group, keys in self.sel.self_check.items():
-            found = False
+            found = ""
             for key in keys:
-                for selector in self.sel.el(key):
+                for i, selector in enumerate(self.sel.el(key)):
                     try:
                         if await self.page.locator(selector).count() > 0:
-                            found = True
+                            found = f"{key}#{i}"
                             break
                     except Exception:  # noqa: BLE001
                         continue
                 if found:
                     break
+            self.trace.self_check[group] = found or None
             if not found:
                 missing.append(group)
         self.missing_elements = missing
+        if missing:
+            await self._capture_outline("self_check_missing:" + ",".join(missing))
         return missing
 
     async def _ensure_on(self, element: str) -> bool:
@@ -558,6 +622,7 @@ class BrowserMeetingBot(MeetingBot):
             now = time.monotonic()
             self._gone_since = self._gone_since or now
             if now - self._gone_since >= self.opts.gone_grace_s:
+                await self._capture_outline("call_controls_gone")
                 self._finish("The call is no longer active", ENDED)
             return True
         self._gone_since = None
@@ -584,6 +649,8 @@ class BrowserMeetingBot(MeetingBot):
             self.rejoins += 1
             attempt = len(self._rejoin_times)
             log.info("%s: rejoining (%s), attempt %d", self.platform, why, attempt)
+            self.trace.step("rejoin", attempt=attempt, why=why)
+            self.trace.count("rejoins")
             await self._event("rejoining", {"attempt": attempt, "reason": why})
             self._rejoining = True
             try:
@@ -614,6 +681,7 @@ class BrowserMeetingBot(MeetingBot):
         if not self._ended.is_set():
             self._end_reason = reason
             self.outcome = outcome
+            self.trace.finish(outcome, reason)
             self._ended.set()
 
     async def _leave_with(self, reason: str, outcome: str) -> None:
@@ -638,6 +706,7 @@ class BrowserMeetingBot(MeetingBot):
             start = self._speaking.pop(name)
             await _maybe_await(self.cb.on_speaker(name, start, now))
         for name in sorted(current - set(self._speaking)):
+            self.trace.speaker(name)
             self._speaking[name] = now
             await _maybe_await(self.cb.on_speaker(name, now, None))
 
@@ -671,6 +740,7 @@ class BrowserMeetingBot(MeetingBot):
             # no count badge: the tiles (others + Lumi) once we have seen any
             count = len(names) + 1 if names or self._participant_count is not None else None
         self._participant_count = int(count) if count is not None else None
+        self.trace.participants(self._participant_count)
         return self._participant_count
 
     async def participant_count(self) -> int | None:
@@ -689,6 +759,8 @@ class BrowserMeetingBot(MeetingBot):
             sender, text = m.get("sender", ""), m.get("text", "")
             if self._is_own(sender, text):
                 continue
+            self.trace.count("chat_seen")
+            self.trace.first("chat")
             await _maybe_await(self.cb.on_chat(sender, text))
 
     def _is_own(self, sender: str, text: str) -> bool:
@@ -728,10 +800,14 @@ class BrowserMeetingBot(MeetingBot):
         async with self._chat_lock:
             self._sent_recently = (self._sent_recently + [" ".join(text.split())])[-20:]
             try:
-                return await self._type_chat(text)
+                ok = await self._type_chat(text)
             except Exception as e:  # noqa: BLE001
                 log.warning("sending chat failed: %s", e)
-                return False
+                ok = False
+            self.trace.count("chat_sent" if ok else "chat_send_failed")
+            if not ok and self.trace.counts["chat_send_failed"] == 1:
+                await self._capture_outline("chat_send_failed")
+            return ok
 
     # ------------------------------------------------------------ audio, screen, leave
     async def wait_until_ended(self) -> str:
@@ -779,7 +855,30 @@ class BrowserMeetingBot(MeetingBot):
             await self._click_leave()
         self._finish("Left the meeting", ENDED)
 
+    async def _capture_outline(self, reason: str) -> None:
+        """Record which screen Lumi is on: a redacted outline of its controls and every text cue it shows."""
+        if self.page is None or self.trace.outline is not None:
+            return
+        try:
+            if self.page.is_closed():
+                return
+            raw = await asyncio.wait_for(self.page.evaluate(calltrace.OUTLINE_JS), 5)
+            self.trace.set_outline(raw, reason)
+            text = await self._page_text()
+            for key in self.sel.texts:
+                self._has(text, key)  # records each cue on the screen
+        except Exception as e:  # noqa: BLE001
+            log.debug("page outline skipped: %s", e)
+
+    def _log_trace(self) -> None:
+        if not self._trace_logged:
+            self._trace_logged = True
+            if not self.trace.ended_at:
+                self.trace.finish(self.outcome or "closed", self._end_reason)
+            log.info("%s", self.trace.summary())
+
     async def close(self) -> None:
+        self._log_trace()
         if self._monitor_task and not self._monitor_task.done() and self._monitor_task is not asyncio.current_task():
             self._monitor_task.cancel()
         for closer in (self._context, self._browser):
@@ -802,7 +901,7 @@ class BrowserMeetingBot(MeetingBot):
         info: dict[str, Any] = {"audio_chunks": self.audio_chunks, "platform": self.sel.platform,
                                 "selectors_version": self.sel.version, "outcome": self.outcome,
                                 "muted_by_host": self.muted_by_host, "rejoins": self.rejoins,
-                                "missing_elements": self.missing_elements,
+                                "missing_elements": self.missing_elements, "call_report": self.trace.id,
                                 "participants": self.participant_count_or_none()}
         if self.page is not None and not self.page.is_closed():
             try:
@@ -826,8 +925,9 @@ class BrowserMeetingBot(MeetingBot):
             return ""
 
     def _has(self, text: str, key: str) -> str | None:
-        for phrase in self.sel.text(key):
+        for i, phrase in enumerate(self.sel.text(key)):
             if phrase.lower() in text:
+                self.trace.saw_cue(key, i)
                 return phrase
         return None
 
@@ -841,15 +941,20 @@ class BrowserMeetingBot(MeetingBot):
     async def _first_visible(self, selectors: list[str], timeout_ms: int = 0):  # noqa: ANN202
         """Return the first locator among selectors that is visible (optionally waiting)."""
         deadline = time.monotonic() + timeout_ms / 1000
+        key = self._sel_keys.get(tuple(selectors))
         while True:
-            for sel in selectors:
+            for i, sel in enumerate(selectors):
                 loc = self.page.locator(sel).first
                 try:
                     if await loc.is_visible():
+                        if key:
+                            self.trace.saw_element(key, i)
                         return loc
                 except Exception:  # noqa: BLE001
                     continue
             if time.monotonic() >= deadline:
+                if key:
+                    self.trace.saw_element(key, None)
                 return None
             await asyncio.sleep(0.25)
 
@@ -859,10 +964,15 @@ class BrowserMeetingBot(MeetingBot):
         loc = await self._first_visible(selectors, timeout_ms)
         if loc is None:
             return False
+        key = self._sel_keys.get(tuple(selectors), "")
         try:
             await loc.click(timeout=3000)
+            if key:
+                self.trace.clicked(key, True)
             return True
         except Exception:  # noqa: BLE001
+            if key:
+                self.trace.clicked(key, False)
             return False
 
 

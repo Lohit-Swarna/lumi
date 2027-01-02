@@ -606,7 +606,13 @@ Guide: `docs/integrations/sign-in.md`.
   `ended`, `removed`, `failed:network`, `failed:browser_closed`). Reasons used: `browser_launch`, `page_load`,
   `prejoin_not_found`, `join_button_not_found`, `admission_timeout` (also Meet's "No one responded"),
   `invalid_link`, `blocked` (platform refused the browser), `passcode_required`, `passcode_wrong` (Zoom),
-  `browser_error`, `network`, `browser_closed`. A decline seen while rejoining ends as `removed`.
+  `browser_error`, `network`, `browser_closed`, `verification` (a robot check instead of the join screen),
+  `site_error` (the platform's own error page). A decline seen while rejoining ends as `removed`.
+- **Call reports**: every browser bot keeps a `CallTrace` (`app/meetings/calltrace.py`) with the join timeline, the
+  selector that matched each element, the text cues seen, call counts and, on failure, a redacted outline of the
+  page's controls. No audio, transcript, chat text, names or links. `GET /api/diagnostics/call-reports` returns the
+  recent ones; `POST /api/diagnostics/call-reports/save` writes them to `<data>/call-reports/` (desktop: Settings >
+  Advanced > "Save a call report"). See `docs/testing/test-calls.md`.
 - **Callbacks**: `on_speaker` is called twice per turn: `(name, start, None)` when the speaking indicator
   appears, `(name, start, end)` when it goes (also for everyone still speaking when Lumi leaves or rejoins).
   `on_participants(names)`: other people only (Lumi, "You" and presentation tiles excluded), sorted, on change.

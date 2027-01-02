@@ -2,7 +2,10 @@
 
 A step-by-step checklist for testing the final build on a real laptop with real people. Each step says
 what to do and what **pass** looks like. Write down the result (pass / fail + what you saw) next to each
-step; for a failure, note the time so the logs can be matched (Lumi app > Settings > About > "Open logs").
+step; for a failure, note the time so the logs can be matched (Lumi app > Settings > Advanced > "Open logs") and
+save a call report (Settings > Advanced > "Save a call report"; see [test-calls.md](test-calls.md)).
+
+For a first, quick pass on real calls, start with [test-calls.md](test-calls.md): one 15-minute call on each platform.
 
 You need: the Lumi desktop app (release build), a Google, Microsoft or Claude account, a second person
 (or a second device signed in as someone else) to act as the guest/host, and Chrome or Edge.
@@ -154,4 +157,5 @@ Start a meeting from your calendar (or open a Meet/Teams/Zoom link in the browse
 ### What to send back
 
 The harness report (`report.json`), this checklist with results, the app version (Settings > About), the
-OS version, and for any failure the time and the log file.
+OS version, the call report (Settings > Advanced > "Save a call report"), and for any failure the time and the
+log file.

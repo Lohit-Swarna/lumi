@@ -538,7 +538,7 @@ pub fn get_paths(app: AppHandle) -> Paths {
     }
 }
 
-/// Reveal a known folder (data, logs) in the file manager.
+/// Reveal a known folder (data, logs, call reports) in the file manager.
 #[tauri::command]
 pub fn open_path(app: AppHandle, which: String) -> Result<(), String> {
     let s = app.state::<AppState>().settings.get();
@@ -546,6 +546,7 @@ pub fn open_path(app: AppHandle, which: String) -> Result<(), String> {
     let dir = match which.as_str() {
         "data" => p.data_dir,
         "logs" => p.log_dir,
+        "call-reports" => p.data_dir.join("call-reports"),
         _ => return Err("unknown folder".into()),
     };
     std::fs::create_dir_all(&dir).ok();

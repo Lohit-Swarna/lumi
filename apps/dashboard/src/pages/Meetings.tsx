@@ -188,7 +188,7 @@ export default function MeetingsPage() {
       </Card>
 
       <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
-        <DialogContent title="Join a meeting" description="Paste a Google Meet or Microsoft Teams link. Lumi joins as a participant." className="max-w-lg">
+        <DialogContent title="Join a meeting" description="Paste a Google Meet, Microsoft Teams or Zoom link. Lumi joins as a participant." className="max-w-lg">
           <div className="pb-4"><JoinMeetingForm compact onDone={() => setJoinOpen(false)} /></div>
         </DialogContent>
       </Dialog>

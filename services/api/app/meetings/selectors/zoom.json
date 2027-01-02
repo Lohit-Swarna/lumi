@@ -1,6 +1,6 @@
 {
   "platform": "zoom",
-  "version": "2026.12.24-1",
+  "version": "2027.01.02-1",
   "checked": "2026-12-24",
   "notes": "Best current knowledge of the Zoom web client (app.zoom.us/wc/join/<id>). Zoom's own BEM class names (preview-join-button, footer__leave-btn, ...) and element ids (#input-for-name, #input-for-pwd) are the main hooks, with aria-label and visible-text fallbacks. Not re-verified against the live site from the build machine (zoom.us is unreachable there); the mock room in ../mock/zoom.html mirrors this structure.",
   "elements": {
@@ -136,7 +136,9 @@
     "ended": ["This meeting has been ended by host", "The meeting has ended", "This meeting has ended", "You left the meeting", "Das Meeting wurde vom Host beendet", "La réunion a été terminée par l'animateur"],
     "network_lost": ["Reconnecting", "Your internet connection is unstable", "You are offline", "The network connection failed", "Verbindung wird wiederhergestellt", "Reconnexion"],
     "network_failed": ["Unable to connect to the meeting", "Meeting connection failed", "You have been disconnected", "Connection failed"],
-    "muted_by_host": ["The host muted you", "You have been muted by the host", "The host has muted you", "muted you", "Der Host hat Sie stummgeschaltet", "L'animateur vous a désactivé le micro"]
+    "muted_by_host": ["The host muted you", "You have been muted by the host", "The host has muted you", "muted you", "Der Host hat Sie stummgeschaltet", "L'animateur vous a désactivé le micro"],
+    "verification": ["I'm not a robot", "Verify you are human", "verify that you are human", "Please complete the security verification"],
+    "error_page": ["Something went wrong", "An unknown error occurred", "Unable to join this meeting"]
   },
   "self_check": {
     "chat": ["chat_input", "chat_toggle"],

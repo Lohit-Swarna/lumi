@@ -188,7 +188,7 @@ export default function OverviewPage() {
           <CardBody>{days.length ? <ActivityChart days={days} /> : <Skeleton className="h-[168px]" />}</CardBody>
         </Card>
         <Card>
-          <CardHeader title="Join a meeting" description="Send Lumi to a Google Meet or Teams call by link" />
+          <CardHeader title="Join a meeting" description="Send Lumi to a Google Meet, Teams or Zoom call by link" />
           <CardBody><JoinMeetingForm compact /></CardBody>
         </Card>
       </div>

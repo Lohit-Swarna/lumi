@@ -1,6 +1,6 @@
 {
   "platform": "teams",
-  "version": "2026.12.24-1",
+  "version": "2027.01.02-1",
   "checked": "2026-12-24",
   "notes": "Best current knowledge of the new Teams web client (teams.microsoft.com/v2 and the anonymous 'light meetings' join at teams.microsoft.com/light-meetings and teams.live.com). data-tid attributes are Microsoft's own test ids and are the most stable hooks; aria-labels and visible text in several languages are fallbacks. Not re-verified against the live site from the build machine; the mock room in ../mock/teams.html mirrors this structure.",
   "elements": {
@@ -121,7 +121,9 @@
     "ended": ["The meeting has ended", "Your call ended", "You left the meeting", "Call ended", "Die Besprechung wurde beendet", "La réunion est terminée", "La reunión ha finalizado"],
     "network_lost": ["Reconnecting", "We're having trouble connecting", "You're offline", "Your network connection was lost", "Poor network quality", "Verbindung wird wiederhergestellt", "Reconnexion"],
     "network_failed": ["We couldn't reconnect", "You've been disconnected", "Call dropped", "Your call was dropped"],
-    "muted_by_host": ["muted you", "You've been muted", "You were muted", "hat Sie stummgeschaltet", "vous a désactivé le micro"]
+    "muted_by_host": ["muted you", "You've been muted", "You were muted", "hat Sie stummgeschaltet", "vous a désactivé le micro"],
+    "verification": ["Verify you're a human", "I'm not a robot", "Complete the security check", "Prove you're not a robot"],
+    "error_page": ["Something went wrong", "We're sorry, we've run into an issue", "We ran into a problem"]
   },
   "self_check": {
     "chat": ["chat_input", "chat_toggle"],

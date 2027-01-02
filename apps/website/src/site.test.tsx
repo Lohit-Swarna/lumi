@@ -204,15 +204,17 @@ describe("copy rules", () => {
 });
 
 describe("menu bar", () => {
-  it("names each page in the menu bar, and switches between light and dark", async () => {
+  it("has menus for the product, integrations, use cases and resources, and switches between light and dark", async () => {
     document.documentElement.classList.remove("light");
     document.body.dataset.page = "privacy";
     render(<App page="privacy" />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    for (const name of ["Home", "Use cases", "Privacy", "Lumi on GitHub"]) {
-      expect(within(nav).getByRole("link", { name })).toBeTruthy();
+    for (const name of ["Product", "Integrations", "Use cases", "Resources"]) {
+      expect(within(nav).getByRole("button", { name })).toBeTruthy();
     }
     expect(within(nav).getByRole("link", { name: "Privacy" }).getAttribute("aria-current")).toBe("page");
+    await act(async () => within(nav).getByRole("button", { name: "Resources" }).click());
+    expect(within(nav).getByRole("link", { name: /GitHub/ })).toBeTruthy();
     await act(async () => screen.getByRole("button", { name: "Light mode" }).click());
     expect(document.documentElement.classList.contains("light")).toBe(true);
     await act(async () => screen.getByRole("button", { name: "Dark mode" }).click());

@@ -163,6 +163,15 @@ export const COMMANDS: Cmd[] = [
   },
 ];
 
+const SLASH: [string, string][] = [
+  ["/summary", "the notes so far"],
+  ["/actions", "who's doing what"],
+  ["/translate hi", "the last few minutes in Hindi"],
+  ["/search", "find where it was said"],
+  ["/recap", "draft the follow-up email"],
+  ["/stop", "Lumi stops listening"],
+];
+
 export function Commands() {
   const reduced = useReducedMotion();
   const [i, setI] = useState(0);
@@ -214,7 +223,7 @@ export function Commands() {
                     }}
                     className={cn(
                       "group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl px-4 py-3.5 text-left transition-colors",
-                      on ? "bg-fx/[0.06]" : "hover:bg-fx/[0.03]",
+                      on ? "glass-strong" : "hover:bg-fx/[0.04]",
                     )}
                   >
                     <c.icon size={18} strokeWidth={1.5} className={on ? "text-lilac" : "text-muted"} />
@@ -231,7 +240,7 @@ export function Commands() {
             })}
           </ul>
 
-          <div id="hey-lumi-view" role="tabpanel" className="frame-light h-[400px] sm:h-[440px]">
+          <div id="hey-lumi-view" role="tabpanel" className="glass h-[400px] rounded-2xl p-1.5 sm:h-[440px]">
             <div className="h-full overflow-hidden rounded-[11px] bg-[var(--panel)]">
               <AnimatePresence mode="wait" initial={false}>
                 <m.div
@@ -247,6 +256,19 @@ export function Commands() {
               </AnimatePresence>
             </div>
           </div>
+        </div>
+        <div className="glass mt-10 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
+          <div className="sm:w-56 sm:shrink-0">
+            <p className="text-[16px] font-semibold text-ink">Rather type?</p>
+            <p className="mt-1 text-[14px] text-muted">The same things work as slash commands in the call's chat and in Lumi.</p>
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {SLASH.map(([c, what]) => (
+              <li key={c} className="glass-strong rounded-xl px-3 py-2 text-[14px]">
+                <code className="font-semibold text-violet-brand">{c}</code> <span className="text-muted">{what}</span>
+              </li>
+            ))}
+          </ul>
         </div>
         <a href={link("use-cases")} className="mt-10 inline-flex items-center gap-2 text-[15px] text-ink/85 hover:text-lilac">
           See every use case <ArrowRight size={15} />

@@ -1,48 +1,43 @@
+import { ArrowRight } from "lucide-react";
+import { m } from "motion/react";
 import { HeroCTA } from "../components/HeroCTA";
-import { Arrow, Shot } from "../components/Marks";
+import { link } from "../lib/page";
+import { useReducedMotion } from "../lib/useReducedMotion";
+import { HeroStage } from "../stage/HeroStage";
+import { WorksWith } from "./WorksWith";
 
-/** The top of the home page: what Lumi does in one line, then the real meeting page it leaves behind. */
+const ease = [0.22, 1, 0.36, 1] as const;
+
+/** The top of the home page: soft colour, one clear line, the two downloads, and the product playing in a glass window. */
 export function Hero() {
+  const reduced = useReducedMotion();
+  const rise = (i: number) => (reduced ? {} : { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.7, delay: 0.08 * i, ease } });
   return (
-    <section aria-labelledby="hero-title" className="px-5 pt-32 sm:pt-40">
-      <div className="mx-auto max-w-[1120px]">
-        <p className="text-[15px] text-muted">For Windows and Mac. Free, and open source.</p>
-        <h1 id="hero-title" className="mt-4 max-w-[15ch] text-display text-ink">
+    <section aria-labelledby="hero-title" className="relative overflow-hidden px-5 pb-10 pt-32 sm:pt-40">
+      <div className="mesh overflow-hidden" aria-hidden><i /></div>
+      <div className="relative mx-auto max-w-[1120px] text-center">
+        <m.a {...rise(0)} href={link("home", "hey-lumi")} className="glass inline-flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-[13.5px] text-ink">
+          <span className="rounded-full bg-ink px-2 py-0.5 text-[12px] font-medium text-paper">New</span>
+          Slash commands in every call
+          <ArrowRight size={14} className="text-muted" />
+        </m.a>
+        <m.h1 {...rise(1)} id="hero-title" className="mx-auto mt-7 max-w-[16ch] text-display text-ink">
           Notes from every call, written <em>while you talk.</em>
-        </h1>
-        <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,34rem)_1fr] lg:items-end">
-          <p className="text-[18px] leading-[1.6] text-muted sm:text-[19px]">
-            Lumi sits at the edge of your screen. When a Meet, Teams or Zoom call starts, it asks before it joins, then writes down what was
-            decided, who's doing what, and by when. Say “Hey Lumi” and it answers, right there in the call.
-          </p>
-          <div className="lg:justify-self-end">
-            <HeroCTA />
-          </div>
-        </div>
+        </m.h1>
+        <m.p {...rise(2)} className="mx-auto mt-6 max-w-[40rem] text-[18px] leading-[1.6] text-muted sm:text-[19px]">
+          Lumi sits at the edge of your screen. When a Meet, Teams or Zoom call starts, it asks before it joins, then writes down what was
+          decided and who's doing what. Say “Hey Lumi” and it answers, right there in the call.
+        </m.p>
+        <m.div {...rise(3)} className="mt-9 flex justify-center">
+          <HeroCTA center />
+        </m.div>
       </div>
-
-      <figure className="relative mx-auto mt-16 max-w-[1240px] sm:mt-20">
-        <div className="frame-light overflow-hidden">
-          <div className="overflow-hidden rounded-[11px]">
-            <div className="hidden sm:block">
-              <Shot name="meeting" eager width={2000} height={1250} alt="Lumi's page for the Spring launch review: a short summary, the three decisions marked in yellow, and the notes, to-dos and transcript below." />
-            </div>
-            <div className="sm:hidden">
-              <Shot name="meeting-m" eager width={1100} height={681} alt="The top of Lumi's page for the Spring launch review: a short summary and the three decisions, marked in yellow." />
-            </div>
-          </div>
-        </div>
-        {/* a note written on the picture, pointing at the decisions (wide screens only) */}
-        <div aria-hidden className="pointer-events-none absolute right-[5%] top-[27%] hidden w-[17rem] rotate-[-2deg] lg:block">
-          <p className="rounded-md bg-[var(--note-amber)] px-3 py-2 text-[15px] font-medium leading-snug text-ink shadow-[0_8px_20px_-12px_rgba(0,0,0,0.35)]">
-            What was decided, marked in yellow so it's the first thing you read.
-          </p>
-          <Arrow flip className="-mt-1 ml-[-3.5rem] w-24 rotate-[18deg] text-ink/70" />
-        </div>
-        <figcaption className="mx-auto mt-5 max-w-[1120px] text-[14px] text-muted">
-          The real Lumi, the morning after a 47-minute call. The meetings in these pictures are made up.
-        </figcaption>
-      </figure>
+      <m.div {...(reduced ? {} : { initial: { opacity: 0, y: 40 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.9, delay: 0.35, ease } })} className="relative mt-16 sm:mt-20">
+        <HeroStage />
+      </m.div>
+      <div className="relative mt-20">
+        <WorksWith />
+      </div>
     </section>
   );
 }

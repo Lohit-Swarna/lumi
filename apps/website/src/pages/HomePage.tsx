@@ -1,17 +1,21 @@
-import { Asks } from "../home/Asks";
 import { Closing } from "../home/Closing";
+import { Commands } from "../home/Commands";
+import { Features } from "../home/Features";
 import { Hero } from "../home/Hero";
-import { PrivacyLedger } from "../home/Privacy";
-import { Story } from "../home/Story";
+import { Integrations } from "../home/Integrations";
+import { PrivacyCompare } from "../home/Privacy";
+import { UseCases } from "../home/UseCases";
 import { FAQ } from "../sections/FAQ";
 
 export function HomePage() {
   return (
     <>
       <Hero />
-      <Story />
-      <Asks />
-      <PrivacyLedger />
+      <Features />
+      <Commands />
+      <UseCases />
+      <Integrations />
+      <PrivacyCompare />
       <FAQ />
       <Closing />
     </>

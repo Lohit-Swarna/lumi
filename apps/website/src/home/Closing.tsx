@@ -1,22 +1,24 @@
 import { HeroCTA } from "../components/HeroCTA";
 import { Mascot } from "../components/Mascot";
+import { Reveal } from "../components/ui/Reveal";
 
-/** The end of the page: a small Lumi and one last way to get it. */
+/** The end of the page: Lumi, one last line, and the downloads, on a glass card over soft colour. */
 export function Closing() {
   return (
-    <section aria-labelledby="closing-title" className="px-5 pb-28 pt-8 sm:pb-36">
-      <div className="mx-auto flex max-w-[1120px] flex-col gap-10 rounded-2xl border border-line bg-[var(--card-bg)] p-8 sm:p-12 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-start gap-5">
-          <Mascot size={56} className="mt-1 shrink-0" />
-          <div>
-            <h2 id="closing-title" className="text-[clamp(1.75rem,1.2rem+1.6vw,2.5rem)] leading-tight tracking-[-0.03em] text-ink">
-              Try it on your next call.
-            </h2>
-            <p className="mt-2 max-w-[28rem] text-[16.5px] leading-relaxed text-muted">It asks first, it writes everything down, and it's free.</p>
+    <section aria-labelledby="closing-title" className="px-5 pb-28 sm:pb-36">
+      <Reveal className="relative mx-auto max-w-[1180px] overflow-hidden rounded-[32px]">
+        <div className="mesh overflow-hidden" aria-hidden><i /></div>
+        <div className="glass relative flex flex-col items-center rounded-[32px] px-6 py-16 text-center sm:py-24">
+          <Mascot size={84} state="asking" className="drop-shadow-[0_18px_30px_rgba(90,62,214,0.4)]" />
+          <h2 id="closing-title" className="mt-8 max-w-[18ch] text-title text-ink">
+            Bring Lumi to <em>your next call.</em>
+          </h2>
+          <p className="mt-5 max-w-[32rem] text-[18px] leading-relaxed text-muted">It asks first, writes everything down, and costs nothing. Set up takes a few minutes.</p>
+          <div className="mt-9">
+            <HeroCTA center />
           </div>
         </div>
-        <HeroCTA />
-      </div>
+      </Reveal>
     </section>
   );
 }

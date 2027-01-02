@@ -1,9 +1,7 @@
 import {
   ArrowDown,
-  Bot,
   Check,
   ChevronLeft,
-  ClipboardCopy,
   ExternalLink,
   FileText,
   Info,
@@ -17,7 +15,7 @@ import {
   NotebookPen,
   Send,
   ScrollText,
-  Share2,
+  Search as SearchIcon,
   Sparkles,
   StickyNote,
   TriangleAlert,
@@ -34,11 +32,11 @@ import { AnswerCard, AnswerText, CitationLegend, SourceList } from "../component
 import { ActivityRailItem } from "../components/ActivityRow";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorState } from "../components/ErrorState";
-import { ExportMenu } from "../components/ExportMenu";
 import { ActionItemsPanel } from "../components/meeting/ActionItemsPanel";
 import { ArtifactsPanel } from "../components/meeting/ArtifactsPanel";
-import { EmailRecapButton } from "../components/meeting/EmailRecap";
 import { NotesPanel } from "../components/meeting/NotesPanel";
+import { RecapHero } from "../components/meeting/RecapHero";
+import { SharePanel } from "../components/meeting/SharePanel";
 import { Avatar, ModeBadge, PlatformIcon, speakerColor, StatusBadge } from "../components/meeting-bits";
 import { Page } from "../components/PageHeader";
 import { ToolApprovalCard } from "../components/ToolApprovalCard";
@@ -58,7 +56,7 @@ import { stillPending, useToolApprovals } from "../hooks/useToolApprovals";
 import { api, isUnsupported } from "../lib/api";
 import { useEvents } from "../lib/events";
 import { recapText } from "../lib/exporters";
-import { clock, languageName, meetingTitle, ms, platformLabel, when } from "../lib/format";
+import { clock, duration, languageName, meetingTitle, ms, platformLabel, when } from "../lib/format";
 import { initialLiveState, liveMeetingReducer, participantsOf, pendingSuggestions } from "../lib/meetingReducer";
 import type { MeetingNotice } from "../lib/notices";
 import type { Interaction, Segment } from "../lib/types";
@@ -103,7 +101,14 @@ function Notices({ notices }: { notices: MeetingNotice[] }) {
   );
 }
 
-function TranscriptLine({ s, botName, flash }: { s: Segment; botName: string; flash?: boolean }) {
+/** The text with every match of `q` marked (case-insensitive). */
+function Highlight({ text, q }: { text: string; q: string }) {
+  if (!q) return <>{text}</>;
+  const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig"));
+  return <>{parts.map((p, i) => (i % 2 ? <mark key={i} className="rounded-[3px] bg-violet-soft px-0.5 text-fg ring-1 ring-violet/30">{p}</mark> : p))}</>;
+}
+
+function TranscriptLine({ s, botName, flash, q = "" }: { s: Segment; botName: string; flash?: boolean; q?: string }) {
   if (s.source === "screen") return <ScreenLine s={s} flash={flash} />;
   const ai = s.source === "assistant";
   return (
@@ -125,11 +130,11 @@ function TranscriptLine({ s, botName, flash }: { s: Segment; botName: string; fl
           <span className="tabular-nums text-faint">{clock(s.offset_s)}</span>
           {s.language && s.translation && <span className="font-mono text-[10.5px] uppercase text-faint">{s.language}</span>}
         </div>
-        <p className="mt-0.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-fg">{s.text}</p>
+        <p className="mt-0.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-fg"><Highlight text={s.text} q={q} /></p>
         {s.translation && (
           <p className="mt-1 flex gap-1.5 text-[12.5px] leading-relaxed text-muted">
             <Languages className="mt-[3px] size-3 shrink-0 text-blue" aria-label="Translation" />
-            {s.translation}
+            <Highlight text={s.translation} q={q} />
           </p>
         )}
       </div>
@@ -226,13 +231,21 @@ function AskBox({ id, live, botName, onAnswered }: { id: string; live: boolean; 
       setBusy(false);
     }
   }
+  const ideas = live ? ["What have we decided so far?", "What did I miss?"] : ["What did we decide?", "Who is doing what?", "What's still open?"];
   return (
     <Card>
-      <CardHeader title={`Ask ${botName} privately`} description="Only you see the answer unless you choose to post it" icon={<Sparkles />} />
+      <CardHeader title={`Ask ${botName}`} description={live ? "Only you see the answer unless you post it" : "Answers come from this meeting"} icon={<Sparkles />} />
       <form onSubmit={submit} className="space-y-3 px-4 pb-4">
+        {!q && (
+          <div className="flex flex-wrap gap-1.5" aria-label="Question ideas">
+            {ideas.map((t) => (
+              <button key={t} type="button" onClick={() => setQ(t)} className="rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[12px] text-muted transition-colors hover:border-line-strong hover:text-fg">{t}</button>
+            ))}
+          </div>
+        )}
         <Textarea
           aria-label="Question"
-          placeholder={live ? "What have we decided so far?" : "Ask about this meeting…"}
+          placeholder={live ? "Ask about the meeting so far…" : "Ask about this meeting…"}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -312,6 +325,7 @@ export default function MeetingPage() {
   const [activityMissing, setActivityMissing] = useState(false);
   const [artifactsMissing, setArtifactsMissing] = useState(false);
   const [recapBusy, setRecapBusy] = useState<"" | "copy" | "share">("");
+  const [find, setFind] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
 
   const loadArtifacts = useCallback(async () => {
@@ -399,6 +413,12 @@ export default function MeetingPage() {
   const suggestions = useMemo(() => (d ? pendingSuggestions(d.interactions) : []), [d]);
   const answers = useMemo(() => (d ? d.interactions.filter((i) => i.status !== "suggested" && i.status !== "dismissed").slice().reverse() : []), [d]);
   const people = useMemo(() => (d ? participantsOf(d) : []), [d]);
+  const findQ = find.trim();
+  const shown = useMemo(() => {
+    if (!d) return [];
+    const q = findQ.toLowerCase();
+    return q ? d.segments.filter((s) => s.text.toLowerCase().includes(q) || (s.translation ?? "").toLowerCase().includes(q)) : d.segments;
+  }, [d, findQ]);
   // Expired cards stay a few seconds to say Lumi answered without the web (each card drops itself).
   const waiting = useMemo(() => stillPending(approvals.pending.filter((a) => a.meeting_id === id), Date.now() - 5000), [approvals.pending, id]);
 
@@ -471,7 +491,7 @@ export default function MeetingPage() {
         <PlatformIcon platform={m.platform} className="mt-0.5 size-10" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="mr-1 truncate text-[20px] font-semibold tracking-[-0.015em]">{meetingTitle(m)}</h1>
+            <h1 className="mr-1 truncate text-[22px] font-semibold tracking-[-0.02em]">{meetingTitle(m)}</h1>
             <StatusBadge status={m.status} />
             {inCall && <RecordingIndicator startedAt={m.started_at} />}
             <ModeBadge mode={m.mode} />
@@ -479,15 +499,15 @@ export default function MeetingPage() {
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted [&_svg]:size-3.5">
             <span>{platformLabel(m.platform)}</span>
-            <span className="inline-flex items-center gap-1"><Bot aria-hidden />{m.bot_name}</span>
-            {policy && <span>{POLICY_LABEL[policy]}</span>}
             {m.started_at && <span>{when(m.started_at)}</span>}
+            {m.started_at && !live && m.ended_at && <span>{duration(m.started_at, m.ended_at)}</span>}
+            {live && policy && <span>{POLICY_LABEL[policy]}</span>}
             {m.translate_to && <span className="inline-flex items-center gap-1"><Languages aria-hidden />Translating to {languageName(m.translate_to)}</span>}
             {!mock && m.url && <a href={m.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 hover:text-fg"><ExternalLink aria-hidden />Call link</a>}
             {live && (
-              <Tooltip content={connected ? "Receiving live updates" : "Reconnecting to the event stream"}>
+              <Tooltip content={connected ? "New lines appear as people speak" : "Catching up with the meeting"}>
                 <span className="inline-flex items-center gap-1.5" tabIndex={0}>
-                  <Dot tone={connected ? "green" : "amber"} pulse={!connected} />{connected ? "Live updates" : "Reconnecting"}
+                  <Dot tone={connected ? "green" : "amber"} pulse={!connected} />{connected ? "Up to date" : "Reconnecting"}
                 </span>
               </Tooltip>
             )}
@@ -497,14 +517,16 @@ export default function MeetingPage() {
           {m.status !== "in_meeting" && m.status !== "failed" && m.status !== "ended" && m.status_detail && m.status !== "waiting_admission" && <p className="mt-2 text-[12.5px] text-muted">{m.status_detail}</p>}
           {live && notesOnly && <p className="mt-2 text-[12.5px] text-muted">Outside guests are in this call, so {m.bot_name} only takes notes. Answers come here instead of into the call.</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" icon={<ClipboardCopy />} loading={recapBusy === "copy"} disabled={!!recapBusy} onClick={copyRecap}>Copy recap</Button>
-          {live && inCall && <Button variant="outline" icon={<Share2 />} loading={recapBusy === "share"} disabled={!!recapBusy} onClick={shareRecap}>Share recap in the call</Button>}
-          <EmailRecapButton meetingId={m.id} />
-          <ExportMenu id={m.id} name={meetingTitle(m)} page={() => ({ detail: d, artifacts: state.artifacts ?? [] })} />
-          {live && <Button variant="danger-soft" icon={<LogOut />} disabled={m.status === "ending"} onClick={() => setLeaveOpen(true)}>Leave</Button>}
-        </div>
+        {live && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="danger-soft" icon={<LogOut />} disabled={m.status === "ending"} onClick={() => setLeaveOpen(true)}>Leave</Button>
+          </div>
+        )}
       </header>
+
+      {!live && m.summary && (
+        <RecapHero summary={m.summary} items={items} people={people.length} length={duration(m.started_at, m.ended_at)} onOpen={setTab} />
+      )}
 
       <AnimatePresence>{state.speaking && <SpeakingBar text={state.speaking.text} botName={m.bot_name} />}</AnimatePresence>
 
@@ -535,8 +557,8 @@ export default function MeetingPage() {
           <TabsList className="scroll-thin overflow-x-auto">
             <TabsTrigger value="notes"><NotebookPen />Notes</TabsTrigger>
             <TabsTrigger value="actions"><ListChecks />Action items <Count n={items.filter((i) => !i.done).length} /></TabsTrigger>
-            <TabsTrigger value="docs"><FileText />Docs <Count n={docs.length} /></TabsTrigger>
-            <TabsTrigger value="board"><StickyNote />Whiteboard <Count n={boards.length} /></TabsTrigger>
+            {(live || docs.length > 0 || tab === "docs") && <TabsTrigger value="docs"><FileText />Docs <Count n={docs.length} /></TabsTrigger>}
+            {(live || boards.length > 0 || tab === "board") && <TabsTrigger value="board"><StickyNote />Whiteboard <Count n={boards.length} /></TabsTrigger>}
             <TabsTrigger value="transcript"><ScrollText />Transcript <Count n={d.segments.length} /></TabsTrigger>
             <TabsTrigger value="answers"><MessageSquare />Answers <Count n={answers.length} /></TabsTrigger>
           </TabsList>
@@ -549,6 +571,7 @@ export default function MeetingPage() {
               live={live}
               botName={m.bot_name}
               summary={m.summary}
+              showOverview={live}
               onChange={(notes, locked) => dispatch({ type: "notes", notes, locked })}
             />
           </TabsContent>
@@ -569,6 +592,20 @@ export default function MeetingPage() {
 
           <TabsContent value="transcript" className="mt-3 outline-none">
             <Card className="relative">
+              {d.segments.length > 0 && (
+                <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+                  <SearchIcon className="size-3.5 shrink-0 text-muted" aria-hidden />
+                  <input
+                    type="search"
+                    aria-label="Find in the transcript"
+                    placeholder="Find in the transcript"
+                    value={find}
+                    onChange={(e) => { setFind(e.target.value); if (e.target.value) setFollow(false); }}
+                    className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-faint"
+                  />
+                  {findQ && <span className="shrink-0 text-[12px] tabular-nums text-muted" role="status">{shown.length} of {d.segments.length} lines</span>}
+                </div>
+              )}
               <div ref={scroller} className="scroll-thin max-h-[calc(100vh-300px)] min-h-[420px] overflow-y-auto p-2"
                 onWheel={(e) => { if (e.deltaY < 0 && follow) setFollow(false); }}>
                 {d.segments.length === 0 ? (
@@ -576,9 +613,13 @@ export default function MeetingPage() {
                     {live ? `Lines appear here as people speak. Say “Hey ${m.bot_name}” and a question to get an answer.` : "Nothing was captured in this meeting."}
                   </EmptyState>
                 ) : (
-                  <ul className="space-y-0.5">
-                    {d.segments.map((s) => <TranscriptLine key={s.id} s={s} botName={m.bot_name} flash={flash === s.id} />)}
-                  </ul>
+                  shown.length === 0 ? (
+                    <EmptyState icon={<SearchIcon />} title="Nothing matches">Try other words, or clear the search to see every line.</EmptyState>
+                  ) : (
+                    <ul className="space-y-0.5">
+                      {shown.map((s) => <TranscriptLine key={s.id} s={s} botName={m.bot_name} flash={flash === s.id} q={findQ} />)}
+                    </ul>
+                  )
                 )}
                 <AnimatePresence>
                   {state.thinking && (
@@ -594,7 +635,7 @@ export default function MeetingPage() {
                 <Button size="sm" variant="outline" icon={<ArrowDown />} onClick={() => setFollow(true)} className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-elevated">Follow live</Button>
               )}
             </Card>
-            {d.segments.length > 0 && <Link to={`/transcripts/${m.id}`} className="mt-2 inline-flex text-[12px] text-muted hover:text-fg">Search and filter in the transcript viewer</Link>}
+            {d.segments.length > 0 && <Link to={`/transcripts/${m.id}`} className="mt-2 inline-flex text-[12px] text-muted hover:text-fg">Open the full transcript, with filters by speaker</Link>}
           </TabsContent>
 
           <TabsContent value="answers" className="mt-3 space-y-3 outline-none">
@@ -613,31 +654,18 @@ export default function MeetingPage() {
           <AskBox id={m.id} live={live} botName={m.bot_name} onAnswered={(it) => { if (it) dispatch({ type: "event", event: { type: "interaction", meeting_id: m.id, data: it } }); else void load(); setTab("answers"); }} />
           {live && mock && <Simulator id={m.id} botName={m.bot_name} />}
 
-          <Card>
-            <CardHeader
-              title="Agent activity"
-              icon={<Sparkles />}
-              actions={<Link to={`/activity?meeting=${m.id}`} className="text-[12px] text-muted hover:text-fg">Monitor</Link>}
-            />
-            {state.activity.length === 0 ? (
-              <EmptyState compact icon={<Sparkles />} title={activityMissing ? "Not available on this server" : "No agent steps yet"}>
-                {activityMissing ? "Update the backend to see what each agent is doing." : "Steps appear here as the agents listen, research and answer."}
-              </EmptyState>
-            ) : (
-              <ul className="scroll-thin max-h-[320px] overflow-y-auto border-t border-line px-3 py-1.5">
-                <AnimatePresence initial={false}>
-                  {state.activity.slice(0, 40).map((a) => (
-                    <motion.li key={a.id} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.2 }}>
-                      <ActivityRailItem a={a} />
-                    </motion.li>
-                  ))}
-                </AnimatePresence>
-              </ul>
-            )}
-          </Card>
+          <SharePanel
+            meetingId={m.id}
+            name={meetingTitle(m)}
+            page={() => ({ detail: d, artifacts: state.artifacts ?? [] })}
+            live={live && inCall}
+            busy={recapBusy}
+            onCopy={copyRecap}
+            onShareInCall={shareRecap}
+          />
 
           <Card>
-            <CardHeader title="Participants" icon={<Users />} actions={<span className="text-[12px] tabular-nums text-muted">{people.length}</span>} />
+            <CardHeader title="People" icon={<Users />} actions={<span className="text-[12px] tabular-nums text-muted">{people.length}</span>} />
             {people.length === 0 ? (
               <p className="px-4 pb-4 text-[12.5px] text-muted">Nobody has spoken yet.</p>
             ) : (
@@ -666,10 +694,36 @@ export default function MeetingPage() {
               </ul>
             </Card>
           )}
+
+          {!activityMissing && (live || state.activity.length > 0) && (
+            <Card>
+              <CardHeader
+                title={`What ${m.bot_name} did`}
+                icon={<Sparkles />}
+                actions={<Link to={`/activity?meeting=${m.id}`} className="text-[12px] text-muted hover:text-fg">See all</Link>}
+              />
+              {state.activity.length === 0 ? (
+                <EmptyState compact icon={<Sparkles />} title="Nothing yet">
+                  {`Each step shows here as ${m.bot_name} listens, looks things up and answers.`}
+                </EmptyState>
+              ) : (
+                <ul className="scroll-thin max-h-[320px] overflow-y-auto border-t border-line px-3 py-1.5">
+                  <AnimatePresence initial={false}>
+                    {state.activity.slice(0, 40).map((a) => (
+                      <motion.li key={a.id} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.2 }}>
+                        <ActivityRailItem a={a} />
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                </ul>
+              )}
+            </Card>
+          )}
+
           {!live && m.summary && (
             <Link to={`/summaries/${m.id}`} className="flex items-center gap-3 rounded-md border border-line bg-surface-1 p-4 transition-colors hover:border-line-strong">
               <FileText className="size-4 text-muted" />
-              <div className="min-w-0"><div className="text-[13px] font-medium">Meeting minutes</div><div className="truncate text-[12px] text-muted">{m.summary.action_items.length} action items · {m.summary.decisions.length} decisions</div></div>
+              <div className="min-w-0"><div className="text-[13px] font-medium">Full minutes</div><div className="truncate text-[12px] text-muted">A printable page with every point</div></div>
               <Badge tone="violet" className="ml-auto">Open</Badge>
             </Link>
           )}

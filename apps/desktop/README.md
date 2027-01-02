@@ -10,8 +10,9 @@ downloads the models on first launch. Full documentation:
 ```
 index.html, src/main.ts        main window: status + settings (General, Joining, Audio, Setup,
                                Advanced, About); "Open Lumi" shows the dashboard served by the engine
-onboarding.html, src/onboarding.ts   first launch: welcome, privacy, Standard/Light, download
-                               progress, permissions, joining policy, launch at login
+onboarding.html, src/onboarding.ts   first launch in three screens: sign in (+ calendar), "Get ready"
+                               (privacy, Standard/Light preselected, download starts), "Almost done"
+                               (microphone, when to join, launch at login); download details on click
 companion.html, src/companion.ts     the orb window: idle / bubble / toast / panel
 src/lib/                       pure UI logic (prompt countdown, policy mapping, setup reducer, ...)
                                + tests (ui.test.ts), the mascot (mascot.ts/.css), shared CSS

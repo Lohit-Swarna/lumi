@@ -230,14 +230,39 @@ describe("meeting page", () => {
     );
   }
 
-  it("has notes, action items, docs, whiteboard, transcript and answers tabs, with the doc from the meeting", async () => {
+  it("has notes, action items, docs, transcript and answers tabs after the meeting (no empty whiteboard), with the doc from the meeting", async () => {
     renderAt("/meetings/b7e21f04?tab=docs");
     expect(await screen.findByRole("heading", { name: "Q1 roadmap review", level: 1 })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, "").trim())).toEqual(["Notes", "Action items", "Docs", "Whiteboard", "Transcript", "Answers"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, "").trim())).toEqual(["Notes", "Action items", "Docs", "Transcript", "Answers"]);
     expect(screen.getByRole("tab", { name: /Docs/ })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("textbox", { name: "Title" })).toHaveValue("Q1 scope");
     expect(screen.getByRole("button", { name: "Copy recap" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Share recap in the call" })).not.toBeInTheDocument();
+  });
+
+  it("opens a finished meeting on its summary, with one place to share it", async () => {
+    renderAt("/meetings/b7e21f04");
+    const glance = await screen.findByRole("region", { name: "At a glance" });
+    expect(within(glance).getByText("Decisions")).toBeInTheDocument();
+    expect(within(glance).getByText("Length")).toBeInTheDocument();
+    const share = screen.getByRole("heading", { name: "Share" }).closest("div.rounded-md")!;
+    expect(within(share as HTMLElement).getByRole("button", { name: "Copy recap" })).toBeInTheDocument();
+    expect(within(share as HTMLElement).getByRole("button", { name: /Email recap/ })).toBeInTheDocument();
+    expect(share.querySelector("[data-share-targets]")).not.toBeNull();
+    // a number in the summary opens its tab
+    fireEvent.click(within(glance).getByRole("button", { name: /Still to do|Action items/ }));
+    expect(screen.getByRole("tab", { name: /Action items/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("finds words in the transcript and marks them", async () => {
+    renderAt("/meetings/b7e21f04?tab=transcript");
+    const box = await screen.findByRole("searchbox", { name: "Find in the transcript" });
+    const before = document.querySelectorAll("li[id^=seg-]").length;
+    fireEvent.change(box, { target: { value: "redis" } });
+    await waitFor(() => expect(document.querySelectorAll("li[id^=seg-] mark").length).toBeGreaterThan(0));
+    expect(document.querySelectorAll("li[id^=seg-]").length).toBeLessThan(before);
+    fireEvent.change(box, { target: { value: "zzzz-nothing" } });
+    expect(await screen.findByText("Nothing matches")).toBeInTheDocument();
   });
 
   it("opens the transcript at ?t= and offers sharing the recap while live", async () => {

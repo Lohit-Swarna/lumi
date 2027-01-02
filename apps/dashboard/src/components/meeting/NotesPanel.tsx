@@ -14,13 +14,15 @@ import { toast } from "../ui/toast";
  * The meeting's running notes: rendered markdown, editable. Once a person saves an edit, Lumi stops rewriting
  * the notes (notes_locked) until someone presses "Let Lumi keep updating".
  */
-export function NotesPanel({ meetingId, notes, locked, live, botName, summary, onChange }: {
+export function NotesPanel({ meetingId, notes, locked, live, botName, summary, showOverview = true, onChange }: {
   meetingId: string;
   notes: string;
   locked: boolean;
   live: boolean;
   botName: string;
   summary?: Summary | null;
+  /** false when the page already shows the summary at the top */
+  showOverview?: boolean;
   onChange: (notes: string, locked: boolean) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -65,7 +67,7 @@ export function NotesPanel({ meetingId, notes, locked, live, botName, summary, o
 
   return (
     <div className="space-y-4">
-      {summary && (
+      {summary && showOverview && (
         <Card className="p-4">
           <div className="flex items-center gap-2 text-[12px] text-muted"><FileText className="size-3.5" aria-hidden />Summary</div>
           <p className="mt-1.5 text-[13.5px] leading-relaxed">{summary.overview}</p>

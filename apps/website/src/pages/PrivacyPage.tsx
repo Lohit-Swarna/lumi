@@ -7,6 +7,7 @@ import { Reveal } from "../components/ui/Reveal";
 import { GITHUB_URL } from "../config";
 import { Closing } from "../home/Rest";
 import { useReducedMotion } from "../lib/useReducedMotion";
+import { GOOGLE_PERMISSIONS_URL, GOOGLE_POLICY_URL, LAST_UPDATED, POLICY } from "./privacyPolicy";
 
 const POINTS = [
   { icon: HardDrive, t: "It runs on your computer", d: "Listening, transcripts, answers and notes all happen on your own machine. There's no cloud copy of your meetings." },
@@ -22,7 +23,31 @@ const LEAVES = [
   ["The audio of a call", "Never kept, not even on your computer."],
   ["A web search", "Only the search words, and only after you say yes."],
   ["Signing in", "Your name and email, to the Google or GitHub account you choose."],
+  ["Your calendar, if you connect it", "Never. Lumi reads it straight from Google onto your computer, read-only."],
 ];
+
+/** Links inside the written policy: the words that become links, and where they go. */
+const POLICY_LINKS: [string, string][] = [
+  ["Google API Services User Data Policy", GOOGLE_POLICY_URL],
+  ["Google account's connections page", GOOGLE_PERMISSIONS_URL],
+  ["Lumi's GitHub page", `${GITHUB_URL}/issues`],
+];
+
+function withLinks(text: string) {
+  const hit = POLICY_LINKS.find(([words]) => text.includes(words));
+  if (!hit) return text;
+  const [words, href] = hit;
+  const [before, after] = text.split(words);
+  return (
+    <>
+      {before}
+      <a href={href} target="_blank" rel="noopener noreferrer" className="text-ink underline decoration-line underline-offset-4 hover:text-lilac">
+        {words}
+      </a>
+      {after}
+    </>
+  );
+}
 
 export function PrivacyPage() {
   const reduced = useReducedMotion();
@@ -75,6 +100,27 @@ export function PrivacyPage() {
           <p className="mt-6 max-w-[640px] text-[14.5px] leading-relaxed text-muted">
             The first time you open Lumi it downloads what it needs to work, once. Signing in on this website uses only your name and email, to give you the download and, if you ask, tell you about new versions.
           </p>
+        </div>
+      </section>
+
+      <section id="policy" aria-labelledby="policy-title" className="px-5 pb-32">
+        <div className="mx-auto max-w-[760px]">
+          <h2 id="policy-title" className="text-title text-ink">
+            Privacy <em>policy.</em>
+          </h2>
+          <p className="mt-4 text-[14.5px] text-muted">Last updated {LAST_UPDATED}.</p>
+          {POLICY.map((s) => (
+            <section key={s.id} id={s.id} aria-labelledby={`${s.id}-title`} className="mt-12">
+              <h3 id={`${s.id}-title`} className="text-[20px] tracking-[-0.02em] text-ink">
+                {s.title}
+              </h3>
+              {s.paragraphs.map((p) => (
+                <p key={p.slice(0, 40)} className="mt-4 text-[16px] leading-relaxed text-muted">
+                  {withLinks(p)}
+                </p>
+              ))}
+            </section>
+          ))}
         </div>
       </section>
 

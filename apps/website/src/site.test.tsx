@@ -12,6 +12,7 @@ import { Footer } from "./components/Footer";
 import { Downloads } from "./sections/Downloads";
 import { FAQ } from "./sections/FAQ";
 import { LEVELS } from "./sections/permissions";
+import { GOOGLE_POLICY_URL, LAST_UPDATED, POLICY } from "./pages/privacyPolicy";
 
 beforeAll(() => {
   window.matchMedia ??= ((query: string) =>
@@ -238,5 +239,44 @@ describe("code signing policy", () => {
     expect(document.body.textContent).toContain("Open Anyway");
     expect(document.body.textContent).toContain("Run anyway");
     expect(document.body.textContent).toContain("free code signing provided by SignPath.io, certificate by SignPath Foundation");
+  });
+});
+
+describe("privacy policy (what Google's app review and the Chrome Web Store read)", () => {
+  const plain = (s: string) =>
+    s
+      .replace(/<[^>]+>/g, "")
+      .replace(/&amp;/g, "&")
+      .replace(/&#x27;|&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, " ");
+
+  it("the Privacy page shows the whole written policy, with the Limited Use statement and its link", () => {
+    document.body.dataset.page = "privacy";
+    render(<App page="privacy" />);
+    const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
+    for (const s of POLICY) {
+      expect(screen.getByRole("heading", { name: s.title })).toBeTruthy();
+      for (const p of s.paragraphs) expect(text).toContain(p);
+    }
+    expect(text).toContain(`Last updated ${LAST_UPDATED}`);
+    expect(screen.getByRole("link", { name: "Google API Services User Data Policy" }).getAttribute("href")).toBe(GOOGLE_POLICY_URL);
+    expect(screen.getByRole("link", { name: "Privacy policy" }).getAttribute("href")).toContain("privacy/#policy");
+    delete document.body.dataset.page;
+  });
+
+  it("privacy/index.html carries the same policy as plain HTML, for readers that don't run the script", () => {
+    const html = plain(readFileSync(join(__dirname, "..", "privacy", "index.html"), "utf8"));
+    expect(html).toContain(`Last updated ${LAST_UPDATED}`);
+    for (const s of POLICY) {
+      expect(html).toContain(s.title);
+      for (const p of s.paragraphs) expect(html).toContain(p);
+    }
+  });
+
+  it("the home page links the privacy policy and says why Lumi reads a calendar, even without the script", () => {
+    const html = readFileSync(join(__dirname, "..", "index.html"), "utf8");
+    expect(html).toContain('href="./privacy/#policy"');
+    expect(plain(html)).toContain("Lumi reads your upcoming meetings, read-only");
   });
 });

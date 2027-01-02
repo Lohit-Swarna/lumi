@@ -128,7 +128,9 @@ function privacy() {
     </ul>
     <h2 class="section">What I download once</h2>
     <div class="cards two">${card("standard")}${card("light")}</div>
-    ${started ? `<button class="dl-inline" data-go="download">${downloadLine()} <span class="link">${s.phase === "error" ? "See why" : "Details"}</span></button>` : `<p class="small muted">Then I work offline.${free != null ? ` ${formatBytes(free)} free on this disk.` : ""}</p>`}
+    ${started
+      ? s.phase === "error" ? `<button class="dl-inline" data-go="download">${downloadLine()} <span class="link">See why</span></button>` : ""
+      : `<p class="small muted">Then I work offline.${free != null ? ` ${formatBytes(free)} free on this disk.` : ""}</p>`}
     ${ui.error ? `<p class="error">${esc(ui.error)}</p>` : ""}
     <div class="nav"><button class="btn btn-ghost" data-go="welcome">Back</button>${primary}</div>
   </div>`;
